@@ -1,5 +1,7 @@
 # Prompt for Wax Ngin1 Claude's next job: a commit checker in SPARK, proven at Platinum
 
+**Pasted by Tankun on 2026-11-29.**
+
 Paste the block below into the existing "Wax Ngin1 Claude" session, on Claude Opus 5.5 at `high` effort, as it already
 runs. Written by the design session on 2026-11-29, after reading Anthropic's "Prompting Claude Opus 5.5", the
 "Prompting Claude Opus 5" guide it points to, and the general "Prompting best practices", each in full, that morning,

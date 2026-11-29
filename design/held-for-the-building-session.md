@@ -5,8 +5,8 @@ message once the open questions are settled. Removed once sent.
 
 ## Since the big-number job (2026-11-29)
 
-Its new trailer and the SPARK commit checker are in `design/wax-commit-checker-prompt.md` (2026-11-29), for Tankun to
-paste.
+Its new trailer and the SPARK commit checker were in `design/wax-commit-checker-prompt.md`, pasted by Tankun and built
+on 2026-11-29 (512c1da).
 
 ## Answers to send
 
