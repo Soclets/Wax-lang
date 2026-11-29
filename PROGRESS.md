@@ -677,6 +677,32 @@ instruction, its counting, and a number made and freed. Showing a `HugeDecimal` 
 per split. Keeping each number's text with it would hide that, but it's memory the cap wouldn't count, so it isn't
 built.
 
+## Plan from 2026-11-29, night (Wax Ngin1 Claude): the commit checker in SPARK
+
+A tool, not the interpreter: `tools/commit-check/`, git's `commit-msg` hook. Its rules are `SPECIFICATION.md` there,
+sent to the design session before building. `./build.sh`, `./prove.sh` and `./run-tests.sh` in that folder build,
+prove and test it, with the GNAT 16.1, gprbuild 26.0.1 and gnatprove 16.1 already in Alire's cache (`env.sh`).
+
+- [x] **C45. Trailer and old IDs** (2bc2fa0): my commits end `Co-Authored-By: Wax Ngin1 Claude
+  <noreply@anthropic.com>`; the 25 commit IDs quoted in this file, `bench/RESULTS.md` and `bench/BIGNUM-BASELINE.md`
+  now name the commits they became (`design/commit-ids-before-2026-11-29.md`).
+- [x] **C46. The specification** (3db3384, widened in ec6573a): trailers found as git 2.54's `trailer.c` finds them,
+  on each of the three versions git could store (comments kept; cut at the scissors line and comments removed;
+  comments removed); a line there naming `claude` or `anthropic` must be the one allowed line; and, beyond git, any
+  trailer-shaped line after the subject naming them must be allowed too, in case GitHub reads trailers differently.
+- [x] **C47. The checker, proved at Platinum** (ec6573a): `src/commit_check.ads` states the specification as contracts
+  (git's upward scan as the ghost recursive function `Block_Start`), `commit_check.adb` carries it out in loops.
+  gnatprove 16.1, `--mode=all --level=2`, cvc5, z3 and alt-ergo: **492 checks, 492 proved, 0 justified, 0 unproved,
+  0 `pragma Assume`**: 185 run-time checks, 47 assertions, 197 functional contracts, 56 termination, 7 initialisation.
+  Outside the proof only `commit_check_main.adb`: reads the two files (refusing over 1 MiB and 64 KiB), calls
+  `Check`, prints the verdict.
+- [x] **C48. Tests:** `./run-tests.sh`: 11 messages to accept, 28 to refuse (today's model-name, old-name and
+  wrong-key mistakes among them), and 1,000 random messages compared with git itself (`tests/compare-with-git.py`):
+  every one the checker accepts has, by `git interpret-trailers`, no wrong trailer in any version. 40 of 40 pass.
+- [x] **C49. In use in Wax:** `.githooks/commit-msg` and `.githooks/session-names` (`Wax Design Claude`, `Wax Ngin1
+  Claude`), `git config core.hooksPath .githooks`; a commit with `Claude Opus 5.5` is refused, and this one went
+  through it. `git commit --no-verify` still skips any hook; that's git's, not the checker's.
+
 ## Questions for the design session
 
 Sent 2026-11-25 (batch 1 of this session, 21 questions): all answered by D119 to D129 and built, and n-body's Normal
