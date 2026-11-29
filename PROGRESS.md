@@ -538,6 +538,14 @@ list reversal 91.30 against 87.60 ms; n-body Normal 64.8 ms against Java's inter
   against a bug in Wax with `catch_unwind`, and converts the result back, about 24 ns, plus about 8 ns for the door
   `step` calls. What's left is spread over those steps, with no single one over a few nanoseconds; halving it would
   take a different host API, not a faster one.
+- [x] **C30. Loading from a text of its own, Purpose: what it measures.** It's the first script one fresh process
+  loads, timed inside the process. By phases in the benchmark's process: the first load about 90 µs (parsing 12
+  lines about 30, checking about 50, compiling about 25); the second about 18 µs; steady loading about 4.4 µs (the
+  Normal row, 91% of Luau's). A process that loads one script takes about 65 more page faults than one that loads
+  none: the system mapping in, and checking the signature of, each 16 KB page of Wax's code the first time it runs.
+  **Why not further:** that's start-up, once per process, not checking. Cutting it means laying the loading code out
+  together in the program, with a linker order file, which belongs to each host's own build rather than to Wax, so
+  it isn't built. Every check is kept.
 
 ## Questions for the design session
 
