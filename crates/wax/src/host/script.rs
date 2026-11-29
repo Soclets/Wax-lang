@@ -171,6 +171,21 @@ fn refusal(file: &str, what: impl Into<String>) -> Error {
     Error::Refused(Messages::one(message))
 }
 
+/// Whether two names are the same, a short one compared a word at a time rather than through the system's byte
+/// comparison, which costs more than such a name (D140).
+#[inline]
+fn same_name(known: &str, wanted: &str) -> bool {
+    let (known, wanted) = (known.as_bytes(), wanted.as_bytes());
+    if known.len() != wanted.len() {
+        return false;
+    }
+    if known.len() > 8 {
+        return known == wanted;
+    }
+    let word = |bytes: &[u8]| bytes.iter().rev().fold(0u64, |word, &byte| (word << 8) | u64::from(byte));
+    word(known) == word(wanted)
+}
+
 /// Whether a Rust type's Wax type is the one a script's value has.
 fn fits(host: &HostType, crossing: &Crossing) -> bool {
     match (host, crossing) {
@@ -530,9 +545,10 @@ impl Script {
     /// purpose, and [`Error::Stopped`] when the script stops.
     pub fn call_values(&mut self, procedure: &str, arguments: &[Argument]) -> Result<Called<Value>, Error> {
         self.check_running()?;
-        // The compiled script is shared, so holding it here leaves the script itself free to change.
-        let compiled = Arc::clone(&self.compiled);
-        let Some((index, found)) = compiled.procedures.iter().enumerate().find(|(_, found)| found.name == procedure)
+        // Borrowed where it lies, with no hold taken on it, which would cost two atomic operations a call (D140).
+        let compiled = &self.compiled;
+        let Some((index, found)) =
+            compiled.procedures.iter().enumerate().find(|(_, found)| same_name(&found.name, procedure))
         else {
             return Err(refusal(&self.name, format!("`{}` has no procedure named `{procedure}`", self.name)));
         };

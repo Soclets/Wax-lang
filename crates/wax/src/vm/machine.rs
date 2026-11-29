@@ -737,9 +737,12 @@ fn append_whole(text: &mut String, value: i64) {
     }
 }
 
+/// The fewest registers a task's stack has.
+const MIN_STACK: usize = 32;
+
 /// Grows a task's stack to hold `needed` slots, counting it against the memory cap (D14).
 fn grow_stack(stack: &mut Vec<u64>, heap: &mut Heap, needed: usize) -> Result<(), HeapError> {
-    let new_length = needed.max(stack.len().saturating_mul(2)).max(32);
+    let new_length = needed.max(stack.len().saturating_mul(2)).max(MIN_STACK);
     heap.charge((new_length - stack.len()).saturating_mul(STACK_SLOT_COST))?;
     if stack.capacity() == 0 {
         // A new stack comes from the system already zeroed, instead of being written over.
@@ -761,8 +764,21 @@ impl Task {
         self.pc = entry as usize;
         self.base = 0;
         self.waiting = None;
-        if self.stack.len() < frame_size as usize {
-            grow_stack(&mut self.stack, heap, frame_size as usize)?;
+        let frame = frame_size as usize;
+        if self.stack.is_empty() {
+            return grow_stack(&mut self.stack, heap, frame);
+        }
+        // A finished task's room, kept with its length: charged as an empty stack grown to it would be, and only
+        // this frame's registers emptied, as a call's frame is within a task (D140).
+        let length = frame.max(MIN_STACK);
+        heap.charge(length.saturating_mul(STACK_SLOT_COST))?;
+        if self.stack.len() > length {
+            self.stack.truncate(length);
+        } else {
+            self.stack.resize(length, 0);
+        }
+        if let Some(registers) = self.stack.get_mut(..frame) {
+            registers.fill(0);
         }
         Ok(())
     }
@@ -788,8 +804,7 @@ impl Task {
     /// Gives back what the task's stack was counted as, when the task is over.
     pub fn finish(&mut self, heap: &mut Heap) {
         heap.refund(self.stack.len().saturating_mul(STACK_SLOT_COST));
-        // The room itself is kept, emptied, for the next call to run in.
-        self.stack.clear();
+        // The room itself is kept for the next call to run in, which empties the registers it uses.
         self.frames.clear();
         self.waiting = None;
     }

@@ -529,6 +529,15 @@ list reversal 91.30 against 87.60 ms; n-body Normal 64.8 ms against Java's inter
   (x[key: k] ?? 0) + 1` looked the key up twice, since any `??` was taken as maybe using `_`, which hid the lookup
   from the one-lookup form; and a key's text was hashed again at every lookup, where now its hash is kept with it.
   Word count Purpose about 59 ms (was 122 by hand), Normal about 24.4 ms (was 26.4).
+- [x] **C29. A host calling a script's procedure.** A finished call's stack is kept at its length, refunded and
+  charged again exactly as before, with only the new frame's registers zeroed, rather than emptied and refilled with
+  zeros every call; the compiled script is borrowed rather than held with an atomic count; a short procedure name
+  is compared a word at a time. Patrol's call row about 37 ns by hand (was 40); a call with no door about 24 ns.
+  **Why not further:** Luau's 18 ns is one Lua function calling another, since its driver is written in Lua; Wax's
+  row is a Rust host calling into a script, which starts a task, checks each argument's type as it crosses, guards
+  against a bug in Wax with `catch_unwind`, and converts the result back, about 24 ns, plus about 8 ns for the door
+  `step` calls. What's left is spread over those steps, with no single one over a few nanoseconds; halving it would
+  take a different host API, not a faster one.
 
 ## Questions for the design session
 
