@@ -655,14 +655,16 @@ Before, at 38b6848: Wax 1,580 ms, Luau's interpreter 1,277 (124%). By hand, the 
     a few long rows.
   - **A quick way for `+ - *` and `div`/`rem`** on `HugeInt`s and `+ - *` on `HugeDecimal`s (`small_int_operation`):
     each number looked at once, the same work counted before and after, anything else left to the general way.
-- [x] **C44. The fixed set and `bench/RESULTS.md` re-run** at 4d9db48 (twice: the first on a busy machine showed
-  binary-trees and text building slower, which alternating runs of the old and new builds put level), every goal met,
-  every earlier row level or faster (the D155 `HugeDecimal` money sums 94.6 to 81.3 ms), with the fixed set's before
-  and after. Of its 40 rows, 26 are now at or below Python's time (was 17). Furthest behind: showing a `HugeDecimal`
-  as text (350% and 1,981% at 300 and 3,000 digits, see below), `HugeInt` adding at 18 and 300 digits (185%, 178%),
-  and a 34-digit `Decimal` multiplied (156%). Slower than before by 1 to 4%: `Decimal` adding (61.0 to 63.5 ms at 6
-  digits, 62.4 to 64.1 at 34), `HugeInt` dividing at 300 and 3,000 digits, and `HugeDecimal` dividing at 3,000; within
-  this machine's variation, though for `Decimal` it may be the one check every number operation now passes first. One message to the design session.
+- [x] **C44. The fixed set and `bench/RESULTS.md` re-run** at 4e9ba80, every goal met, with the fixed set's before and
+  after: 27 of its 40 rows at or below Python's time (was 17). Furthest behind: showing a `HugeDecimal` as text (357%
+  and 1,971% at 300 and 3,000 digits, see below), `HugeInt` adding at 18 and 300 digits (187%, 174%), and a 34-digit
+  `Decimal` multiplied (154%). Slower than before: `Decimal` adding and multiplying by 1.5 to 4% (alternating runs
+  agree), likely the quick way's one check before every number operation; `HugeDecimal` dividing at 18 digits varies
+  270 to 360 ms run to run. **Earlier rows:** level or faster (the D155 `HugeDecimal` money sums 94.6 to 81.3 ms),
+  except `fib`, which runs none of the changed code but is 2 to 5% slower in alternating runs from 48bf829 on (31.2
+  to 31.7 ms at the rename, 32 to 33.9 after), code layout alone; the full runs gave 31.28 ms at 4d9db48 and 33.50 at
+  4e9ba80, against 32.41 before the job. Goal 1 still holds (92 to 99% of LuaJIT's interpreter). Not fixed: guessing at
+  layout isn't a fix. One message to the design session.
 
 **Where the gap to GMP comes from,** in plain words: GMP's multiplications at 3,000 digits are about ten times Wax's
 speed. GMP keeps 64-bit limbs (Wax keeps 32-bit ones, so four times the small multiplications), runs its inner loops in
