@@ -413,7 +413,7 @@ The VM, and its optimizations (Building rule 5):
 
 ## Benchmarks
 
-`bench/RESULTS.md` has every number; it was re-run on 2026-11-29 at about 8:40 AM, at the commit after b30c539, every goal met.
+`bench/RESULTS.md` has every number; it was re-run on 2026-11-29 after the speed job, at 2cd351c, every goal met, with a table of the six rows before and after.
 
 In short, judged Normal against Normal (D58), against both of goal 1's bars, Luau's interpreter and, by D142,
 LuaJIT's interpreter (`luajit -joff`, running the Luau programs as they are):
@@ -553,6 +553,10 @@ list reversal 91.30 against 87.60 ms; n-body Normal 64.8 ms against Java's inter
   by about 6% on the same instructions. Spectral Purpose about 13.7 ms (was about 46 by hand). Setting a list item,
   a key or a field to a plain number or `Bool` now reads the name's own register, with no copy first: fannkuch
   Purpose about 78 ms (was about 85), Normal about 97 ms (was 103).
+After, in the full run at 2cd351c (means of processes; Luau's interpreter now): word count Purpose 60.00 ms (62.39);
+a host's call 40 ns (18); loading Purpose 76.72 µs (13.26), unchanged in kind; the float loop 13.75 ms (46.25); the
+reversal 81.81 ms (88.57); n-body Normal 52.99 ms (71.10; Java's 63.24). Every Normal goal met.
+
 - [x] **C32. Reaching a list item's fields (n-body Normal).** A fifth of the time was copying an item's fields into
   registers and back through the system's memory copy, four calls a pair of bodies; a record of up to 16 fields is
   now copied with plain stores. n-body Normal about 50.6 ms (was 64.5; Java's interpreter 61.9, Luau's 69.2). Keeping
