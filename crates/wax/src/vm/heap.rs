@@ -99,7 +99,24 @@ pub struct Heap {
     /// Freed numbers' boxes, which the next numbers are made in, so working with numbers asks the system for less.
     #[allow(clippy::vec_box)] // the boxes themselves are what's kept, to be reused
     spare_numbers: Vec<Box<Number>>,
+    /// Freed records', cases' and lists' room, emptied, by how many slots it has room for, from 1 to
+    /// `POOLED_SLOTS`: the next small value made reuses it, so making and freeing small values in a loop doesn't go
+    /// to the system for memory each time. Each has exactly the room a new one would be given, so what a value is
+    /// charged and refunded against the memory cap is the same either way (D14).
+    spare_slots: [Vec<Vec<u64>>; POOLED_SLOTS],
 }
+
+/// What a copy holds that its original held: nothing, the values listed, or what's in the copy itself.
+enum Inside {
+    Nothing,
+    These(Vec<u64>),
+    Itself,
+}
+
+/// The most slots a kept room may have, and how many rooms of each size are kept: at most about 4.6 KB in all, so
+/// thousands of scripts stay small (D57's goal 5). More rooms kept made the pandemic simulator no faster.
+const POOLED_SLOTS: usize = 8;
+const SPARE_ROOMS: usize = 16;
 
 /// How many freed numbers' boxes are kept for reuse.
 const SPARE_NUMBERS: usize = 64;
@@ -108,6 +125,62 @@ impl Heap {
     #[must_use]
     pub fn new(cap: usize) -> Self {
         Heap { cap, work_allowance: u64::MAX, ..Heap::default() }
+    }
+
+    /// An empty `Vec` with room for exactly `room` slots: a kept one when there is one, or a new one.
+    #[must_use]
+    pub fn slots(&mut self, room: usize) -> Vec<u64> {
+        if let Some(slots) = self.kept_slots(room) {
+            return slots;
+        }
+        let mut slots = Vec::new();
+        slots.reserve_exact(room);
+        slots
+    }
+
+    /// A `Vec` holding `values`, with room for exactly them: kept room when there is some. Out of line, so the run
+    /// loop that makes records, cases and lists stays small.
+    #[inline(never)]
+    pub fn slots_holding(&mut self, values: &[u64]) -> Vec<u64> {
+        let mut slots = self.slots(values.len());
+        slots.extend_from_slice(values);
+        slots
+    }
+
+    /// Gives a list room for `reserve` more items, already counted by [`Heap::grow`]: kept room of exactly the new
+    /// size when there is some, the old room then kept in turn.
+    #[inline(never)]
+    pub fn grow_list(&mut self, handle: u64, reserve: usize) {
+        let Some(Object::List { items, .. }) = self.entry(handle).map(|entry| &entry.object) else { return };
+        let mut kept = self.kept_slots(items.len() + reserve);
+        let mut outgrown = None;
+        if let Some(Object::List { items, .. }) = self.entry_mut(handle).map(|entry| &mut entry.object) {
+            match kept.as_mut() {
+                Some(kept) => {
+                    kept.extend_from_slice(items);
+                    outgrown = Some(std::mem::replace(items, std::mem::take(kept)));
+                }
+                None => items.reserve_exact(reserve),
+            }
+        }
+        if let Some(outgrown) = outgrown {
+            self.keep_slots(outgrown);
+        }
+    }
+
+    /// A kept empty `Vec` with room for exactly `room` slots, when there is one.
+    pub fn kept_slots(&mut self, room: usize) -> Option<Vec<u64>> {
+        room.checked_sub(1).and_then(|size| self.spare_slots.get_mut(size)).and_then(Vec::pop)
+    }
+
+    /// Keeps a freed value's room for reuse, when it's small and there's space to keep it.
+    pub fn keep_slots(&mut self, mut slots: Vec<u64>) {
+        if let Some(kept) = slots.capacity().checked_sub(1).and_then(|size| self.spare_slots.get_mut(size))
+            && kept.len() < SPARE_ROOMS
+        {
+            slots.clear();
+            kept.push(slots);
+        }
     }
 
     /// How many bytes of its cap the script holds.
@@ -505,7 +578,9 @@ impl Heap {
                         waiting.extend_from_slice(&items);
                     }
                     self.work = self.work.saturating_add(items.len() as u64);
-                    items.capacity().saturating_mul(SLOT_COST)
+                    let size = items.capacity().saturating_mul(SLOT_COST);
+                    self.keep_slots(items);
+                    size
                 }
                 Object::Record { fields, layout } | Object::Case { fields, layout } => {
                     if let Some(layout) = layouts.get(usize::from(layout)) {
@@ -513,7 +588,9 @@ impl Heap {
                             waiting.push(*field);
                         }
                     }
-                    fields.len().saturating_mul(SLOT_COST)
+                    let size = fields.len().saturating_mul(SLOT_COST);
+                    self.keep_slots(fields);
+                    size
                 }
                 Object::Dict(dict) => {
                     dict.push_references(&mut waiting);
@@ -547,65 +624,90 @@ impl Heap {
         if entry.holders == 1 {
             return Ok(handle);
         }
-        let (copy, size, inside, work): (Object, usize, Vec<u64>, usize) = match &entry.object {
+        // A list's, record's or case's copy goes into room of exactly its length, kept from a freed value when
+        // there is one, as a new one would have.
+        let room = match &entry.object {
+            Object::List { items, .. } => items.len(),
+            Object::Record { fields, .. } | Object::Case { fields, .. } => fields.len(),
+            _ => 0,
+        };
+        let mut room = self.slots(room);
+        let entry = self.entry(handle).ok_or(HeapError::Broken("a handle that leads nowhere"))?;
+        let (copy, size, inside, work): (Object, usize, Inside, usize) = match &entry.object {
             Object::Text(text, hash) => {
                 let mut copy = String::new();
                 copy.reserve_exact(text.len());
                 copy.push_str(text);
-                (Object::Text(copy, hash.clone()), text.len(), Vec::new(), text.len())
+                (Object::Text(copy, hash.clone()), text.len(), Inside::Nothing, text.len())
             }
             Object::List { items, references } => {
-                let mut copy = Vec::new();
-                copy.reserve_exact(items.len());
-                copy.extend_from_slice(items);
-                let inside = if *references { items.clone() } else { Vec::new() };
+                room.extend_from_slice(items);
+                let inside = if *references { Inside::Itself } else { Inside::Nothing };
                 (
-                    Object::List { items: copy, references: *references },
+                    Object::List { items: std::mem::take(&mut room), references: *references },
                     items.len().saturating_mul(SLOT_COST),
                     inside,
                     items.len(),
                 )
             }
             Object::Record { fields, layout } | Object::Case { fields, layout } => {
-                let inside = layouts
-                    .get(usize::from(*layout))
-                    .map(|layout| {
-                        fields
-                            .iter()
-                            .zip(&layout.references)
-                            .filter(|(_, reference)| **reference)
-                            .map(|(field, _)| *field)
-                            .collect()
-                    })
-                    .unwrap_or_default();
+                room.extend_from_slice(fields);
+                let fields_room = std::mem::take(&mut room);
                 let copy = if matches!(entry.object, Object::Record { .. }) {
-                    Object::Record { fields: fields.clone(), layout: *layout }
+                    Object::Record { fields: fields_room, layout: *layout }
                 } else {
-                    Object::Case { fields: fields.clone(), layout: *layout }
+                    Object::Case { fields: fields_room, layout: *layout }
                 };
-                (copy, fields.len().saturating_mul(SLOT_COST), inside, fields.len())
+                (copy, fields.len().saturating_mul(SLOT_COST), Inside::Itself, fields.len())
             }
             Object::Dict(dict) => {
                 let copy = dict.copy();
                 let mut inside = Vec::new();
                 dict.push_references(&mut inside);
                 let size = copy.size();
-                (Object::Dict(Box::new(copy)), size, inside, dict.len())
+                (Object::Dict(Box::new(copy)), size, Inside::These(inside), dict.len())
             }
-            Object::Number(number) => (Object::Number(number.clone()), number.size(), Vec::new(), 1),
-            Object::Decimal(decimal) => (Object::Decimal(*decimal), 16, Vec::new(), 1),
+            Object::Number(number) => (Object::Number(number.clone()), number.size(), Inside::Nothing, 1),
+            Object::Decimal(decimal) => (Object::Decimal(*decimal), 16, Inside::Nothing, 1),
             Object::Free | Object::Taken => return Err(HeapError::Broken("a value that isn't there to copy")),
         };
         self.work = self.work.saturating_add(work as u64);
         let new = self.allocate(copy, size)?;
         // The copy holds what the original holds, and the slot gives up its hold on the original.
-        for slot in inside {
-            self.retain(slot);
+        match inside {
+            Inside::Nothing => {}
+            Inside::These(slots) => {
+                for slot in slots {
+                    self.retain(slot);
+                }
+            }
+            Inside::Itself => self.retain_inside(new, layouts),
         }
         if let Some(entry) = self.entry_mut(handle) {
             entry.holders = entry.holders.saturating_sub(1);
         }
         Ok(new)
+    }
+
+    /// Counts one more holder of each value a list or record holds, read from the value itself.
+    fn retain_inside(&mut self, handle: u64, layouts: &[Layout]) {
+        let mut place = 0;
+        loop {
+            let next = match self.entry(handle).map(|entry| &entry.object) {
+                Some(Object::List { items, references: true }) => items.get(place).map(|&item| Some(item)),
+                Some(Object::Record { fields, layout } | Object::Case { fields, layout }) => {
+                    let references = layouts.get(usize::from(*layout)).map_or(&[][..], |layout| &layout.references);
+                    fields.get(place).map(|&field| references.get(place).copied().unwrap_or(false).then_some(field))
+                }
+                _ => None,
+            };
+            match next {
+                None => break,
+                Some(Some(slot)) => self.retain(slot),
+                Some(None) => {}
+            }
+            place += 1;
+        }
     }
 
     /// Takes a value out of its place for a moment, to change it while reading other values.
@@ -699,5 +801,43 @@ impl Heap {
         let new_capacity = capacity.saturating_mul(2).max(4);
         self.charge((new_capacity - capacity).saturating_mul(unit))?;
         Ok(Some(new_capacity - length))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Heap, Object, SLOT_COST};
+
+    /// trace: D14. Room kept from freed values has exactly the room a new value would be given, so a list grown or
+    /// copied into it is charged and refunded what it would be otherwise, and the memory in use comes back to the same.
+    #[test]
+    fn d14_kept_room_is_charged_as_new_room_would_be() {
+        let mut heap = Heap::new(1 << 20);
+        let start = heap.in_use();
+        for _ in 0..3 {
+            let mut handles = Vec::new();
+            for count in 0..12usize {
+                let values: Vec<u64> = (0..count as u64).collect();
+                let items = heap.slots_holding(&values);
+                assert_eq!(items.capacity(), count);
+                let handle = heap.allocate(Object::List { items, references: false }, count * SLOT_COST);
+                let Ok(handle) = handle else { panic!("out of memory") };
+                // Grown by one item, as `.add` grows it.
+                let Ok(reserve) = heap.grow(count, count, SLOT_COST) else { panic!("out of memory") };
+                if let Some(reserve) = reserve {
+                    heap.grow_list(handle, reserve);
+                }
+                let room = match heap.get(handle) {
+                    Ok(Object::List { items, .. }) => items.capacity(),
+                    _ => 0,
+                };
+                assert_eq!(room, (count * 2).max(4), "a list of {count} grown by one");
+                handles.push(handle);
+            }
+            for handle in handles {
+                heap.release(handle, &[]);
+            }
+            assert_eq!(heap.in_use(), start);
+        }
     }
 }

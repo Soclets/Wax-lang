@@ -2073,9 +2073,7 @@ pub fn run(
                 let size = values.len().saturating_mul(SLOT_COST);
                 heap_try!(heap.charge(size));
                 heap.refund(size);
-                let mut items = Vec::new();
-                items.reserve_exact(values.len());
-                items.extend_from_slice(values);
+                let items = heap.slots_holding(values);
                 heap.work = heap.work.saturating_add(u64::from(count));
                 set!(to, heap_try!(heap.allocate(Object::List { items, references }, size)));
                 count_work!();
@@ -2151,10 +2149,10 @@ pub fn run(
                 };
                 let reserve = heap_try!(heap.grow(length, capacity, SLOT_COST));
                 heap.work = heap.work.saturating_add((length - place) as u64);
+                if let Some(reserve) = reserve {
+                    heap.grow_list(handle, reserve);
+                }
                 if let Ok(Object::List { items, .. }) = heap.get_mut(handle) {
-                    if let Some(reserve) = reserve {
-                        items.reserve_exact(reserve);
-                    }
                     items.insert(place, value);
                 }
                 count_work!();
@@ -2433,7 +2431,7 @@ pub fn run(
                 let Some(values) = registers.get(start..start + count) else {
                     return Err(broken("a record built from outside its frame", pc));
                 };
-                let fields = values.to_vec();
+                let fields = heap.slots_holding(values);
                 let size = count.saturating_mul(SLOT_COST);
                 let object = if matches!(instruction, Instruction::NewRecord { .. }) {
                     Object::Record { fields, layout }
