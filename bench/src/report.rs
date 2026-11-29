@@ -12,6 +12,10 @@ use std::process::Command;
 const LUAU: &str = "/Users/ts/.rokit/bin/luau";
 const LUAJIT: &str = "/opt/homebrew/bin/luajit";
 const NODE: &str = "/usr/local/bin/node";
+/// Java, the `HotSpot` virtual machine from `OpenJDK`, as Homebrew installs it, and its compiler, which turns a program into bytecode before
+/// it's timed.
+const JAVA: &str = "/opt/homebrew/Cellar/openjdk/26.0.2.1/bin/java";
+const JAVAC: &str = "/opt/homebrew/Cellar/openjdk/26.0.2.1/bin/javac";
 
 /// One of D57's benchmarks, as run from a single script.
 struct Benchmark {
@@ -296,14 +300,20 @@ struct Engine {
 }
 
 // trace: D142. LuaJIT runs the Luau programs as they are, which are plain Lua; with `-joff` it's its interpreter alone.
-const ENGINES: [Engine; 6] = [
+// Java's are measured for reference, at Tankun's asking: `-Xint` is HotSpot's bytecode interpreter alone.
+const ENGINES: [Engine; 8] = [
     Engine { name: "Luau (interpreter)", program: LUAU, flags: &[], extension: "luau", warmups: 2 },
     Engine { name: "LuaJIT `-joff`", program: LUAJIT, flags: &["-joff"], extension: "luau", warmups: 2 },
     Engine { name: "LuaJIT (JIT)", program: LUAJIT, flags: &[], extension: "luau", warmups: 2 },
     Engine { name: "Node `--jitless`", program: NODE, flags: &["--jitless"], extension: "js", warmups: 2 },
     Engine { name: "Node (JIT), from cold", program: NODE, flags: &[], extension: "js", warmups: 0 },
     Engine { name: "Node (JIT), warmed up", program: NODE, flags: &[], extension: "js", warmups: 30 },
+    Engine { name: "Java `-Xint`", program: JAVA, flags: &["-Xint"], extension: "java", warmups: 2 },
+    Engine { name: "Java (JIT), warmed up", program: JAVA, flags: &[], extension: "java", warmups: 30 },
 ];
+
+/// The name of the engine whose row stands for Java's interpreter.
+const JAVA_INTERPRETER: &str = "Java `-Xint`";
 
 struct Report {
     root: PathBuf,
@@ -352,11 +362,49 @@ impl Report {
             .replace("ARGUMENT", &argument.to_string())
             .replace("WARMUPS", &engine.warmups.to_string())
             .replace("RUNS", &self.runs.to_string());
+        if engine.extension == "java" {
+            let folder = self.java_class("Run", &source, &driver)?;
+            let mut arguments: Vec<String> = engine.flags.iter().map(|flag| (*flag).to_owned()).collect();
+            arguments.extend(["-cp".to_owned(), folder.display().to_string(), "Run".to_owned()]);
+            return measure(engine.program, &arguments);
+        }
         let file = self.scratch.join(format!("run.{}", engine.extension));
         std::fs::write(&file, format!("{source}\n{driver}")).map_err(|error| error.to_string())?;
         let mut arguments: Vec<String> = engine.flags.iter().map(|flag| (*flag).to_owned()).collect();
         arguments.push(file.display().to_string());
         measure(engine.program, &arguments)
+    }
+
+    /// A Java program as a class of its own, `name`, compiled to bytecode by `javac` before anything is timed: the
+    /// program's methods and classes, then `main`. Gives the folder the class is in.
+    fn java_class(&self, name: &str, source: &str, main: &str) -> Result<PathBuf, String> {
+        let folder = self.scratch.join(format!("java-{name}"));
+        let _ = std::fs::remove_dir_all(&folder);
+        std::fs::create_dir_all(&folder).map_err(|error| error.to_string())?;
+        let file = folder.join(format!("{name}.java"));
+        std::fs::write(&file, format!("public class {name} {{\n{source}\n{main}\n}}\n"))
+            .map_err(|error| error.to_string())?;
+        let compiled = Command::new(JAVAC)
+            .args(["-d", &folder.display().to_string(), &file.display().to_string()])
+            .output()
+            .map_err(|error| format!("`javac` didn't start: {error}"))?;
+        if !compiled.status.success() {
+            return Err(format!("`javac` refused it: {}", String::from_utf8_lossy(&compiled.stderr).trim()));
+        }
+        Ok(folder)
+    }
+
+    /// How long Java takes to start, load a program's class and stop, running nothing: its cold load.
+    fn java_cold_load(&self, engine: &Engine, program: &Path) -> Option<f64> {
+        let source = std::fs::read_to_string(program).ok()?;
+        let folder = self.java_class("Load", &source, "public static void main(String[] arguments) {}").ok()?;
+        let mut walls = Vec::new();
+        for _ in 0..5 {
+            let mut arguments: Vec<String> = engine.flags.iter().map(|flag| (*flag).to_owned()).collect();
+            arguments.extend(["-cp".to_owned(), folder.display().to_string(), "Load".to_owned()]);
+            walls.push(measure(engine.program, &arguments).ok()?.wall);
+        }
+        Some(least(&walls))
     }
 
     /// A Python program, `bench/programs/FILE.py`, with Python's driver after it, in the benchmarks' Python.
@@ -448,8 +496,13 @@ impl Report {
             let size = std::fs::metadata(&program).map_or(0, |metadata| metadata.len());
             match self.other_row(engine, &program, argument) {
                 Ok(measured) => {
-                    let load = Self::cold_load(engine.program, engine.flags, &program)
-                        .map_or_else(|| "?".to_owned(), |wall| format!("{} as a whole process", seconds(wall)));
+                    let cold = if engine.extension == "java" {
+                        self.java_cold_load(engine, &program)
+                    } else {
+                        Self::cold_load(engine.program, engine.flags, &program)
+                    };
+                    let load =
+                        cold.map_or_else(|| "?".to_owned(), |wall| format!("{} as a whole process", seconds(wall)));
                     let label = if kind.starts_with("Ceil") { "Ceil.source" } else { kind };
                     let note = if stand_in { "the Normal program stands in" } else { "" };
                     rows.push((engine.name.to_owned(), label.to_owned(), measured, size, load, note.to_owned()));
@@ -826,6 +879,36 @@ impl Report {
         }
     }
 
+    /// Java's interpreter beside Wax, Normal against Normal, for reference: Tankun asked for it measured, and no goal
+    /// is set against it.
+    fn java_reference(&self) -> String {
+        let mut out = String::new();
+        let time = |benchmark: &str, engine: &str| self.normal.get(&(benchmark.to_owned(), engine.to_owned())).copied();
+        let _ = writeln!(out, "\n## Java's interpreter, for reference, Normal against Normal\n");
+        let _ = writeln!(
+            out,
+            "HotSpot's bytecode interpreter alone (`java -Xint`), each program compiled by `javac` before it runs, \
+             with Luau's interpreter beside it. No goal is set against Java; these are measured only.\n"
+        );
+        let _ = writeln!(out, "| Benchmark | Wax | Java `-Xint` | Luau (interpreter) | Wax's share of Java's time |");
+        let _ = writeln!(out, "|---|---|---|---|---|");
+        let shown = |value: Option<f64>| value.map_or_else(|| "?".to_owned(), seconds);
+        for benchmark in &BENCHMARKS {
+            let (wax, java, luau) = (
+                time(benchmark.name, "Wax"),
+                time(benchmark.name, JAVA_INTERPRETER),
+                time(benchmark.name, "Luau (interpreter)"),
+            );
+            let ratio = match (wax, java) {
+                (Some(wax), Some(java)) => share(wax / java),
+                _ => "?".to_owned(),
+            };
+            let _ =
+                writeln!(out, "| {} | {} | {} | {} | {ratio} |", benchmark.title, shown(wax), shown(java), shown(luau));
+        }
+        out
+    }
+
     #[allow(clippy::too_many_lines)] // one table, a row per goal and bar, in the order they're read
     fn goals(&self) -> String {
         let mut out = String::new();
@@ -1000,6 +1083,16 @@ fn grouped(count: u64) -> String {
     out
 }
 
+/// Java's version, as its first line of `-version` says it.
+fn java_version() -> String {
+    Command::new(JAVA)
+        .arg("-version")
+        .output()
+        .ok()
+        .and_then(|output| String::from_utf8_lossy(&output.stderr).lines().next().map(str::to_owned))
+        .unwrap_or_else(|| "?".to_owned())
+}
+
 fn luau_version() -> String {
     version(LUAU, "--version")
         .split(['/', ' '])
@@ -1134,6 +1227,11 @@ pub fn report(options: &[&str]) -> Result<String, String> {
         "- **Node:** `{}`, with `--jitless` (only Ignition, V8's bytecode interpreter) and without (V8's JITs on).",
         version(NODE, "--version")
     );
+    let _ = writeln!(
+        text,
+        "- **Java:** `{}`, with `-Xint` (HotSpot's bytecode interpreter alone) and without (its JITs on, warmed up 30 times), for reference. Each program is compiled by `javac` first, outside its timing.",
+        java_version()
+    );
     let python = report.root.join(PYTHON).display().to_string();
     let _ = writeln!(
         text,
@@ -1148,7 +1246,7 @@ pub fn report(options: &[&str]) -> Result<String, String> {
     );
     let _ = writeln!(
         text,
-        "- **Runs:** each row is one process; `run` is called once (the first run), twice more to warm up, then {} times, timed. The warmed-up Node row warms up 30 times instead; the from-cold Node row not at all.",
+        "- **Runs:** each row is one process; `run` is called once (the first run), twice more to warm up, then {} times, timed. The warmed-up Node and Java rows warm up 30 times instead; the from-cold Node row not at all.",
         report.runs
     );
     let _ = writeln!(
@@ -1157,7 +1255,7 @@ pub fn report(options: &[&str]) -> Result<String, String> {
     );
     let _ = writeln!(
         text,
-        "- **Kinds:** Purpose isolates one thing; Normal is written plainly; Ceil is tuned. `Ceil.source` runs the tuned program on the usual build. `Ceil.machine` builds Wax's VM for this exact CPU, `Ceil.program` builds it with a profile of the benchmarks' own run, and `Ceil.machine.program` does both; a script is never compiled for a CPU (D46), so those apply to the VM. Luau, LuaJIT and Node are the installed builds in every kind.\n"
+        "- **Kinds:** Purpose isolates one thing; Normal is written plainly; Ceil is tuned. `Ceil.source` runs the tuned program on the usual build. `Ceil.machine` builds Wax's VM for this exact CPU, `Ceil.program` builds it with a profile of the benchmarks' own run, and `Ceil.machine.program` does both; a script is never compiled for a CPU (D46), so those apply to the VM. Luau, LuaJIT, Node and Java are the installed builds in every kind.\n"
     );
     text.push_str(&report.goals());
     if let Some(lines) = lines {
@@ -1174,6 +1272,7 @@ pub fn report(options: &[&str]) -> Result<String, String> {
         text,
         "\nGoal 3, full V8 with its JITs, has no target, nor has LuaJIT with its JIT (D142): their rows are in every table for reference. Loading a script from a text of its own is judged against Luau's interpreter alone, with LuaJIT's shown beside it (D150). Goal 7 holds for every number here: every check was on, except in the table that measures what the checks cost."
     );
+    text.push_str(&report.java_reference());
     text.push_str(&report.out);
     if !report.problems.is_empty() {
         let _ = writeln!(text, "\n## What went wrong while measuring\n");
