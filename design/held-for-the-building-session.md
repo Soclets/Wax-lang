@@ -3,17 +3,10 @@
 What the design session owes Seal Opus Claude, held by Tankun's choice ("No, later", 2026-11-25) to be sent in one
 message once the open questions are settled. Removed once sent.
 
-## To send once its current job is done (Tankun: "Let it finish first, sherlock", 2026-11-29)
+## Since the big-number job (2026-11-29)
 
-- **Its trailer is now its exact session name,** `Co-Authored-By: Wax Ngin1 Claude <noreply@anthropic.com>`, by the
-  Git rule Tankun approved on 2026-11-29 ("That's already fine"); it won't see the rule before its next compaction.
-- **A commit-message checker in SPARK, proven at Platinum,** before any other work. Tankun: "I would rather see the
-  fucking sandboxed hacked by GAIM than see a wrong commit." It accepts a commit exactly when its Claude trailer is an
-  allowed session's exact name, refuses any other Claude trailer (a model's name, an old trailer, two at once), and
-  passes Tankun's own commits with no Claude trailer. Its specification spells out git's rules for where trailers sit.
-  Built with the toolchain already in Alire's cache (GNAT 16.1, gnatprove 16.1, gprbuild 26.0.1, sparklib), so nothing
-  new to install. It builds and proves it in Wax's repository; the design session connects it as the `commit-msg`
-  hook in the other repositories.
+Its new trailer and the SPARK commit checker are in `design/wax-commit-checker-prompt.md` (2026-11-29), for Tankun to
+paste.
 
 ## Answers to send
 
