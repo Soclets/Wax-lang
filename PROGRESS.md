@@ -413,7 +413,7 @@ The VM, and its optimizations (Building rule 5):
 
 ## Benchmarks
 
-`bench/RESULTS.md` has every number; it was re-run on 2026-11-29 after the pandemic simulator's speed job and D186, at 43ddf69, every goal met, with a table of its rows before and after.
+`bench/RESULTS.md` has every number; it was re-run on 2026-11-29 after the big-number speed job, at 4d9db48, every goal met, with a table of its rows before and after.
 
 In short, judged Normal against Normal (D58), against both of goal 1's bars, Luau's interpreter and, by D142,
 LuaJIT's interpreter (`luajit -joff`, running the Luau programs as they are):
@@ -634,9 +634,46 @@ Before, at 38b6848: Wax 1,580 ms, Luau's interpreter 1,277 (124%). By hand, the 
   `fuzz/` and this file; prose says "integer" for the type's values. Plain English "whole" stays (the whole
   expression, a number's whole part). The Unio translator still writes Unio's `Whole` and `be.Whole`, which Ralph
   reads. All 35 tests pass three ways; fuzzer, Ralph and the C test pass.
-- [ ] **C42. The fixed set** of big-number benchmarks, with a baseline, before any arithmetic changes.
-- [ ] **C43. Faster big numbers,** profiled first.
-- [ ] **C44. The fixed set and `bench/RESULTS.md` re-run;** one message to the design session.
+- [x] **C42. The fixed set** (cbcd118, baseline e6bba0c in `bench/BIGNUM-BASELINE.md`): `bench/programs/bignum.TYPE.wax`
+  and `.py` (and `bignum.hugeint.gmpy2.py`), Purpose, one operation (adding, multiplying, dividing, powers, showing
+  as text) at one size, `run` taking operation × 100,000 + digits; `HugeInt` and `HugeDecimal` at 18, 300 and 3,000
+  digits, `Decimal` at 6 and 34. Every engine's checksum must agree before its time counts. `wax-bench report --only
+  bignum` runs it alone. Fixed: nothing added, dropped or changed after.
+- [x] **C43. Faster big numbers** (48bf829, 863d993, a1b8b4f, ccad7f9, 4d9db48), each fix after a profile, every answer
+  the same, tests checking each fast way against the plain one:
+  - **Powers of ten kept** once worked out (`decimal.rs` `KEPT`, up to 10^2047; `big.rs` `KEPT_SPLITS`, the text
+    splits 10^(9·2^level) to level 17): rounding, counting digits and showing as text rebuilt them every time.
+  - **A `Decimal`'s power in 256-bit bounds** (`power_in_wide`): 38 digits kept, cut down for one bound and up for the
+    other; when both round alike that's the correctly rounded power, else the exact way.
+  - **Dividing `Wide`s without dividing `u128`s:** by a power of ten through a table of reciprocals, and by any
+    `u128` by Knuth's algorithm D (Möller and Granlund's reciprocal for each guess), so a `Decimal` divides in 256 bits
+    (`divide_in_wide`).
+  - **No multiplying by one** to line two `HugeDecimal`s up when their exponents already agree.
+  - **Text straight into the text being made,** a short number nine digits at a time with no small strings, and
+    `show`'s work list made only when a value has parts.
+  - **Powers from the top bit down,** and while they fit 128 bits in plain `u128`s; a long number times a short one in
+    a few long rows.
+  - **A quick way for `+ - *` and `div`/`rem`** on `HugeInt`s and `+ - *` on `HugeDecimal`s (`small_int_operation`):
+    each number looked at once, the same work counted before and after, anything else left to the general way.
+- [x] **C44. The fixed set and `bench/RESULTS.md` re-run** at 4d9db48 (twice: the first on a busy machine showed
+  binary-trees and text building slower, which alternating runs of the old and new builds put level), every goal met,
+  every earlier row level or faster (the D155 `HugeDecimal` money sums 94.6 to 81.3 ms), with the fixed set's before
+  and after. Of its 40 rows, 26 are now at or below Python's time (was 17). Furthest behind: showing a `HugeDecimal`
+  as text (350% and 1,981% at 300 and 3,000 digits, see below), `HugeInt` adding at 18 and 300 digits (185%, 178%),
+  and a 34-digit `Decimal` multiplied (156%). Slower than before by 1 to 4%: `Decimal` adding (61.0 to 63.5 ms at 6
+  digits, 62.4 to 64.1 at 34), `HugeInt` dividing at 300 and 3,000 digits, and `HugeDecimal` dividing at 3,000; within
+  this machine's variation, though for `Decimal` it may be the one check every number operation now passes first. One message to the design session.
+
+**Where the gap to GMP comes from,** in plain words: GMP's multiplications at 3,000 digits are about ten times Wax's
+speed. GMP keeps 64-bit limbs (Wax keeps 32-bit ones, so four times the small multiplications), runs its inner loops in
+hand-written assembly with the processor's carry flags (Wax's are safe Rust, with no `unsafe`, Building rule 2), and
+changes numbers in place, where a Wax value is never changed once made, so each operation makes a new number, and each
+is counted as steps and memory (D14). Below a few hundred digits most of Wax's time is the interpreter's own: an
+instruction, its counting, and a number made and freed. Showing a `HugeDecimal` as text stays behind Python's
+`decimal`, which keeps its digits in groups of ten, so text is a copy; Wax keeps them in binary, which is why its
+`HugeDecimal` multiplies and divides several times faster, and turning binary into decimal always costs a division
+per split. Keeping each number's text with it would hide that, but it's memory the cap wouldn't count, so it isn't
+built.
 
 ## Questions for the design session
 
