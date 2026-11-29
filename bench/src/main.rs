@@ -4,6 +4,7 @@
 //! wax-bench report [--runs N] [--variant LABEL=PATH]...   run everything and write bench/RESULTS.md
 //! wax-bench wax FILE ARGUMENT WARMUPS RUNS                one benchmark on Wax, as the report runs it
 //! wax-bench patrol COUNT ROUNDS                            the patrolling-scripts benchmark on Wax
+//! wax-bench pandemic FILE DAYS WARMUPS RUNS               the pandemic simulator on Wax, with its germs' door
 //! wax-bench load FILE                                      load a script and stop
 //! wax-bench lines COUNT                                    load a generated script of about COUNT lines
 //! wax-bench doors COUNT                                    COUNT calls of a Rust door from a script's loop
@@ -23,7 +24,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Instant;
 
-use wax::{Argument, Called, Doors, Limits, Pause, Script, TaskId, Value};
+use wax::{Argument, Called, Doors, Limits, Pause, Script, TaskId, Value, Wax};
 
 /// How many files the patrol benchmark signs and loads, each checked once (D169).
 const SIGNED_FILES: usize = 200;
@@ -33,6 +34,47 @@ const LIMITS: Limits = Limits { steps: u64::MAX, memory: 1 << 30 };
 
 fn whole(value: i64) -> [Argument; 1] {
     [Argument { label: None, value: Value::Whole(value) }]
+}
+
+/// A germ, as the host hands it to the pandemic simulator (D184): how catching it is, the days before symptoms, how
+/// deadly it is, and how many days immunity lasts after it.
+#[derive(Wax, Clone, Debug)]
+pub struct Germ {
+    name: String,
+    catchiness: f64,
+    days_before_symptoms: i64,
+    deadliness: f64,
+    immunity_days: i64,
+}
+
+/// trace: D184. The three fixed germs, the same for every engine: a mild flu that spreads wide, a deadly plague that
+/// burns out, and a cold that keeps coming back as immunity fades. Fixed once written, as the benchmarks are.
+#[must_use]
+pub fn germs() -> Vec<Germ> {
+    let germ = |name: &str, catchiness, days_before_symptoms, deadliness, immunity_days| Germ {
+        name: name.to_owned(),
+        catchiness,
+        days_before_symptoms,
+        deadliness,
+        immunity_days,
+    };
+    vec![germ("flu", 0.3, 2, 0.002, 365), germ("plague", 0.6, 1, 0.3, 400), germ("cold", 0.25, 1, 0.0, 30)]
+}
+
+/// The germs as a Luau table's items, for the pandemic simulator's Luau driver. `{:?}` writes each float as the
+/// shortest text that reads back as the same float, so Luau gets the same numbers bit for bit (D50).
+#[must_use]
+pub fn luau_germs() -> String {
+    germs()
+        .iter()
+        .map(|germ| {
+            format!(
+                "{{ name = \"{}\", catchiness = {:?}, daysBeforeSymptoms = {}, deadliness = {:?}, immunityDays = {} }}",
+                germ.name, germ.catchiness, germ.days_before_symptoms, germ.deadliness, germ.immunity_days
+            )
+        })
+        .collect::<Vec<_>>()
+        .join(", ")
 }
 
 /// A result as every engine's driver prints it, so that results can be compared across engines.
@@ -50,14 +92,38 @@ fn shown(value: &Value) -> String {
 
 /// Runs `run(argument)` of a script: once cold, then the warm-ups, then the timed runs.
 fn wax(path: &str, argument: i64, warmups: usize, runs: usize) -> Result<String, String> {
+    timed(path, &Doors::new(), argument, warmups, runs, shown)
+}
+
+/// trace: D184. The pandemic simulator, with the door that hands it the germs. Its answer is printed whole, every
+/// day's counts with each line's end written as `; `, so that all of it is checked, as Luau's driver prints it.
+fn pandemic(path: &str, days: i64, warmups: usize, runs: usize) -> Result<String, String> {
+    let mut doors = Doors::new();
+    doors.add("germs", germs).map_err(|message| message.to_string())?;
+    let whole_text = |value: &Value| match value {
+        Value::Text(text) => text.replace('\n', "; "),
+        other => shown(other),
+    };
+    timed(path, &doors, days, warmups, runs, whole_text)
+}
+
+/// Loads a script with its doors and runs `run(argument)`: once cold, then the warm-ups, then the timed runs,
+/// printing the answer as `show` writes it.
+fn timed(
+    path: &str,
+    doors: &Doors,
+    argument: i64,
+    warmups: usize,
+    runs: usize,
+    show: impl Fn(&Value) -> String,
+) -> Result<String, String> {
     let source = std::fs::read_to_string(path).map_err(|_| format!("`{path}` can't be read"))?;
-    let doors = Doors::new();
     let started = Instant::now();
-    let mut script = Script::load(path, &source, &doors, LIMITS).map_err(|error| error.to_string())?;
+    let mut script = Script::load(path, &source, doors, LIMITS).map_err(|error| error.to_string())?;
     let load = started.elapsed().as_secs_f64();
     // The same text loaded again with the same doors: Wax keeps what it compiled, so this is the warm load (D58).
     let started = Instant::now();
-    let again = Script::load(path, &source, &doors, LIMITS).map_err(|error| error.to_string())?;
+    let again = Script::load(path, &source, doors, LIMITS).map_err(|error| error.to_string())?;
     let load_warm = started.elapsed().as_secs_f64();
     drop(again);
     let call = |script: &mut Script| -> Result<(Value, f64), String> {
@@ -79,7 +145,7 @@ fn wax(path: &str, argument: i64, warmups: usize, runs: usize) -> Result<String,
         times.push(format!("{time:.9}"));
     }
     let mut out = String::new();
-    let _ = writeln!(out, "result {}", shown(&result));
+    let _ = writeln!(out, "result {}", show(&result));
     let _ = writeln!(out, "load {load:.9}");
     let _ = writeln!(out, "load_warm {load_warm:.9}");
     let _ = writeln!(out, "code {}", script.compiled_bytes());
@@ -309,6 +375,19 @@ fn main() -> ExitCode {
             wax(path, argument.parse().unwrap_or(0), number(warmups), number(runs))
         }
         ["patrol", path, count, rounds] => patrol(path, number(count), number(rounds)),
+        // The pandemic simulator loaded with its germs' door and nothing run, for its cold load.
+        ["pandemic", path] => std::fs::read_to_string(path).map_err(|_| format!("`{path}` can't be read")).and_then(
+            |source| {
+                let mut doors = Doors::new();
+                doors.add("germs", germs).map_err(|message| message.to_string())?;
+                let started = Instant::now();
+                Script::load(path, &source, &doors, LIMITS).map_err(|error| error.to_string())?;
+                Ok(format!("load {:.9}\n", started.elapsed().as_secs_f64()))
+            },
+        ),
+        ["pandemic", path, days, warmups, runs] => {
+            pandemic(path, days.parse().unwrap_or(0), number(warmups), number(runs))
+        }
         ["load", path] => std::fs::read_to_string(path)
             .map_err(|_| format!("`{path}` can't be read"))
             .and_then(|source| {
@@ -319,7 +398,7 @@ fn main() -> ExitCode {
         ["lines", count] => lines(number(count)),
         ["doors", count] => doors(number(count)),
         ["report", options @ ..] => report::report(options),
-        _ => Err("usage: wax-bench report | wax FILE ARGUMENT WARMUPS RUNS | patrol FILE COUNT ROUNDS | load FILE | lines COUNT | doors COUNT".to_owned()),
+        _ => Err("usage: wax-bench report | wax FILE ARGUMENT WARMUPS RUNS | patrol FILE COUNT ROUNDS | pandemic FILE DAYS WARMUPS RUNS | load FILE | lines COUNT | doors COUNT".to_owned()),
     };
     match outcome {
         Ok(out) => {
