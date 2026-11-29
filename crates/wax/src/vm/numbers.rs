@@ -107,7 +107,8 @@ fn small_int_operation(
     let int_right = code & op::INT_RIGHT != 0;
     let plain = code & !op::INT_RIGHT;
     let operation = plain % op::TYPE;
-    if plain / op::TYPE == 1 || !matches!(operation, op::ADD | op::SUBTRACT | op::MULTIPLY) {
+    let dividing = matches!(operation, op::DIVIDE_FLOOR | op::DIVIDE_TRUNC | op::REMAINDER_FLOOR | op::REMAINDER_TRUNC);
+    if plain / op::TYPE == 1 || !(dividing || matches!(operation, op::ADD | op::SUBTRACT | op::MULTIPLY)) {
         return Ok(None);
     }
     let (Some(&left_slot), Some(&right_slot)) = (registers.get(usize::from(left)), registers.get(usize::from(right)))
@@ -131,6 +132,18 @@ fn small_int_operation(
         }
         let work = pieces(first).saturating_add(if int_right { 1 } else { pieces(second) }).saturating_pow(2);
         let answer = match (first, second, operation) {
+            // `div` and `rem` on `HugeInt`s, as `two` does them; dividing by zero is left to it, for its message.
+            (NumberRef::Huge(first), NumberRef::Huge(second), _) if dividing => {
+                let floor = matches!(operation, op::DIVIDE_FLOOR | op::REMAINDER_FLOOR);
+                let divided = if floor { first.divide_floor(second) } else { first.divide_truncating(second) };
+                let Some((quotient, rest)) = divided else { return Ok(None) };
+                Number::Huge(if matches!(operation, op::REMAINDER_FLOOR | op::REMAINDER_TRUNC) {
+                    rest
+                } else {
+                    quotient
+                })
+            }
+            (_, _, _) if dividing => return Ok(None),
             (NumberRef::Huge(first), NumberRef::Huge(second), op::ADD) => Number::Huge(first.add(second)),
             (NumberRef::Huge(first), NumberRef::Huge(second), op::SUBTRACT) => Number::Huge(first.subtract(second)),
             (NumberRef::Huge(first), NumberRef::Huge(second), _) => Number::Huge(first.multiply(second)),

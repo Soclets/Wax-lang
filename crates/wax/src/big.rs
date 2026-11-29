@@ -908,9 +908,12 @@ impl Big {
             return None;
         }
         if let (Some(left), Some(right)) = (self.digits.small(), other.digits.small()) {
+            // The remainder from the quotient, since dividing a `u128` is a slow call on machines with no
+            // instruction for it, and one is enough.
+            let quotient = left / right;
             return Some((
-                Big::from_magnitude(self.negative != other.negative, left / right),
-                Big::from_magnitude(self.negative, left % right),
+                Big::from_magnitude(self.negative != other.negative, quotient),
+                Big::from_magnitude(self.negative, left - quotient * right),
             ));
         }
         let (quotient, remainder) = divide_digits(&self.digits, &other.digits);
