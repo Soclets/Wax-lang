@@ -413,7 +413,7 @@ The VM, and its optimizations (Building rule 5):
 
 ## Benchmarks
 
-`bench/RESULTS.md` has every number; it was re-run on 2026-11-28 at about 11:20 AM, at c64bdff, every goal met.
+`bench/RESULTS.md` has every number; it was re-run on 2026-11-29 at about 8:40 AM, at the commit after b30c539, every goal met.
 
 In short, judged Normal against Normal (D58), against both of goal 1's bars, Luau's interpreter and, by D142,
 LuaJIT's interpreter (`luajit -joff`, running the Luau programs as they are):
@@ -462,6 +462,12 @@ LuaJIT's interpreter (`luajit -joff`, running the Luau programs as they are):
   their visitor rather than calling through a table at each node, procedure names sit in the short-list table, and a
   door call's check copies no types; on 2026-11-27 the compiler began starting from the lists a dropped script left.
   A checksum kept with each remembered text was tried and dropped: it made loading the same text again slower.
+- **Java's interpreter, for reference (Tankun asked, 2026-11-29; no goal):** `java -Xint`, each program ported to
+  Java in `bench/programs/*.java` and compiled by `javac` outside the timing, Normal written plainly, a
+  `StringBuilder` as text building's Ceil. Normal, Wax against Java: fib 34%, n-body 105% (Java's only win), spectral
+  68%, fannkuch 83%, word count 3.3%, text building 0.3%, binary-trees 63%. Under `-Xint` Java's own library
+  (`HashMap`, boxing, joining text through `invokedynamic`) runs as interpreted bytecode, which is why maps and text
+  are so far behind; its interpreter is built as a warm-up tier for its JITs. The patrol benchmark has no Java driver.
 - **D155, faster than Python's built-ins on the big number types: met** on all six, at 46% to 90% of Python's time.
 - **Faster than V8 `--jitless` on `fib` and n-body, within twice on word count and text building:** met.
 - **A 10,000-line script loads in under 100 ms:** met, about 5.5 ms (its generated script used `&`, which D77
