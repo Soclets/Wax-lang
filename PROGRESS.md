@@ -413,7 +413,7 @@ The VM, and its optimizations (Building rule 5):
 
 ## Benchmarks
 
-`bench/RESULTS.md` has every number; it was re-run on 2026-11-29 after the speed job, at 2cd351c, every goal met, with a table of the six rows before and after.
+`bench/RESULTS.md` has every number; it was re-run on 2026-11-29 after the pandemic simulator's speed job, at 21bfbee, every goal met, with a table of its rows before and after.
 
 In short, judged Normal against Normal (D58), against both of goal 1's bars, Luau's interpreter and, by D142,
 LuaJIT's interpreter (`luajit -joff`, running the Luau programs as they are):
@@ -617,7 +617,10 @@ Before, at 38b6848: Wax 1,580 ms, Luau's interpreter 1,277 (124%). By hand, the 
   behind `--cfg wax_measure_early_releases`: a skipped copy is bulk work not counted as steps (one step per 64 items)
   and memory not charged, so a script could run out of steps or memory later than it does now, and this job's rule
   is that both count exactly as before. Sent to the design session as a proposal.
-- [ ] **C40. `bench/RESULTS.md` re-run,** one message to the design session.
+- [x] **C40. `bench/RESULTS.md` re-run** at 21bfbee, every goal met, with a before-and-after table. Pandemic, Normal:
+  Wax 1,183.79 ms against Luau's interpreter's 1,281.16, 92% (was 124%). Kept rooms inside the heap had slowed
+  spectral Purpose about 2% by layout alone, and boxed they cost each new script a trip to the allocator; they're now
+  made when first needed and kept out of line (21bfbee). One message to the design session.
 
 ## Questions for the design session
 

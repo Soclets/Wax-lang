@@ -12,7 +12,7 @@ Written by `wax-bench report` (see `bench/run.sh`). The benchmarks are D57's and
 - **Node:** `v24.16.0`, with `--jitless` (only Ignition, V8's bytecode interpreter) and without (V8's JITs on).
 - **Java:** `openjdk version "26.0.2.1" 2026-08-18`, with `-Xint` (HotSpot's bytecode interpreter alone) and without (its JITs on, warmed up 30 times), for reference. Each program is compiled by `javac` first, outside its timing.
 - **Python:** `Python 3.14.7`, with `gmpy2` `2.3.2` (on GMP), in `target/bench-python`, which `bench/run.sh` makes; Python's `decimal` is on libmpdec `4.0.1`.
-- **How busy the machine was** (load averages over 1, 5 and 15 minutes): `{ 2.15 1.95 1.94 }` before, `{ 1.86 1.97 1.94 }` after. Other sessions were working on this machine during the run.
+- **How busy the machine was** (load averages over 1, 5 and 15 minutes): `{ 2.34 2.41 2.31 }` before, `{ 1.87 2.15 2.21 }` after. Other sessions were working on this machine during the run.
 - **Runs:** each row is one process; `run` is called once (the first run), twice more to warm up, then 10 times, timed. The warmed-up Node and Java rows warm up 30 times instead; the from-cold Node row not at all.
 - **Peak memory** is the whole process's, as the system reports it. **Load** is how long loading the script takes: inside the process for Wax (cold, then warm, when Wax reuses what it compiled for the same text), and as a whole process that starts, loads and stops for every engine.
 - **Kinds:** Purpose isolates one thing; Normal is written plainly; Ceil is tuned. `Ceil.source` runs the tuned program on the usual build. `Ceil.machine` builds Wax's VM for this exact CPU, `Ceil.program` builds it with a profile of the benchmarks' own run, and `Ceil.machine.program` does both; a script is never compiled for a CPU (D46), so those apply to the VM. Luau, LuaJIT, Node and Java are the installed builds in every kind.
@@ -21,42 +21,42 @@ Written by `wax-bench report` (see `bench/run.sh`). The benchmarks are D57's and
 
 | Goal | Benchmark | Wax | Against | Verdict |
 |---|---|---|---|---|
-| 1. Faster than Luau's interpreter | `fib(32)`, recursive | 32.04 ms | 72.79 ms | **met**: Wax takes 44% of its time |
-| 1. Faster than Luau's interpreter | n-body, 100,000 steps | 53.97 ms | 70.47 ms | **met**: Wax takes 77% of its time |
-| 1. Faster than Luau's interpreter | spectral-norm, size 200 | 18.53 ms | 28.03 ms | **met**: Wax takes 66% of its time |
-| 1. Faster than Luau's interpreter | fannkuch-redux, 9 | 104.84 ms | 232.58 ms | **met**: Wax takes 45% of its time |
-| 1. Faster than Luau's interpreter | word count, 500,000 words | 25.07 ms | 30.66 ms | **met**: Wax takes 82% of its time |
-| 1. Faster than Luau's interpreter | text building, 20,000 joins | 359.46 µs | 162.12 ms | **met**: Wax takes 0.2% of its time |
-| 1. Faster than Luau's interpreter | binary-trees, depth 14 | 98.91 ms | 131.27 ms | **met**: Wax takes 75% of its time |
-| 1. Faster than Luau's interpreter | patrolling scripts, the whole run: loading 1000 from one text, resuming each 100 times | 2.16 ms | 3.62 ms | **met**: Wax takes 60% of its time |
+| 1. Faster than Luau's interpreter | `fib(32)`, recursive | 31.95 ms | 73.04 ms | **met**: Wax takes 44% of its time |
+| 1. Faster than Luau's interpreter | n-body, 100,000 steps | 51.57 ms | 69.55 ms | **met**: Wax takes 74% of its time |
+| 1. Faster than Luau's interpreter | spectral-norm, size 200 | 17.35 ms | 26.98 ms | **met**: Wax takes 64% of its time |
+| 1. Faster than Luau's interpreter | fannkuch-redux, 9 | 97.38 ms | 210.40 ms | **met**: Wax takes 46% of its time |
+| 1. Faster than Luau's interpreter | word count, 500,000 words | 24.41 ms | 30.33 ms | **met**: Wax takes 80% of its time |
+| 1. Faster than Luau's interpreter | text building, 20,000 joins | 350.27 µs | 161.50 ms | **met**: Wax takes 0.2% of its time |
+| 1. Faster than Luau's interpreter | binary-trees, depth 14 | 101.82 ms | 132.44 ms | **met**: Wax takes 77% of its time |
+| 1. Faster than Luau's interpreter | patrolling scripts, the whole run: loading 1000 from one text, resuming each 100 times | 2.16 ms | 3.60 ms | **met**: Wax takes 60% of its time |
 | 1. Faster than Luau's interpreter | patrolling scripts, resuming each | 20 ns | 34 ns | **met**: Wax takes 58% of its time |
 | 1. Faster than Luau's interpreter | patrolling scripts, loading each from the same text | 158 ns | 183 ns | **met**: Wax takes 86% of its time |
-| 1. Faster than Luau's interpreter | patrolling scripts, loading each from a text of its own | 4.51 µs | 4.87 µs | **met**: Wax takes 93% of its time |
-| 1. Faster than LuaJIT's interpreter | `fib(32)`, recursive | 32.04 ms | 34.03 ms | **met**: Wax takes 94% of its time |
-| 1. Faster than LuaJIT's interpreter | n-body, 100,000 steps | 53.97 ms | 72.86 ms | **met**: Wax takes 74% of its time |
-| 1. Faster than LuaJIT's interpreter | spectral-norm, size 200 | 18.53 ms | 47.81 ms | **met**: Wax takes 39% of its time |
-| 1. Faster than LuaJIT's interpreter | fannkuch-redux, 9 | 104.84 ms | 147.21 ms | **met**: Wax takes 71% of its time |
-| 1. Faster than LuaJIT's interpreter | word count, 500,000 words | 25.07 ms | 32.87 ms | **met**: Wax takes 76% of its time |
-| 1. Faster than LuaJIT's interpreter | text building, 20,000 joins | 359.46 µs | 42.07 ms | **met**: Wax takes 0.9% of its time |
-| 1. Faster than LuaJIT's interpreter | binary-trees, depth 14 | 98.91 ms | 129.82 ms | **met**: Wax takes 76% of its time |
+| 1. Faster than Luau's interpreter | patrolling scripts, loading each from a text of its own | 4.59 µs | 4.87 µs | **met**: Wax takes 94% of its time |
+| 1. Faster than LuaJIT's interpreter | `fib(32)`, recursive | 31.95 ms | 33.99 ms | **met**: Wax takes 94% of its time |
+| 1. Faster than LuaJIT's interpreter | n-body, 100,000 steps | 51.57 ms | 72.46 ms | **met**: Wax takes 71% of its time |
+| 1. Faster than LuaJIT's interpreter | spectral-norm, size 200 | 17.35 ms | 45.64 ms | **met**: Wax takes 38% of its time |
+| 1. Faster than LuaJIT's interpreter | fannkuch-redux, 9 | 97.38 ms | 147.67 ms | **met**: Wax takes 66% of its time |
+| 1. Faster than LuaJIT's interpreter | word count, 500,000 words | 24.41 ms | 31.60 ms | **met**: Wax takes 77% of its time |
+| 1. Faster than LuaJIT's interpreter | text building, 20,000 joins | 350.27 µs | 42.13 ms | **met**: Wax takes 0.8% of its time |
+| 1. Faster than LuaJIT's interpreter | binary-trees, depth 14 | 101.82 ms | 129.15 ms | **met**: Wax takes 79% of its time |
 | 1. Faster than LuaJIT's interpreter | patrolling scripts, the whole run: loading 1000 from one text, resuming each 100 times | 2.16 ms | 2.93 ms | **met**: Wax takes 74% of its time |
-| 1. Faster than LuaJIT's interpreter | patrolling scripts, resuming each | 20 ns | 28 ns | **met**: Wax takes 73% of its time |
-| 1. Faster than LuaJIT's interpreter | patrolling scripts, loading each from the same text | 158 ns | 180 ns | **met**: Wax takes 87% of its time |
-| 1. Faster than LuaJIT's interpreter | patrolling scripts, loading each from a text of its own | 4.51 µs | 1.79 µs | for reference, no target (D150) |
-| D171, D176. Within twice LuaJIT loading its own bytecode | patrolling scripts, loading each from a compiled file of its own | 545 ns | 280 ns | **met**: Wax takes 194% of its time |
-| D176. Loading the same compiled file again | patrolling scripts, each loaded from one `.waxc` file, reusing what was verified | 140 ns | | for reference, no target |
-| D171. Checking a `.waxc` file's signature, once per file | patrolling scripts, loading each signed file of its own, signature checked | 40.29 µs | | for reference, no target |
+| 1. Faster than LuaJIT's interpreter | patrolling scripts, resuming each | 20 ns | 27 ns | **met**: Wax takes 73% of its time |
+| 1. Faster than LuaJIT's interpreter | patrolling scripts, loading each from the same text | 158 ns | 186 ns | **met**: Wax takes 85% of its time |
+| 1. Faster than LuaJIT's interpreter | patrolling scripts, loading each from a text of its own | 4.59 µs | 1.81 µs | for reference, no target (D150) |
+| D171, D176. Within twice LuaJIT loading its own bytecode | patrolling scripts, loading each from a compiled file of its own | 544 ns | 291 ns | **met**: Wax takes 187% of its time |
+| D176. Loading the same compiled file again | patrolling scripts, each loaded from one `.waxc` file, reusing what was verified | 137 ns | | for reference, no target |
+| D171. Checking a `.waxc` file's signature, once per file | patrolling scripts, loading each signed file of its own, signature checked | 40.00 µs | | for reference, no target |
 | D152. A door call through C as fast as a Rust door | 1,000,000 door calls from a loop | 13 ns | a Rust door: 8 ns; LuaJIT's C API: 7 ns | an aim, no target: 1.6× a Rust door's time |
-| D155. Faster than Python's built-ins | `HugeWhole`: 3000 factorial, 9,131 digits | 1.37 ms | 1.60 ms | **met**: Wax takes 85% of its time |
-| D155. Faster than Python's built-ins | `HugeWhole`: an idle game's gold over 20,000 ticks, upgrades doubling it, 604 digits | 1.39 ms | 1.55 ms | **met**: Wax takes 90% of its time |
-| D155. Faster than Python's built-ins | `Decimal`: 1,000,000 prices summed with tax, then split three ways | 114.83 ms | 162.71 ms | **met**: Wax takes 71% of its time |
-| D155. Faster than Python's built-ins | `Decimal`: 1,000,000 days of interest compounding, a cent put in each day | 73.83 ms | 85.06 ms | **met**: Wax takes 87% of its time |
-| D155. Faster than Python's built-ins | `HugeDecimal`: 2,000 years of exact 5% interest, 4,048 digits | 445.39 µs | 901.72 µs | **met**: Wax takes 49% of its time |
-| D155. Faster than Python's built-ins | `HugeDecimal`: the money sums, kept exactly | 95.37 ms | 167.55 ms | **met**: Wax takes 57% of its time |
-| 2. Faster than V8 `--jitless` | `fib(32)`, recursive | 32.04 ms | 95.18 ms | **met**: Wax takes 34% of its time |
-| 2. Faster than V8 `--jitless` | n-body, 100,000 steps | 53.97 ms | 182.53 ms | **met**: Wax takes 30% of its time |
-| 2. Within twice V8 `--jitless` | word count, 500,000 words | 25.07 ms | 51.56 ms | **met**: Wax takes 49% of its time |
-| 2. Within twice V8 `--jitless` | text building, 20,000 joins | 359.46 µs | 523.05 µs | **met**: Wax takes 69% of its time |
+| D155. Faster than Python's built-ins | `HugeWhole`: 3000 factorial, 9,131 digits | 1.36 ms | 1.58 ms | **met**: Wax takes 86% of its time |
+| D155. Faster than Python's built-ins | `HugeWhole`: an idle game's gold over 20,000 ticks, upgrades doubling it, 604 digits | 1.40 ms | 1.53 ms | **met**: Wax takes 92% of its time |
+| D155. Faster than Python's built-ins | `Decimal`: 1,000,000 prices summed with tax, then split three ways | 115.18 ms | 165.54 ms | **met**: Wax takes 70% of its time |
+| D155. Faster than Python's built-ins | `Decimal`: 1,000,000 days of interest compounding, a cent put in each day | 73.53 ms | 85.26 ms | **met**: Wax takes 86% of its time |
+| D155. Faster than Python's built-ins | `HugeDecimal`: 2,000 years of exact 5% interest, 4,048 digits | 440.16 µs | 898.71 µs | **met**: Wax takes 49% of its time |
+| D155. Faster than Python's built-ins | `HugeDecimal`: the money sums, kept exactly | 94.72 ms | 164.34 ms | **met**: Wax takes 58% of its time |
+| 2. Faster than V8 `--jitless` | `fib(32)`, recursive | 31.95 ms | 96.68 ms | **met**: Wax takes 33% of its time |
+| 2. Faster than V8 `--jitless` | n-body, 100,000 steps | 51.57 ms | 188.33 ms | **met**: Wax takes 27% of its time |
+| 2. Within twice V8 `--jitless` | word count, 500,000 words | 24.41 ms | 51.95 ms | **met**: Wax takes 47% of its time |
+| 2. Within twice V8 `--jitless` | text building, 20,000 joins | 350.27 µs | 511.05 µs | **met**: Wax takes 69% of its time |
 | 6. Pausing costs about as much as a call | patrolling scripts | resume 20 ns | host call 38 ns | **met** |
 | 5. Thousands of scripts, each costing kilobytes | patrolling scripts | 512 B each, counted | | **met** |
 
@@ -68,13 +68,35 @@ HotSpot's bytecode interpreter alone (`java -Xint`), each program compiled by `j
 
 | Benchmark | Wax | Java `-Xint` | Luau (interpreter) | Wax's share of Java's time |
 |---|---|---|---|---|
-| `fib(32)`, recursive | 32.04 ms | 90.71 ms | 72.79 ms | 35% |
-| n-body, 100,000 steps | 53.97 ms | 68.57 ms | 70.47 ms | 79% |
-| spectral-norm, size 200 | 18.53 ms | 27.96 ms | 28.03 ms | 66% |
-| fannkuch-redux, 9 | 104.84 ms | 127.12 ms | 232.58 ms | 82% |
-| word count, 500,000 words | 25.07 ms | 808.97 ms | 30.66 ms | 3.1% |
-| text building, 20,000 joins | 359.46 µs | 115.49 ms | 162.12 ms | 0.3% |
-| binary-trees, depth 14 | 98.91 ms | 158.90 ms | 131.27 ms | 62% |
+| `fib(32)`, recursive | 31.95 ms | 91.50 ms | 73.04 ms | 35% |
+| n-body, 100,000 steps | 51.57 ms | 71.49 ms | 69.55 ms | 72% |
+| spectral-norm, size 200 | 17.35 ms | 27.70 ms | 26.98 ms | 63% |
+| fannkuch-redux, 9 | 97.38 ms | 129.14 ms | 210.40 ms | 75% |
+| word count, 500,000 words | 24.41 ms | 807.83 ms | 30.33 ms | 3.0% |
+| text building, 20,000 joins | 350.27 µs | 114.70 ms | 161.50 ms | 0.3% |
+| binary-trees, depth 14 | 101.82 ms | 163.00 ms | 132.44 ms | 62% |
+
+## The pandemic simulator's speed job of 2026-11-29: before and after
+
+Means of processes, from the full runs at 38b6848 (before) and 21bfbee (after), Wax against Luau's interpreter in
+the same run. The pandemic simulator (D184) has no goal; the six rows are the last speed job's, kept no slower.
+
+| Row | Kind | Before | After | Luau's interpreter, after |
+|---|---|---|---|---|
+| The pandemic simulator | Normal | 1,580.08 ms (124% of Luau's) | 1,183.79 ms (92%) | 1,281.16 ms |
+| word count | Purpose | 60.18 ms | 61.11 ms | see its table |
+| spectral-norm | Purpose | 13.87 ms | 13.81 ms | see its table |
+| fannkuch-redux | Purpose | 82.99 ms | 80.88 ms | see its table |
+| n-body | Normal | 53.97 ms | 51.57 ms | see its table |
+| loading each from a text of its own | Purpose | 70.47 µs | 64.97 µs | see its table |
+| a host's call | Normal | 38 ns | 38 ns | see its table |
+
+What changed: comparing a value with a case that carries nothing is one instruction, and no comparison asks the
+system for memory (1,580 to about 1,280 ms by hand); small records, cases and lists reuse the room of ones freed
+before, charged exactly as new room is (to about 1,180). Word count's 1.5% is within what alternating runs of the
+two builds showed (58.4 to 59.5 ms against 58.0 to 59.4). Letting names that are done let go of their values early,
+so a record set through another name isn't copied, would take it to about 1,070 ms; it's built but off, since it
+would count fewer steps and less memory, and is a proposal to the design session (PROGRESS.md, C39).
 
 ## `fib(32)`, recursive
 
@@ -82,36 +104,36 @@ Tests: calls. Purpose isolates calls alone: a procedure calling itself 1,000 dee
 
 | Engine | Kind | Mean | Deviation | Least | First run | Peak memory | Program | Load | Notes |
 |---|---|---|---|---|---|---|---|---|---|
-| Wax | Purpose | 87.88 ms | 888.20 µs | 86.85 ms | 105.51 ms | 3.0 MB | 377 B | 857.67 µs cold, 500 ns warm; 2.47 ms as a whole process | 32.0 KB counted by Wax; 176 B compiled |
-| Luau (interpreter) | Purpose | 197.87 ms | 510.86 µs | 197.38 ms | 197.42 ms | 4.9 MB | 339 B | 5.48 ms as a whole process |  |
-| LuaJIT `-joff` | Purpose | 90.11 ms | 864.66 µs | 88.67 ms | 89.29 ms | 1.9 MB | 339 B | 2.55 ms as a whole process |  |
-| LuaJIT (JIT) | Purpose | 44.68 ms | 228.69 µs | 44.30 ms | 46.39 ms | 2.3 MB | 339 B | 2.59 ms as a whole process |  |
-| Node `--jitless` | Purpose | 321.79 ms | 1.29 ms | 320.33 ms | 323.81 ms | 43.6 MB | 362 B | 18.81 ms as a whole process |  |
-| Node (JIT), from cold | Purpose | 121.24 ms | 587.68 µs | 120.66 ms | 122.02 ms | 49.4 MB | 362 B | 18.88 ms as a whole process |  |
-| Node (JIT), warmed up | Purpose | 125.83 ms | 6.35 ms | 120.68 ms | 124.97 ms | 49.2 MB | 362 B | 19.47 ms as a whole process |  |
-| Java `-Xint` | Purpose | 208.31 ms | 1.97 ms | 205.18 ms | 208.83 ms | 38.6 MB | 373 B | 16.96 ms as a whole process |  |
-| Java (JIT), warmed up | Purpose | 42.90 ms | 319.27 µs | 42.66 ms | 44.46 ms | 41.9 MB | 373 B | 17.30 ms as a whole process |  |
-| Wax | Normal | 32.04 ms | 240.25 µs | 31.53 ms | 31.34 ms | 2.9 MB | 169 B | 85.75 µs cold, 209 ns warm; 2.64 ms as a whole process | 2.0 KB counted by Wax; 88 B compiled |
-| Luau (interpreter) | Normal | 72.79 ms | 839.34 µs | 71.20 ms | 71.74 ms | 4.8 MB | 143 B | 5.19 ms as a whole process |  |
-| LuaJIT `-joff` | Normal | 34.03 ms | 169.47 µs | 33.84 ms | 33.66 ms | 1.9 MB | 143 B | 2.55 ms as a whole process |  |
-| LuaJIT (JIT) | Normal | 7.11 ms | 18.81 µs | 7.09 ms | 7.39 ms | 2.2 MB | 143 B | 2.51 ms as a whole process |  |
-| Node `--jitless` | Normal | 95.18 ms | 727.86 µs | 93.93 ms | 94.83 ms | 43.5 MB | 137 B | 19.37 ms as a whole process |  |
-| Node (JIT), from cold | Normal | 9.84 ms | 231.26 µs | 9.61 ms | 10.82 ms | 48.6 MB | 137 B | 19.59 ms as a whole process |  |
-| Node (JIT), warmed up | Normal | 9.50 ms | 154.10 µs | 9.40 ms | 10.60 ms | 48.7 MB | 137 B | 18.56 ms as a whole process |  |
-| Java `-Xint` | Normal | 90.71 ms | 1.05 ms | 88.06 ms | 87.86 ms | 38.5 MB | 153 B | 17.10 ms as a whole process |  |
-| Java (JIT), warmed up | Normal | 2.91 ms | 101.06 µs | 2.81 ms | 3.16 ms | 42.0 MB | 153 B | 17.60 ms as a whole process |  |
-| Wax | Ceil.source | 31.39 ms | 412.88 µs | 30.90 ms | 31.87 ms | 2.9 MB | 169 B | 84.58 µs cold, 209 ns warm; 2.67 ms as a whole process | 2.0 KB counted by Wax; 88 B compiled; the Normal program stands in |
-| Wax | Ceil.machine | 30.66 ms | 325.62 µs | 29.99 ms | 50.87 ms | 2.9 MB | 169 B | 1.15 ms cold, 792 ns warm; 2.72 ms as a whole process | 2.0 KB counted by Wax; 88 B compiled; the Normal program stands in |
-| Wax | Ceil.program | 28.17 ms | 276.91 µs | 27.72 ms | 49.43 ms | 2.6 MB | 169 B | 845.38 µs cold, 584 ns warm; 2.73 ms as a whole process | 2.0 KB counted by Wax; 88 B compiled; the Normal program stands in |
-| Wax | Ceil.machine.program | 30.17 ms | 347.87 µs | 29.64 ms | 48.83 ms | 2.6 MB | 169 B | 786.29 µs cold, 667 ns warm; 2.64 ms as a whole process | 2.0 KB counted by Wax; 88 B compiled; the Normal program stands in |
-| Luau (interpreter) | Ceil.source | 70.46 ms | 404.17 µs | 69.74 ms | 71.70 ms | 4.8 MB | 143 B | 5.16 ms as a whole process | the Normal program stands in |
-| LuaJIT `-joff` | Ceil.source | 33.85 ms | 51.07 µs | 33.79 ms | 33.62 ms | 1.9 MB | 143 B | 2.50 ms as a whole process | the Normal program stands in |
-| LuaJIT (JIT) | Ceil.source | 7.13 ms | 13.66 µs | 7.11 ms | 7.95 ms | 2.2 MB | 143 B | 2.39 ms as a whole process | the Normal program stands in |
-| Node `--jitless` | Ceil.source | 93.26 ms | 1.34 ms | 91.42 ms | 95.70 ms | 43.5 MB | 137 B | 19.07 ms as a whole process | the Normal program stands in |
-| Node (JIT), from cold | Ceil.source | 9.50 ms | 234.61 µs | 9.39 ms | 10.49 ms | 48.6 MB | 137 B | 19.60 ms as a whole process | the Normal program stands in |
-| Node (JIT), warmed up | Ceil.source | 9.57 ms | 111.27 µs | 9.48 ms | 10.26 ms | 48.6 MB | 137 B | 19.49 ms as a whole process | the Normal program stands in |
-| Java `-Xint` | Ceil.source | 88.29 ms | 768.67 µs | 87.24 ms | 89.83 ms | 38.5 MB | 153 B | 16.75 ms as a whole process | the Normal program stands in |
-| Java (JIT), warmed up | Ceil.source | 2.97 ms | 100.11 µs | 2.90 ms | 3.25 ms | 41.9 MB | 153 B | 17.76 ms as a whole process | the Normal program stands in |
+| Wax | Purpose | 87.00 ms | 367.52 µs | 86.35 ms | 105.93 ms | 3.0 MB | 377 B | 831.12 µs cold, 500 ns warm; 2.70 ms as a whole process | 32.0 KB counted by Wax; 176 B compiled |
+| Luau (interpreter) | Purpose | 197.67 ms | 471.47 µs | 197.17 ms | 197.65 ms | 4.8 MB | 339 B | 5.33 ms as a whole process |  |
+| LuaJIT `-joff` | Purpose | 90.93 ms | 1.04 ms | 89.54 ms | 89.47 ms | 1.9 MB | 339 B | 2.70 ms as a whole process |  |
+| LuaJIT (JIT) | Purpose | 44.23 ms | 257.46 µs | 43.71 ms | 48.24 ms | 2.3 MB | 339 B | 2.66 ms as a whole process |  |
+| Node `--jitless` | Purpose | 332.46 ms | 4.27 ms | 328.51 ms | 330.75 ms | 43.5 MB | 362 B | 20.44 ms as a whole process |  |
+| Node (JIT), from cold | Purpose | 128.50 ms | 5.53 ms | 124.44 ms | 125.73 ms | 49.2 MB | 362 B | 18.91 ms as a whole process |  |
+| Node (JIT), warmed up | Purpose | 125.89 ms | 1.64 ms | 124.13 ms | 126.43 ms | 49.4 MB | 362 B | 19.75 ms as a whole process |  |
+| Java `-Xint` | Purpose | 209.41 ms | 2.70 ms | 204.39 ms | 210.03 ms | 38.5 MB | 373 B | 16.88 ms as a whole process |  |
+| Java (JIT), warmed up | Purpose | 43.53 ms | 323.30 µs | 42.98 ms | 45.43 ms | 42.0 MB | 373 B | 17.67 ms as a whole process |  |
+| Wax | Normal | 31.95 ms | 563.81 µs | 31.17 ms | 32.40 ms | 3.0 MB | 169 B | 87.17 µs cold, 291 ns warm; 2.48 ms as a whole process | 2.0 KB counted by Wax; 88 B compiled |
+| Luau (interpreter) | Normal | 73.04 ms | 636.53 µs | 71.63 ms | 71.78 ms | 4.8 MB | 143 B | 5.04 ms as a whole process |  |
+| LuaJIT `-joff` | Normal | 33.99 ms | 224.76 µs | 33.67 ms | 34.07 ms | 1.9 MB | 143 B | 2.61 ms as a whole process |  |
+| LuaJIT (JIT) | Normal | 7.36 ms | 44.88 µs | 7.32 ms | 7.66 ms | 2.2 MB | 143 B | 2.53 ms as a whole process |  |
+| Node `--jitless` | Normal | 96.68 ms | 525.82 µs | 96.07 ms | 96.99 ms | 43.6 MB | 137 B | 19.79 ms as a whole process |  |
+| Node (JIT), from cold | Normal | 9.55 ms | 135.03 µs | 9.48 ms | 9.82 ms | 48.7 MB | 137 B | 19.57 ms as a whole process |  |
+| Node (JIT), warmed up | Normal | 9.59 ms | 32.76 µs | 9.54 ms | 10.86 ms | 48.7 MB | 137 B | 19.79 ms as a whole process |  |
+| Java `-Xint` | Normal | 91.50 ms | 1.98 ms | 89.58 ms | 91.05 ms | 38.5 MB | 153 B | 17.19 ms as a whole process |  |
+| Java (JIT), warmed up | Normal | 2.93 ms | 53.26 µs | 2.90 ms | 3.33 ms | 41.9 MB | 153 B | 18.40 ms as a whole process |  |
+| Wax | Ceil.source | 31.47 ms | 454.39 µs | 30.84 ms | 32.99 ms | 3.0 MB | 169 B | 86.54 µs cold, 333 ns warm; 2.78 ms as a whole process | 2.0 KB counted by Wax; 88 B compiled; the Normal program stands in |
+| Wax | Ceil.machine | 30.43 ms | 295.95 µs | 30.14 ms | 49.34 ms | 2.9 MB | 169 B | 1.11 ms cold, 666 ns warm; 2.58 ms as a whole process | 2.0 KB counted by Wax; 88 B compiled; the Normal program stands in |
+| Wax | Ceil.program | 29.52 ms | 212.78 µs | 29.19 ms | 50.69 ms | 2.6 MB | 169 B | 846.71 µs cold, 667 ns warm; 2.62 ms as a whole process | 2.0 KB counted by Wax; 88 B compiled; the Normal program stands in |
+| Wax | Ceil.machine.program | 32.92 ms | 425.63 µs | 32.26 ms | 54.20 ms | 2.6 MB | 169 B | 923.92 µs cold, 500 ns warm; 2.67 ms as a whole process | 2.0 KB counted by Wax; 88 B compiled; the Normal program stands in |
+| Luau (interpreter) | Ceil.source | 70.29 ms | 167.99 µs | 70.02 ms | 70.48 ms | 4.8 MB | 143 B | 5.13 ms as a whole process | the Normal program stands in |
+| LuaJIT `-joff` | Ceil.source | 33.93 ms | 56.30 µs | 33.86 ms | 33.74 ms | 1.9 MB | 143 B | 2.41 ms as a whole process | the Normal program stands in |
+| LuaJIT (JIT) | Ceil.source | 7.06 ms | 23.49 µs | 7.03 ms | 7.38 ms | 2.2 MB | 143 B | 2.42 ms as a whole process | the Normal program stands in |
+| Node `--jitless` | Ceil.source | 95.51 ms | 437.33 µs | 94.86 ms | 94.43 ms | 43.6 MB | 137 B | 19.18 ms as a whole process | the Normal program stands in |
+| Node (JIT), from cold | Ceil.source | 9.96 ms | 686.55 µs | 9.37 ms | 9.62 ms | 48.8 MB | 137 B | 18.74 ms as a whole process | the Normal program stands in |
+| Node (JIT), warmed up | Ceil.source | 9.82 ms | 268.85 µs | 9.50 ms | 9.87 ms | 48.9 MB | 137 B | 19.17 ms as a whole process | the Normal program stands in |
+| Java `-Xint` | Ceil.source | 92.60 ms | 673.00 µs | 90.98 ms | 91.28 ms | 38.6 MB | 153 B | 17.08 ms as a whole process | the Normal program stands in |
+| Java (JIT), warmed up | Ceil.source | 2.94 ms | 53.68 µs | 2.90 ms | 3.26 ms | 42.0 MB | 153 B | 17.60 ms as a whole process | the Normal program stands in |
 
 ## n-body, 100,000 steps
 
@@ -119,36 +141,36 @@ Tests: float maths, records. Purpose isolates float maths on one record's fields
 
 | Engine | Kind | Mean | Deviation | Least | First run | Peak memory | Program | Load | Notes |
 |---|---|---|---|---|---|---|---|---|---|
-| Wax | Purpose | 49.67 ms | 3.05 ms | 46.51 ms | 49.50 ms | 2.9 MB | 532 B | 166.58 µs cold, 292 ns warm; 2.84 ms as a whole process | 512 B counted by Wax; 232 B compiled |
-| Luau (interpreter) | Purpose | 92.72 ms | 424.38 µs | 91.82 ms | 92.60 ms | 4.8 MB | 433 B | 5.30 ms as a whole process |  |
-| LuaJIT `-joff` | Purpose | 77.55 ms | 546.76 µs | 76.77 ms | 76.50 ms | 1.9 MB | 433 B | 2.49 ms as a whole process |  |
-| LuaJIT (JIT) | Purpose | 6.71 ms | 62.67 µs | 6.57 ms | 6.70 ms | 2.1 MB | 433 B | 2.37 ms as a whole process |  |
-| Node `--jitless` | Purpose | 253.25 ms | 15.30 ms | 244.96 ms | 244.09 ms | 46.5 MB | 460 B | 19.57 ms as a whole process |  |
-| Node (JIT), from cold | Purpose | 18.42 ms | 186.92 µs | 18.23 ms | 18.77 ms | 50.5 MB | 460 B | 18.96 ms as a whole process |  |
-| Node (JIT), warmed up | Purpose | 18.46 ms | 150.88 µs | 18.29 ms | 19.20 ms | 50.4 MB | 460 B | 20.24 ms as a whole process |  |
-| Java `-Xint` | Purpose | 99.65 ms | 1.69 ms | 96.95 ms | 97.09 ms | 38.5 MB | 522 B | 18.62 ms as a whole process |  |
-| Java (JIT), warmed up | Purpose | 6.31 ms | 186.63 µs | 6.11 ms | 16.45 ms | 42.0 MB | 522 B | 17.96 ms as a whole process |  |
-| Wax | Normal | 53.97 ms | 442.57 µs | 53.32 ms | 53.69 ms | 3.6 MB | 3.4 KB | 304.58 µs cold, 250 ns warm; 2.79 ms as a whole process | 2.0 KB counted by Wax; 1.8 KB compiled |
-| Luau (interpreter) | Normal | 70.47 ms | 503.65 µs | 69.74 ms | 70.21 ms | 4.8 MB | 3.0 KB | 5.86 ms as a whole process |  |
-| LuaJIT `-joff` | Normal | 72.86 ms | 642.13 µs | 71.69 ms | 73.83 ms | 1.9 MB | 3.0 KB | 2.55 ms as a whole process |  |
-| LuaJIT (JIT) | Normal | 5.24 ms | 36.57 µs | 5.17 ms | 5.42 ms | 2.2 MB | 3.0 KB | 2.50 ms as a whole process |  |
-| Node `--jitless` | Normal | 182.53 ms | 3.72 ms | 178.04 ms | 188.84 ms | 48.4 MB | 3.1 KB | 20.12 ms as a whole process |  |
-| Node (JIT), from cold | Normal | 3.94 ms | 46.72 µs | 3.88 ms | 5.79 ms | 52.2 MB | 3.1 KB | 20.47 ms as a whole process |  |
-| Node (JIT), warmed up | Normal | 3.94 ms | 27.92 µs | 3.89 ms | 5.92 ms | 52.2 MB | 3.1 KB | 20.54 ms as a whole process |  |
-| Java `-Xint` | Normal | 68.57 ms | 1.12 ms | 67.37 ms | 69.49 ms | 38.5 MB | 3.4 KB | 17.59 ms as a whole process |  |
-| Java (JIT), warmed up | Normal | 3.54 ms | 68.14 µs | 3.46 ms | 7.81 ms | 43.7 MB | 3.4 KB | 18.14 ms as a whole process |  |
-| Wax | Ceil.source | 50.20 ms | 451.68 µs | 49.26 ms | 51.00 ms | 3.4 MB | 3.4 KB | 280.38 µs cold, 292 ns warm; 2.90 ms as a whole process | 2.0 KB counted by Wax; 1.8 KB compiled |
-| Wax | Ceil.machine | 48.72 ms | 545.30 µs | 47.75 ms | 47.78 ms | 3.4 MB | 3.4 KB | 288.42 µs cold, 417 ns warm; 2.85 ms as a whole process | 2.0 KB counted by Wax; 1.8 KB compiled |
-| Wax | Ceil.program | 42.42 ms | 156.58 µs | 42.24 ms | 43.27 ms | 3.1 MB | 3.4 KB | 280.21 µs cold, 250 ns warm; 2.75 ms as a whole process | 2.0 KB counted by Wax; 1.8 KB compiled |
-| Wax | Ceil.machine.program | 40.97 ms | 167.57 µs | 40.73 ms | 40.89 ms | 3.2 MB | 3.4 KB | 273.71 µs cold, 208 ns warm; 2.99 ms as a whole process | 2.0 KB counted by Wax; 1.8 KB compiled |
-| Luau (interpreter) | Ceil.source | 70.29 ms | 272.98 µs | 69.88 ms | 70.51 ms | 4.9 MB | 3.0 KB | 5.28 ms as a whole process | the Normal program stands in |
-| LuaJIT `-joff` | Ceil.source | 72.40 ms | 285.93 µs | 71.90 ms | 71.58 ms | 1.9 MB | 3.0 KB | 2.60 ms as a whole process | the Normal program stands in |
-| LuaJIT (JIT) | Ceil.source | 5.27 ms | 53.99 µs | 5.22 ms | 5.51 ms | 2.2 MB | 3.0 KB | 2.60 ms as a whole process | the Normal program stands in |
-| Node `--jitless` | Ceil.source | 182.11 ms | 4.16 ms | 176.07 ms | 183.00 ms | 48.3 MB | 3.1 KB | 19.69 ms as a whole process | the Normal program stands in |
-| Node (JIT), from cold | Ceil.source | 3.97 ms | 88.97 µs | 3.86 ms | 5.72 ms | 52.2 MB | 3.1 KB | 19.65 ms as a whole process | the Normal program stands in |
-| Node (JIT), warmed up | Ceil.source | 3.90 ms | 26.06 µs | 3.86 ms | 5.72 ms | 52.2 MB | 3.1 KB | 19.22 ms as a whole process | the Normal program stands in |
-| Java `-Xint` | Ceil.source | 63.57 ms | 2.32 ms | 61.32 ms | 62.40 ms | 38.5 MB | 3.4 KB | 17.31 ms as a whole process | the Normal program stands in |
-| Java (JIT), warmed up | Ceil.source | 3.51 ms | 51.73 µs | 3.43 ms | 5.63 ms | 43.7 MB | 3.4 KB | 18.38 ms as a whole process | the Normal program stands in |
+| Wax | Purpose | 48.58 ms | 452.04 µs | 47.90 ms | 49.12 ms | 3.0 MB | 532 B | 139.62 µs cold, 292 ns warm; 2.64 ms as a whole process | 512 B counted by Wax; 232 B compiled |
+| Luau (interpreter) | Purpose | 92.66 ms | 428.00 µs | 91.83 ms | 92.43 ms | 4.9 MB | 433 B | 5.31 ms as a whole process |  |
+| LuaJIT `-joff` | Purpose | 77.33 ms | 520.02 µs | 76.63 ms | 76.33 ms | 1.9 MB | 433 B | 2.52 ms as a whole process |  |
+| LuaJIT (JIT) | Purpose | 6.75 ms | 20.37 µs | 6.72 ms | 6.81 ms | 2.1 MB | 433 B | 2.48 ms as a whole process |  |
+| Node `--jitless` | Purpose | 242.57 ms | 1.95 ms | 240.80 ms | 244.48 ms | 46.6 MB | 460 B | 19.63 ms as a whole process |  |
+| Node (JIT), from cold | Purpose | 19.02 ms | 192.52 µs | 18.78 ms | 18.61 ms | 50.4 MB | 460 B | 19.14 ms as a whole process |  |
+| Node (JIT), warmed up | Purpose | 18.89 ms | 192.87 µs | 18.52 ms | 18.75 ms | 50.4 MB | 460 B | 18.84 ms as a whole process |  |
+| Java `-Xint` | Purpose | 97.60 ms | 1.22 ms | 96.49 ms | 96.47 ms | 38.4 MB | 522 B | 17.24 ms as a whole process |  |
+| Java (JIT), warmed up | Purpose | 6.12 ms | 115.11 µs | 5.91 ms | 17.47 ms | 42.0 MB | 522 B | 17.59 ms as a whole process |  |
+| Wax | Normal | 51.57 ms | 190.48 µs | 51.31 ms | 53.61 ms | 3.5 MB | 3.4 KB | 312.17 µs cold, 375 ns warm; 2.88 ms as a whole process | 2.0 KB counted by Wax; 1.8 KB compiled |
+| Luau (interpreter) | Normal | 69.55 ms | 192.82 µs | 69.28 ms | 69.68 ms | 4.8 MB | 3.0 KB | 5.31 ms as a whole process |  |
+| LuaJIT `-joff` | Normal | 72.46 ms | 378.14 µs | 71.77 ms | 71.74 ms | 1.9 MB | 3.0 KB | 2.48 ms as a whole process |  |
+| LuaJIT (JIT) | Normal | 5.26 ms | 26.58 µs | 5.22 ms | 5.46 ms | 2.2 MB | 3.0 KB | 2.53 ms as a whole process |  |
+| Node `--jitless` | Normal | 188.33 ms | 3.06 ms | 184.38 ms | 198.13 ms | 48.2 MB | 3.1 KB | 20.02 ms as a whole process |  |
+| Node (JIT), from cold | Normal | 3.93 ms | 23.09 µs | 3.88 ms | 5.79 ms | 52.0 MB | 3.1 KB | 20.06 ms as a whole process |  |
+| Node (JIT), warmed up | Normal | 3.89 ms | 29.93 µs | 3.86 ms | 5.90 ms | 52.1 MB | 3.1 KB | 20.59 ms as a whole process |  |
+| Java `-Xint` | Normal | 71.49 ms | 11.39 ms | 66.77 ms | 66.11 ms | 38.5 MB | 3.4 KB | 17.59 ms as a whole process |  |
+| Java (JIT), warmed up | Normal | 3.50 ms | 52.75 µs | 3.45 ms | 7.83 ms | 43.7 MB | 3.4 KB | 19.09 ms as a whole process |  |
+| Wax | Ceil.source | 48.30 ms | 889.00 µs | 47.36 ms | 48.75 ms | 3.5 MB | 3.4 KB | 280.54 µs cold, 334 ns warm; 2.99 ms as a whole process | 2.0 KB counted by Wax; 1.8 KB compiled |
+| Wax | Ceil.machine | 49.22 ms | 821.53 µs | 48.20 ms | 50.19 ms | 3.4 MB | 3.4 KB | 321.42 µs cold, 291 ns warm; 2.99 ms as a whole process | 2.0 KB counted by Wax; 1.8 KB compiled |
+| Wax | Ceil.program | 41.14 ms | 258.23 µs | 40.70 ms | 40.76 ms | 3.1 MB | 3.4 KB | 281.58 µs cold, 250 ns warm; 2.99 ms as a whole process | 2.0 KB counted by Wax; 1.8 KB compiled |
+| Wax | Ceil.machine.program | 40.02 ms | 175.93 µs | 39.68 ms | 40.38 ms | 3.1 MB | 3.4 KB | 284.12 µs cold, 292 ns warm; 2.83 ms as a whole process | 2.0 KB counted by Wax; 1.8 KB compiled |
+| Luau (interpreter) | Ceil.source | 70.11 ms | 380.18 µs | 69.59 ms | 70.42 ms | 4.8 MB | 3.0 KB | 5.63 ms as a whole process | the Normal program stands in |
+| LuaJIT `-joff` | Ceil.source | 72.61 ms | 389.00 µs | 71.96 ms | 73.61 ms | 1.9 MB | 3.0 KB | 2.55 ms as a whole process | the Normal program stands in |
+| LuaJIT (JIT) | Ceil.source | 5.58 ms | 698.16 µs | 5.19 ms | 5.52 ms | 2.2 MB | 3.0 KB | 2.99 ms as a whole process | the Normal program stands in |
+| Node `--jitless` | Ceil.source | 179.35 ms | 4.42 ms | 173.76 ms | 193.13 ms | 48.3 MB | 3.1 KB | 19.06 ms as a whole process | the Normal program stands in |
+| Node (JIT), from cold | Ceil.source | 3.92 ms | 70.04 µs | 3.84 ms | 5.76 ms | 52.0 MB | 3.1 KB | 20.05 ms as a whole process | the Normal program stands in |
+| Node (JIT), warmed up | Ceil.source | 3.89 ms | 26.68 µs | 3.86 ms | 5.76 ms | 52.0 MB | 3.1 KB | 19.18 ms as a whole process | the Normal program stands in |
+| Java `-Xint` | Ceil.source | 61.49 ms | 536.09 µs | 60.75 ms | 61.84 ms | 38.4 MB | 3.4 KB | 19.01 ms as a whole process | the Normal program stands in |
+| Java (JIT), warmed up | Ceil.source | 3.53 ms | 59.03 µs | 3.49 ms | 7.95 ms | 43.6 MB | 3.4 KB | 17.80 ms as a whole process | the Normal program stands in |
 
 ## spectral-norm, size 200
 
@@ -156,36 +178,36 @@ Tests: loops, arrays, floats. Purpose isolates a loop over a list of 1,000 float
 
 | Engine | Kind | Mean | Deviation | Least | First run | Peak memory | Program | Load | Notes |
 |---|---|---|---|---|---|---|---|---|---|
-| Wax | Purpose | 13.87 ms | 103.04 µs | 13.77 ms | 13.94 ms | 3.1 MB | 393 B | 129.17 µs cold, 250 ns warm; 2.68 ms as a whole process | 8.5 KB counted by Wax; 216 B compiled |
-| Luau (interpreter) | Purpose | 46.07 ms | 427.91 µs | 45.50 ms | 45.43 ms | 4.8 MB | 366 B | 5.26 ms as a whole process |  |
-| LuaJIT `-joff` | Purpose | 77.49 ms | 117.70 µs | 77.33 ms | 78.11 ms | 2.0 MB | 366 B | 2.44 ms as a whole process |  |
-| LuaJIT (JIT) | Purpose | 22.56 ms | 315.64 µs | 22.15 ms | 22.89 ms | 2.2 MB | 366 B | 2.52 ms as a whole process |  |
-| Node `--jitless` | Purpose | 380.08 ms | 6.56 ms | 371.77 ms | 392.06 ms | 48.8 MB | 398 B | 19.50 ms as a whole process |  |
-| Node (JIT), from cold | Purpose | 35.35 ms | 37.06 ms | 16.02 ms | 20.54 ms | 52.8 MB | 398 B | 19.94 ms as a whole process |  |
-| Node (JIT), warmed up | Purpose | 14.66 ms | 206.74 µs | 14.36 ms | 19.51 ms | 55.3 MB | 398 B | 19.29 ms as a whole process |  |
-| Java `-Xint` | Purpose | 79.08 ms | 3.25 ms | 75.65 ms | 79.26 ms | 38.6 MB | 426 B | 17.43 ms as a whole process |  |
-| Java (JIT), warmed up | Purpose | 10.20 ms | 174.31 µs | 9.96 ms | 17.80 ms | 42.6 MB | 426 B | 18.14 ms as a whole process |  |
-| Wax | Normal | 18.53 ms | 208.99 µs | 18.27 ms | 18.36 ms | 3.2 MB | 1.2 KB | 178.54 µs cold, 208 ns warm; 2.82 ms as a whole process | 9.2 KB counted by Wax; 992 B compiled |
-| Luau (interpreter) | Normal | 28.03 ms | 522.02 µs | 27.38 ms | 28.47 ms | 4.9 MB | 981 B | 5.44 ms as a whole process |  |
-| LuaJIT `-joff` | Normal | 47.81 ms | 814.57 µs | 46.57 ms | 49.74 ms | 2.0 MB | 981 B | 2.55 ms as a whole process |  |
-| LuaJIT (JIT) | Normal | 1.57 ms | 30.36 µs | 1.53 ms | 1.77 ms | 2.3 MB | 981 B | 2.47 ms as a whole process |  |
-| Node `--jitless` | Normal | 66.82 ms | 372.66 µs | 66.38 ms | 67.74 ms | 48.5 MB | 1.0 KB | 19.41 ms as a whole process |  |
-| Node (JIT), from cold | Normal | 1.62 ms | 171.09 µs | 1.48 ms | 3.53 ms | 52.8 MB | 1.0 KB | 18.93 ms as a whole process |  |
-| Node (JIT), warmed up | Normal | 1.65 ms | 27.61 µs | 1.61 ms | 3.28 ms | 52.8 MB | 1.0 KB | 18.99 ms as a whole process |  |
-| Java `-Xint` | Normal | 27.96 ms | 1.52 ms | 26.72 ms | 27.04 ms | 39.2 MB | 1.1 KB | 17.46 ms as a whole process |  |
-| Java (JIT), warmed up | Normal | 696.76 µs | 63.47 µs | 668.25 µs | 4.52 ms | 44.8 MB | 1.1 KB | 17.98 ms as a whole process |  |
-| Wax | Ceil.source | 18.58 ms | 215.83 µs | 18.32 ms | 18.18 ms | 3.2 MB | 1.2 KB | 159.33 µs cold, 292 ns warm; 2.75 ms as a whole process | 9.2 KB counted by Wax; 992 B compiled; the Normal program stands in |
-| Wax | Ceil.machine | 17.60 ms | 169.68 µs | 17.39 ms | 17.86 ms | 3.2 MB | 1.2 KB | 156.75 µs cold, 333 ns warm; 2.83 ms as a whole process | 9.2 KB counted by Wax; 992 B compiled; the Normal program stands in |
-| Wax | Ceil.program | 19.60 ms | 185.16 µs | 19.40 ms | 19.77 ms | 2.9 MB | 1.2 KB | 153.58 µs cold, 208 ns warm; 2.69 ms as a whole process | 9.2 KB counted by Wax; 992 B compiled; the Normal program stands in |
-| Wax | Ceil.machine.program | 17.99 ms | 110.68 µs | 17.88 ms | 18.24 ms | 2.9 MB | 1.2 KB | 142.67 µs cold, 167 ns warm; 2.65 ms as a whole process | 9.2 KB counted by Wax; 992 B compiled; the Normal program stands in |
-| Luau (interpreter) | Ceil.source | 27.87 ms | 518.59 µs | 27.35 ms | 27.66 ms | 4.8 MB | 981 B | 5.33 ms as a whole process | the Normal program stands in |
-| LuaJIT `-joff` | Ceil.source | 44.39 ms | 609.79 µs | 43.45 ms | 48.27 ms | 2.0 MB | 981 B | 2.56 ms as a whole process | the Normal program stands in |
-| LuaJIT (JIT) | Ceil.source | 1.61 ms | 50.70 µs | 1.55 ms | 1.72 ms | 2.3 MB | 981 B | 2.71 ms as a whole process | the Normal program stands in |
-| Node `--jitless` | Ceil.source | 63.50 ms | 556.13 µs | 62.62 ms | 65.37 ms | 48.6 MB | 1.0 KB | 20.06 ms as a whole process | the Normal program stands in |
-| Node (JIT), from cold | Ceil.source | 1.65 ms | 160.40 µs | 1.53 ms | 3.31 ms | 53.1 MB | 1.0 KB | 21.09 ms as a whole process | the Normal program stands in |
-| Node (JIT), warmed up | Ceil.source | 1.73 ms | 35.52 µs | 1.69 ms | 4.15 ms | 53.0 MB | 1.0 KB | 20.17 ms as a whole process | the Normal program stands in |
-| Java `-Xint` | Ceil.source | 27.11 ms | 390.30 µs | 26.64 ms | 26.82 ms | 39.3 MB | 1.1 KB | 17.03 ms as a whole process | the Normal program stands in |
-| Java (JIT), warmed up | Ceil.source | 680.40 µs | 48.55 µs | 654.88 µs | 4.46 ms | 44.7 MB | 1.1 KB | 17.51 ms as a whole process | the Normal program stands in |
+| Wax | Purpose | 13.81 ms | 97.02 µs | 13.67 ms | 13.87 ms | 3.1 MB | 393 B | 99.58 µs cold, 291 ns warm; 2.68 ms as a whole process | 8.5 KB counted by Wax; 216 B compiled |
+| Luau (interpreter) | Purpose | 46.02 ms | 422.50 µs | 45.66 ms | 45.24 ms | 4.9 MB | 366 B | 5.34 ms as a whole process |  |
+| LuaJIT `-joff` | Purpose | 77.89 ms | 446.87 µs | 77.47 ms | 77.68 ms | 2.0 MB | 366 B | 2.54 ms as a whole process |  |
+| LuaJIT (JIT) | Purpose | 22.85 ms | 208.47 µs | 22.62 ms | 23.12 ms | 2.2 MB | 366 B | 2.40 ms as a whole process |  |
+| Node `--jitless` | Purpose | 380.26 ms | 4.70 ms | 375.41 ms | 383.55 ms | 48.7 MB | 398 B | 19.50 ms as a whole process |  |
+| Node (JIT), from cold | Purpose | 34.88 ms | 36.87 ms | 15.41 ms | 19.54 ms | 52.9 MB | 398 B | 20.12 ms as a whole process |  |
+| Node (JIT), warmed up | Purpose | 15.32 ms | 418.41 µs | 14.50 ms | 20.99 ms | 55.3 MB | 398 B | 19.73 ms as a whole process |  |
+| Java `-Xint` | Purpose | 76.28 ms | 876.28 µs | 75.41 ms | 79.18 ms | 38.6 MB | 426 B | 17.23 ms as a whole process |  |
+| Java (JIT), warmed up | Purpose | 9.69 ms | 178.35 µs | 9.47 ms | 12.33 ms | 42.4 MB | 426 B | 17.53 ms as a whole process |  |
+| Wax | Normal | 17.35 ms | 146.87 µs | 17.16 ms | 17.35 ms | 3.2 MB | 1.2 KB | 151.12 µs cold, 334 ns warm; 2.64 ms as a whole process | 9.2 KB counted by Wax; 992 B compiled |
+| Luau (interpreter) | Normal | 26.98 ms | 392.38 µs | 26.39 ms | 27.43 ms | 4.8 MB | 981 B | 5.21 ms as a whole process |  |
+| LuaJIT `-joff` | Normal | 45.64 ms | 937.07 µs | 43.84 ms | 43.43 ms | 2.0 MB | 981 B | 2.56 ms as a whole process |  |
+| LuaJIT (JIT) | Normal | 1.53 ms | 29.51 µs | 1.51 ms | 1.71 ms | 2.3 MB | 981 B | 2.56 ms as a whole process |  |
+| Node `--jitless` | Normal | 63.61 ms | 626.70 µs | 62.82 ms | 63.92 ms | 48.7 MB | 1.0 KB | 18.89 ms as a whole process |  |
+| Node (JIT), from cold | Normal | 1.60 ms | 224.60 µs | 1.43 ms | 3.30 ms | 53.0 MB | 1.0 KB | 19.52 ms as a whole process |  |
+| Node (JIT), warmed up | Normal | 1.68 ms | 27.89 µs | 1.64 ms | 3.55 ms | 52.9 MB | 1.0 KB | 19.14 ms as a whole process |  |
+| Java `-Xint` | Normal | 27.70 ms | 316.54 µs | 27.17 ms | 27.54 ms | 39.3 MB | 1.1 KB | 17.09 ms as a whole process |  |
+| Java (JIT), warmed up | Normal | 679.28 µs | 51.71 µs | 654.62 µs | 4.42 ms | 44.7 MB | 1.1 KB | 17.64 ms as a whole process |  |
+| Wax | Ceil.source | 18.49 ms | 136.78 µs | 18.30 ms | 18.35 ms | 3.3 MB | 1.2 KB | 155.00 µs cold, 250 ns warm; 2.65 ms as a whole process | 9.2 KB counted by Wax; 992 B compiled; the Normal program stands in |
+| Wax | Ceil.machine | 18.11 ms | 106.08 µs | 17.96 ms | 18.79 ms | 3.2 MB | 1.2 KB | 164.96 µs cold, 250 ns warm; 2.77 ms as a whole process | 9.2 KB counted by Wax; 992 B compiled; the Normal program stands in |
+| Wax | Ceil.program | 17.70 ms | 109.66 µs | 17.59 ms | 17.78 ms | 2.9 MB | 1.2 KB | 145.50 µs cold, 166 ns warm; 2.84 ms as a whole process | 9.2 KB counted by Wax; 992 B compiled; the Normal program stands in |
+| Wax | Ceil.machine.program | 18.49 ms | 321.57 µs | 18.08 ms | 18.30 ms | 3.0 MB | 1.2 KB | 133.79 µs cold, 334 ns warm; 2.82 ms as a whole process | 9.2 KB counted by Wax; 992 B compiled; the Normal program stands in |
+| Luau (interpreter) | Ceil.source | 30.15 ms | 733.65 µs | 29.27 ms | 29.85 ms | 4.8 MB | 981 B | 5.22 ms as a whole process | the Normal program stands in |
+| LuaJIT `-joff` | Ceil.source | 51.40 ms | 8.24 ms | 46.35 ms | 45.69 ms | 2.0 MB | 981 B | 2.50 ms as a whole process | the Normal program stands in |
+| LuaJIT (JIT) | Ceil.source | 1.57 ms | 37.40 µs | 1.53 ms | 1.74 ms | 2.3 MB | 981 B | 2.42 ms as a whole process | the Normal program stands in |
+| Node `--jitless` | Ceil.source | 63.21 ms | 428.21 µs | 62.83 ms | 63.88 ms | 48.6 MB | 1.0 KB | 19.24 ms as a whole process | the Normal program stands in |
+| Node (JIT), from cold | Ceil.source | 1.63 ms | 168.80 µs | 1.48 ms | 3.34 ms | 52.9 MB | 1.0 KB | 19.40 ms as a whole process | the Normal program stands in |
+| Node (JIT), warmed up | Ceil.source | 1.69 ms | 40.19 µs | 1.63 ms | 3.51 ms | 53.0 MB | 1.0 KB | 20.95 ms as a whole process | the Normal program stands in |
+| Java `-Xint` | Ceil.source | 27.56 ms | 415.68 µs | 27.07 ms | 27.62 ms | 39.4 MB | 1.1 KB | 18.98 ms as a whole process | the Normal program stands in |
+| Java (JIT), warmed up | Ceil.source | 699.10 µs | 61.35 µs | 662.08 µs | 5.09 ms | 44.7 MB | 1.1 KB | 17.93 ms as a whole process | the Normal program stands in |
 
 ## fannkuch-redux, 9
 
@@ -193,36 +215,36 @@ Tests: array shuffling, `Whole` maths. Purpose isolates reversing a list of 16 w
 
 | Engine | Kind | Mean | Deviation | Least | First run | Peak memory | Program | Load | Notes |
 |---|---|---|---|---|---|---|---|---|---|
-| Wax | Purpose | 82.99 ms | 1.55 ms | 80.39 ms | 80.10 ms | 3.0 MB | 596 B | 118.79 µs cold, 208 ns warm; 2.74 ms as a whole process | 688 B counted by Wax; 280 B compiled |
-| Luau (interpreter) | Purpose | 88.37 ms | 749.89 µs | 87.49 ms | 89.08 ms | 4.8 MB | 523 B | 5.12 ms as a whole process |  |
-| LuaJIT `-joff` | Purpose | 53.28 ms | 562.39 µs | 52.45 ms | 51.84 ms | 1.9 MB | 523 B | 2.52 ms as a whole process |  |
-| LuaJIT (JIT) | Purpose | 6.20 ms | 9.08 µs | 6.18 ms | 6.26 ms | 2.2 MB | 523 B | 2.45 ms as a whole process |  |
-| Node `--jitless` | Purpose | 146.63 ms | 761.14 µs | 144.94 ms | 148.49 ms | 43.5 MB | 568 B | 19.59 ms as a whole process |  |
-| Node (JIT), from cold | Purpose | 3.68 ms | 26.57 µs | 3.65 ms | 4.55 ms | 49.4 MB | 568 B | 19.22 ms as a whole process |  |
-| Node (JIT), warmed up | Purpose | 3.68 ms | 31.96 µs | 3.64 ms | 4.50 ms | 49.5 MB | 568 B | 19.22 ms as a whole process |  |
-| Java `-Xint` | Purpose | 86.18 ms | 1.22 ms | 84.87 ms | 89.57 ms | 38.4 MB | 578 B | 16.82 ms as a whole process |  |
-| Java (JIT), warmed up | Purpose | 3.54 ms | 68.69 µs | 3.47 ms | 5.94 ms | 42.1 MB | 578 B | 18.82 ms as a whole process |  |
-| Wax | Normal | 104.84 ms | 4.52 ms | 102.30 ms | 103.33 ms | 3.3 MB | 1.8 KB | 161.08 µs cold, 250 ns warm; 2.91 ms as a whole process | 984 B counted by Wax; 664 B compiled |
-| Luau (interpreter) | Normal | 232.58 ms | 23.97 ms | 215.07 ms | 227.65 ms | 4.8 MB | 1.7 KB | 5.59 ms as a whole process |  |
-| LuaJIT `-joff` | Normal | 147.21 ms | 2.32 ms | 145.66 ms | 147.49 ms | 2.0 MB | 1.7 KB | 2.56 ms as a whole process |  |
-| LuaJIT (JIT) | Normal | 49.37 ms | 1.18 ms | 47.94 ms | 47.91 ms | 2.3 MB | 1.7 KB | 2.63 ms as a whole process |  |
-| Node `--jitless` | Normal | 159.01 ms | 1.74 ms | 155.34 ms | 163.71 ms | 45.6 MB | 1.7 KB | 20.42 ms as a whole process |  |
-| Node (JIT), from cold | Normal | 14.54 ms | 75.83 µs | 14.39 ms | 16.16 ms | 52.2 MB | 1.7 KB | 19.99 ms as a whole process |  |
-| Node (JIT), warmed up | Normal | 14.74 ms | 126.79 µs | 14.53 ms | 16.16 ms | 52.2 MB | 1.7 KB | 20.40 ms as a whole process |  |
-| Java `-Xint` | Normal | 127.12 ms | 1.32 ms | 125.05 ms | 128.22 ms | 51.2 MB | 1.7 KB | 18.58 ms as a whole process |  |
-| Java (JIT), warmed up | Normal | 12.86 ms | 296.89 µs | 12.39 ms | 19.06 ms | 84.4 MB | 1.7 KB | 18.85 ms as a whole process |  |
-| Wax | Ceil.source | 109.79 ms | 10.93 ms | 102.11 ms | 103.97 ms | 3.3 MB | 1.8 KB | 163.38 µs cold, 250 ns warm; 3.05 ms as a whole process | 984 B counted by Wax; 664 B compiled; the Normal program stands in |
-| Wax | Ceil.machine | 101.83 ms | 1.33 ms | 99.88 ms | 102.83 ms | 3.2 MB | 1.8 KB | 156.58 µs cold, 291 ns warm; 2.84 ms as a whole process | 984 B counted by Wax; 664 B compiled; the Normal program stands in |
-| Wax | Ceil.program | 97.37 ms | 748.38 µs | 96.79 ms | 96.92 ms | 2.9 MB | 1.8 KB | 130.21 µs cold, 250 ns warm; 2.85 ms as a whole process | 984 B counted by Wax; 664 B compiled; the Normal program stands in |
-| Wax | Ceil.machine.program | 98.98 ms | 430.78 µs | 98.55 ms | 99.53 ms | 3.0 MB | 1.8 KB | 147.33 µs cold, 208 ns warm; 2.74 ms as a whole process | 984 B counted by Wax; 664 B compiled; the Normal program stands in |
-| Luau (interpreter) | Ceil.source | 225.48 ms | 14.66 ms | 208.32 ms | 215.45 ms | 4.8 MB | 1.7 KB | 5.85 ms as a whole process | the Normal program stands in |
-| LuaJIT `-joff` | Ceil.source | 148.41 ms | 2.10 ms | 146.13 ms | 146.05 ms | 2.0 MB | 1.7 KB | 2.47 ms as a whole process | the Normal program stands in |
-| LuaJIT (JIT) | Ceil.source | 49.03 ms | 639.91 µs | 48.02 ms | 48.86 ms | 2.3 MB | 1.7 KB | 2.46 ms as a whole process | the Normal program stands in |
-| Node `--jitless` | Ceil.source | 165.43 ms | 8.05 ms | 156.60 ms | 157.66 ms | 45.5 MB | 1.7 KB | 22.03 ms as a whole process | the Normal program stands in |
-| Node (JIT), from cold | Ceil.source | 14.99 ms | 201.08 µs | 14.78 ms | 17.21 ms | 52.1 MB | 1.7 KB | 20.58 ms as a whole process | the Normal program stands in |
-| Node (JIT), warmed up | Ceil.source | 14.21 ms | 69.33 µs | 14.07 ms | 16.37 ms | 52.2 MB | 1.7 KB | 20.43 ms as a whole process | the Normal program stands in |
-| Java `-Xint` | Ceil.source | 126.72 ms | 1.62 ms | 125.50 ms | 127.05 ms | 51.2 MB | 1.7 KB | 17.56 ms as a whole process | the Normal program stands in |
-| Java (JIT), warmed up | Ceil.source | 12.76 ms | 147.89 µs | 12.55 ms | 18.55 ms | 75.3 MB | 1.7 KB | 18.26 ms as a whole process | the Normal program stands in |
+| Wax | Purpose | 80.88 ms | 1.74 ms | 78.23 ms | 83.32 ms | 3.0 MB | 596 B | 126.50 µs cold, 292 ns warm; 2.64 ms as a whole process | 688 B counted by Wax; 280 B compiled |
+| Luau (interpreter) | Purpose | 88.94 ms | 1.09 ms | 87.17 ms | 89.15 ms | 4.8 MB | 523 B | 5.48 ms as a whole process |  |
+| LuaJIT `-joff` | Purpose | 53.16 ms | 507.51 µs | 52.45 ms | 51.97 ms | 1.9 MB | 523 B | 2.61 ms as a whole process |  |
+| LuaJIT (JIT) | Purpose | 6.23 ms | 24.92 µs | 6.20 ms | 6.37 ms | 2.2 MB | 523 B | 2.52 ms as a whole process |  |
+| Node `--jitless` | Purpose | 147.07 ms | 596.43 µs | 145.84 ms | 149.74 ms | 43.5 MB | 568 B | 19.24 ms as a whole process |  |
+| Node (JIT), from cold | Purpose | 3.69 ms | 31.78 µs | 3.65 ms | 4.45 ms | 49.4 MB | 568 B | 19.84 ms as a whole process |  |
+| Node (JIT), warmed up | Purpose | 3.69 ms | 32.51 µs | 3.63 ms | 4.63 ms | 49.5 MB | 568 B | 19.02 ms as a whole process |  |
+| Java `-Xint` | Purpose | 86.37 ms | 672.31 µs | 85.19 ms | 84.48 ms | 38.5 MB | 578 B | 17.13 ms as a whole process |  |
+| Java (JIT), warmed up | Purpose | 3.52 ms | 26.53 µs | 3.47 ms | 5.81 ms | 42.1 MB | 578 B | 17.61 ms as a whole process |  |
+| Wax | Normal | 97.38 ms | 1.16 ms | 96.16 ms | 102.44 ms | 3.2 MB | 1.8 KB | 161.54 µs cold, 375 ns warm; 2.75 ms as a whole process | 984 B counted by Wax; 664 B compiled |
+| Luau (interpreter) | Normal | 210.40 ms | 1.84 ms | 205.21 ms | 212.66 ms | 4.8 MB | 1.7 KB | 5.14 ms as a whole process |  |
+| LuaJIT `-joff` | Normal | 147.67 ms | 444.66 µs | 147.10 ms | 145.50 ms | 2.0 MB | 1.7 KB | 2.51 ms as a whole process |  |
+| LuaJIT (JIT) | Normal | 49.06 ms | 351.15 µs | 48.54 ms | 49.58 ms | 2.3 MB | 1.7 KB | 2.48 ms as a whole process |  |
+| Node `--jitless` | Normal | 156.18 ms | 720.74 µs | 155.26 ms | 156.97 ms | 45.6 MB | 1.7 KB | 19.00 ms as a whole process |  |
+| Node (JIT), from cold | Normal | 14.16 ms | 74.52 µs | 14.07 ms | 15.70 ms | 52.2 MB | 1.7 KB | 19.82 ms as a whole process |  |
+| Node (JIT), warmed up | Normal | 14.56 ms | 105.45 µs | 14.36 ms | 15.94 ms | 52.3 MB | 1.7 KB | 19.31 ms as a whole process |  |
+| Java `-Xint` | Normal | 129.14 ms | 936.47 µs | 127.23 ms | 130.14 ms | 51.2 MB | 1.7 KB | 16.99 ms as a whole process |  |
+| Java (JIT), warmed up | Normal | 12.78 ms | 262.67 µs | 12.42 ms | 18.14 ms | 75.1 MB | 1.7 KB | 17.86 ms as a whole process |  |
+| Wax | Ceil.source | 99.82 ms | 450.18 µs | 98.68 ms | 99.89 ms | 3.2 MB | 1.8 KB | 162.62 µs cold, 292 ns warm; 2.78 ms as a whole process | 984 B counted by Wax; 664 B compiled; the Normal program stands in |
+| Wax | Ceil.machine | 102.59 ms | 1.11 ms | 101.71 ms | 110.11 ms | 3.2 MB | 1.8 KB | 155.79 µs cold, 250 ns warm; 2.84 ms as a whole process | 984 B counted by Wax; 664 B compiled; the Normal program stands in |
+| Wax | Ceil.program | 99.08 ms | 201.87 µs | 98.77 ms | 99.77 ms | 2.9 MB | 1.8 KB | 137.42 µs cold, 208 ns warm; 2.55 ms as a whole process | 984 B counted by Wax; 664 B compiled; the Normal program stands in |
+| Wax | Ceil.machine.program | 98.92 ms | 435.53 µs | 98.40 ms | 98.68 ms | 3.0 MB | 1.8 KB | 155.08 µs cold, 209 ns warm; 2.97 ms as a whole process | 984 B counted by Wax; 664 B compiled; the Normal program stands in |
+| Luau (interpreter) | Ceil.source | 210.54 ms | 2.53 ms | 203.50 ms | 212.60 ms | 4.8 MB | 1.7 KB | 5.30 ms as a whole process | the Normal program stands in |
+| LuaJIT `-joff` | Ceil.source | 147.85 ms | 224.93 µs | 147.52 ms | 145.39 ms | 2.0 MB | 1.7 KB | 2.62 ms as a whole process | the Normal program stands in |
+| LuaJIT (JIT) | Ceil.source | 49.32 ms | 392.69 µs | 48.40 ms | 49.47 ms | 2.3 MB | 1.7 KB | 2.57 ms as a whole process | the Normal program stands in |
+| Node `--jitless` | Ceil.source | 156.43 ms | 765.07 µs | 155.17 ms | 157.26 ms | 45.6 MB | 1.7 KB | 19.10 ms as a whole process | the Normal program stands in |
+| Node (JIT), from cold | Ceil.source | 14.99 ms | 68.87 µs | 14.85 ms | 16.44 ms | 52.3 MB | 1.7 KB | 19.37 ms as a whole process | the Normal program stands in |
+| Node (JIT), warmed up | Ceil.source | 14.72 ms | 115.05 µs | 14.52 ms | 16.11 ms | 52.2 MB | 1.7 KB | 18.96 ms as a whole process | the Normal program stands in |
+| Java `-Xint` | Ceil.source | 125.93 ms | 1.36 ms | 124.46 ms | 129.41 ms | 51.2 MB | 1.7 KB | 17.05 ms as a whole process | the Normal program stands in |
+| Java (JIT), warmed up | Ceil.source | 12.80 ms | 223.11 µs | 12.50 ms | 19.36 ms | 82.1 MB | 1.7 KB | 17.90 ms as a whole process | the Normal program stands in |
 
 ## word count, 500,000 words
 
@@ -230,36 +252,36 @@ Tests: `Dict` and `Text`. Purpose isolates looking up and counting 1,000 text ke
 
 | Engine | Kind | Mean | Deviation | Least | First run | Peak memory | Program | Load | Notes |
 |---|---|---|---|---|---|---|---|---|---|
-| Wax | Purpose | 60.18 ms | 984.11 µs | 58.76 ms | 60.32 ms | 3.6 MB | 533 B | 120.38 µs cold, 375 ns warm; 2.70 ms as a whole process | 162.0 KB counted by Wax; 328 B compiled |
-| Luau (interpreter) | Purpose | 65.96 ms | 3.76 ms | 64.32 ms | 64.79 ms | 4.8 MB | 540 B | 5.17 ms as a whole process |  |
-| LuaJIT `-joff` | Purpose | 31.67 ms | 5.01 ms | 28.09 ms | 28.58 ms | 2.2 MB | 540 B | 2.49 ms as a whole process |  |
-| LuaJIT (JIT) | Purpose | 5.58 ms | 30.95 µs | 5.53 ms | 5.16 ms | 2.4 MB | 540 B | 2.46 ms as a whole process |  |
-| Node `--jitless` | Purpose | 241.58 ms | 2.45 ms | 238.63 ms | 243.39 ms | 48.8 MB | 514 B | 18.84 ms as a whole process |  |
-| Node (JIT), from cold | Purpose | 90.99 ms | 23.69 ms | 66.54 ms | 96.32 ms | 52.7 MB | 514 B | 18.80 ms as a whole process |  |
-| Node (JIT), warmed up | Purpose | 68.71 ms | 380.49 µs | 68.29 ms | 88.25 ms | 52.7 MB | 514 B | 19.45 ms as a whole process |  |
-| Java `-Xint` | Purpose | 1933.02 ms | 7.44 ms | 1923.84 ms | 1948.46 ms | 53.7 MB | 588 B | 17.40 ms as a whole process |  |
-| Java (JIT), warmed up | Purpose | 36.09 ms | 504.32 µs | 35.49 ms | 63.75 ms | 156.8 MB | 588 B | 18.03 ms as a whole process |  |
-| Wax | Normal | 25.07 ms | 189.96 µs | 24.85 ms | 24.91 ms | 4.2 MB | 538 B | 124.08 µs cold, 333 ns warm; 2.51 ms as a whole process | 625.5 KB counted by Wax; 288 B compiled |
-| Luau (interpreter) | Normal | 30.66 ms | 297.72 µs | 30.19 ms | 31.05 ms | 6.0 MB | 478 B | 5.23 ms as a whole process |  |
-| LuaJIT `-joff` | Normal | 32.87 ms | 801.82 µs | 31.09 ms | 32.23 ms | 3.0 MB | 478 B | 2.60 ms as a whole process |  |
-| LuaJIT (JIT) | Normal | 12.65 ms | 570.78 µs | 11.60 ms | 11.74 ms | 3.4 MB | 478 B | 2.59 ms as a whole process |  |
-| Node `--jitless` | Normal | 51.56 ms | 539.74 µs | 50.52 ms | 52.87 ms | 56.6 MB | 477 B | 19.04 ms as a whole process |  |
-| Node (JIT), from cold | Normal | 35.50 ms | 482.68 µs | 34.91 ms | 35.89 ms | 62.7 MB | 477 B | 19.09 ms as a whole process |  |
-| Node (JIT), warmed up | Normal | 35.77 ms | 282.54 µs | 35.33 ms | 35.62 ms | 88.7 MB | 477 B | 18.62 ms as a whole process |  |
-| Java `-Xint` | Normal | 808.97 ms | 4.90 ms | 802.41 ms | 812.85 ms | 54.1 MB | 527 B | 16.98 ms as a whole process |  |
-| Java (JIT), warmed up | Normal | 14.96 ms | 206.03 µs | 14.72 ms | 32.09 ms | 159.3 MB | 527 B | 17.81 ms as a whole process |  |
-| Wax | Ceil.source | 25.01 ms | 131.41 µs | 24.88 ms | 24.99 ms | 4.2 MB | 538 B | 125.67 µs cold, 333 ns warm; 2.69 ms as a whole process | 625.5 KB counted by Wax; 288 B compiled; the Normal program stands in |
-| Wax | Ceil.machine | 29.97 ms | 6.07 ms | 25.09 ms | 25.24 ms | 4.5 MB | 538 B | 113.71 µs cold, 375 ns warm; 2.84 ms as a whole process | 625.5 KB counted by Wax; 288 B compiled; the Normal program stands in |
-| Wax | Ceil.program | 23.21 ms | 198.02 µs | 22.85 ms | 23.28 ms | 4.1 MB | 538 B | 93.38 µs cold, 167 ns warm; 2.88 ms as a whole process | 625.5 KB counted by Wax; 288 B compiled; the Normal program stands in |
-| Wax | Ceil.machine.program | 23.16 ms | 163.69 µs | 22.86 ms | 23.30 ms | 4.1 MB | 538 B | 96.92 µs cold, 250 ns warm; 2.83 ms as a whole process | 625.5 KB counted by Wax; 288 B compiled; the Normal program stands in |
-| Luau (interpreter) | Ceil.source | 30.37 ms | 229.42 µs | 30.06 ms | 31.17 ms | 6.0 MB | 478 B | 5.42 ms as a whole process | the Normal program stands in |
-| LuaJIT `-joff` | Ceil.source | 31.91 ms | 432.40 µs | 30.98 ms | 31.26 ms | 3.0 MB | 478 B | 2.46 ms as a whole process | the Normal program stands in |
-| LuaJIT (JIT) | Ceil.source | 12.77 ms | 466.66 µs | 12.17 ms | 13.05 ms | 3.4 MB | 478 B | 2.49 ms as a whole process | the Normal program stands in |
-| Node `--jitless` | Ceil.source | 52.96 ms | 675.62 µs | 52.16 ms | 53.47 ms | 56.7 MB | 477 B | 19.86 ms as a whole process | the Normal program stands in |
-| Node (JIT), from cold | Ceil.source | 36.66 ms | 311.66 µs | 36.15 ms | 37.34 ms | 62.7 MB | 477 B | 20.41 ms as a whole process | the Normal program stands in |
-| Node (JIT), warmed up | Ceil.source | 36.11 ms | 616.00 µs | 35.37 ms | 36.80 ms | 88.3 MB | 477 B | 20.86 ms as a whole process | the Normal program stands in |
-| Java `-Xint` | Ceil.source | 811.62 ms | 4.40 ms | 806.00 ms | 823.71 ms | 54.1 MB | 527 B | 17.26 ms as a whole process | the Normal program stands in |
-| Java (JIT), warmed up | Ceil.source | 14.84 ms | 220.98 µs | 14.56 ms | 32.59 ms | 159.2 MB | 527 B | 17.81 ms as a whole process | the Normal program stands in |
+| Wax | Purpose | 61.11 ms | 978.47 µs | 59.64 ms | 61.02 ms | 3.6 MB | 533 B | 112.08 µs cold, 458 ns warm; 2.76 ms as a whole process | 162.0 KB counted by Wax; 328 B compiled |
+| Luau (interpreter) | Purpose | 63.35 ms | 823.67 µs | 62.51 ms | 63.04 ms | 4.8 MB | 540 B | 5.63 ms as a whole process |  |
+| LuaJIT `-joff` | Purpose | 30.38 ms | 199.73 µs | 30.10 ms | 28.52 ms | 2.2 MB | 540 B | 2.40 ms as a whole process |  |
+| LuaJIT (JIT) | Purpose | 4.80 ms | 65.19 µs | 4.71 ms | 4.91 ms | 2.4 MB | 540 B | 2.62 ms as a whole process |  |
+| Node `--jitless` | Purpose | 245.37 ms | 2.40 ms | 240.79 ms | 249.92 ms | 48.8 MB | 514 B | 18.72 ms as a whole process |  |
+| Node (JIT), from cold | Purpose | 87.70 ms | 25.03 ms | 64.38 ms | 90.26 ms | 52.7 MB | 514 B | 19.31 ms as a whole process |  |
+| Node (JIT), warmed up | Purpose | 65.65 ms | 756.28 µs | 64.81 ms | 91.12 ms | 52.9 MB | 514 B | 19.68 ms as a whole process |  |
+| Java `-Xint` | Purpose | 1932.12 ms | 17.02 ms | 1913.62 ms | 1956.72 ms | 53.8 MB | 588 B | 17.24 ms as a whole process |  |
+| Java (JIT), warmed up | Purpose | 35.69 ms | 545.16 µs | 34.83 ms | 63.19 ms | 156.8 MB | 588 B | 17.50 ms as a whole process |  |
+| Wax | Normal | 24.41 ms | 60.99 µs | 24.29 ms | 24.35 ms | 4.3 MB | 538 B | 115.79 µs cold, 375 ns warm; 2.54 ms as a whole process | 625.5 KB counted by Wax; 288 B compiled |
+| Luau (interpreter) | Normal | 30.33 ms | 359.28 µs | 29.53 ms | 29.96 ms | 6.0 MB | 478 B | 5.26 ms as a whole process |  |
+| LuaJIT `-joff` | Normal | 31.60 ms | 662.18 µs | 29.85 ms | 31.03 ms | 3.0 MB | 478 B | 2.53 ms as a whole process |  |
+| LuaJIT (JIT) | Normal | 12.48 ms | 543.81 µs | 11.93 ms | 13.25 ms | 3.4 MB | 478 B | 2.45 ms as a whole process |  |
+| Node `--jitless` | Normal | 51.95 ms | 303.90 µs | 51.54 ms | 53.09 ms | 56.6 MB | 477 B | 19.01 ms as a whole process |  |
+| Node (JIT), from cold | Normal | 35.58 ms | 261.09 µs | 35.27 ms | 36.14 ms | 62.5 MB | 477 B | 19.83 ms as a whole process |  |
+| Node (JIT), warmed up | Normal | 37.07 ms | 487.51 µs | 36.51 ms | 36.41 ms | 87.8 MB | 477 B | 20.76 ms as a whole process |  |
+| Java `-Xint` | Normal | 807.83 ms | 11.37 ms | 796.19 ms | 831.49 ms | 51.6 MB | 527 B | 16.76 ms as a whole process |  |
+| Java (JIT), warmed up | Normal | 14.82 ms | 173.80 µs | 14.59 ms | 32.14 ms | 159.2 MB | 527 B | 17.56 ms as a whole process |  |
+| Wax | Ceil.source | 24.39 ms | 139.43 µs | 24.15 ms | 24.36 ms | 4.3 MB | 538 B | 117.50 µs cold, 292 ns warm; 2.67 ms as a whole process | 625.5 KB counted by Wax; 288 B compiled; the Normal program stands in |
+| Wax | Ceil.machine | 24.59 ms | 141.56 µs | 24.40 ms | 24.50 ms | 4.2 MB | 538 B | 121.46 µs cold, 375 ns warm; 2.71 ms as a whole process | 625.5 KB counted by Wax; 288 B compiled; the Normal program stands in |
+| Wax | Ceil.program | 22.28 ms | 167.14 µs | 21.96 ms | 22.35 ms | 4.1 MB | 538 B | 98.62 µs cold, 167 ns warm; 2.47 ms as a whole process | 625.5 KB counted by Wax; 288 B compiled; the Normal program stands in |
+| Wax | Ceil.machine.program | 22.37 ms | 69.48 µs | 22.28 ms | 21.87 ms | 4.1 MB | 538 B | 106.33 µs cold, 208 ns warm; 2.64 ms as a whole process | 625.5 KB counted by Wax; 288 B compiled; the Normal program stands in |
+| Luau (interpreter) | Ceil.source | 30.37 ms | 282.11 µs | 29.86 ms | 30.15 ms | 6.0 MB | 478 B | 4.99 ms as a whole process | the Normal program stands in |
+| LuaJIT `-joff` | Ceil.source | 32.28 ms | 362.53 µs | 31.55 ms | 31.35 ms | 3.0 MB | 478 B | 2.49 ms as a whole process | the Normal program stands in |
+| LuaJIT (JIT) | Ceil.source | 12.65 ms | 426.33 µs | 11.78 ms | 13.38 ms | 3.4 MB | 478 B | 2.52 ms as a whole process | the Normal program stands in |
+| Node `--jitless` | Ceil.source | 52.26 ms | 402.00 µs | 51.60 ms | 53.50 ms | 56.6 MB | 477 B | 18.56 ms as a whole process | the Normal program stands in |
+| Node (JIT), from cold | Ceil.source | 35.48 ms | 443.66 µs | 34.69 ms | 36.17 ms | 62.6 MB | 477 B | 19.13 ms as a whole process | the Normal program stands in |
+| Node (JIT), warmed up | Ceil.source | 35.53 ms | 276.78 µs | 35.03 ms | 35.80 ms | 88.3 MB | 477 B | 19.47 ms as a whole process | the Normal program stands in |
+| Java `-Xint` | Ceil.source | 808.82 ms | 2.81 ms | 805.16 ms | 812.69 ms | 54.1 MB | 527 B | 16.70 ms as a whole process | the Normal program stands in |
+| Java (JIT), warmed up | Ceil.source | 14.95 ms | 326.74 µs | 14.67 ms | 31.88 ms | 159.3 MB | 527 B | 17.45 ms as a whole process | the Normal program stands in |
 
 ## text building, 20,000 joins
 
@@ -267,36 +289,36 @@ Tests: joining text many times. Purpose isolates one text growing by two charact
 
 | Engine | Kind | Mean | Deviation | Least | First run | Peak memory | Program | Load | Notes |
 |---|---|---|---|---|---|---|---|---|---|
-| Wax | Purpose | 298.73 µs | 3.60 µs | 294.54 µs | 336.58 µs | 3.3 MB | 215 B | 78.75 µs cold, 333 ns warm; 2.59 ms as a whole process | 64.6 KB counted by Wax; 96 B compiled |
-| Luau (interpreter) | Purpose | 143.53 ms | 804.66 µs | 142.75 ms | 147.19 ms | 10.3 MB | 195 B | 5.22 ms as a whole process |  |
-| LuaJIT `-joff` | Purpose | 32.35 ms | 87.84 µs | 32.17 ms | 31.40 ms | 3.5 MB | 195 B | 2.50 ms as a whole process |  |
-| LuaJIT (JIT) | Purpose | 20.94 ms | 159.39 µs | 20.81 ms | 21.27 ms | 3.8 MB | 195 B | 2.43 ms as a whole process |  |
-| Node `--jitless` | Purpose | 380.10 µs | 150.59 µs | 244.08 µs | 1.04 ms | 52.6 MB | 223 B | 18.36 ms as a whole process |  |
-| Node (JIT), from cold | Purpose | 221.36 µs | 151.85 µs | 93.21 µs | 900.88 µs | 57.8 MB | 223 B | 19.25 ms as a whole process |  |
-| Node (JIT), warmed up | Purpose | 133.64 µs | 123.84 µs | 55.04 µs | 878.17 µs | 58.0 MB | 223 B | 18.68 ms as a whole process |  |
-| Java `-Xint` | Purpose | 103.60 ms | 699.78 µs | 102.46 ms | 124.64 ms | 398.9 MB | 234 B | 18.82 ms as a whole process |  |
-| Java (JIT), warmed up | Purpose | 26.07 ms | 304.59 µs | 25.73 ms | 57.95 ms | 3 GB | 234 B | 17.66 ms as a whole process |  |
-| Wax | Normal | 359.46 µs | 8.52 µs | 349.21 µs | 388.25 µs | 3.5 MB | 182 B | 83.62 µs cold, 375 ns warm; 2.69 ms as a whole process | 128.6 KB counted by Wax; 80 B compiled |
-| Luau (interpreter) | Normal | 162.12 ms | 1.22 ms | 160.82 ms | 163.70 ms | 11.7 MB | 138 B | 5.36 ms as a whole process |  |
-| LuaJIT `-joff` | Normal | 42.07 ms | 680.35 µs | 41.28 ms | 42.42 ms | 4.9 MB | 138 B | 2.49 ms as a whole process |  |
-| LuaJIT (JIT) | Normal | 19.54 ms | 98.56 µs | 19.34 ms | 20.51 ms | 5.3 MB | 138 B | 2.46 ms as a whole process |  |
-| Node `--jitless` | Normal | 523.05 µs | 356.64 µs | 288.21 µs | 1.34 ms | 61.5 MB | 155 B | 19.00 ms as a whole process |  |
-| Node (JIT), from cold | Normal | 498.88 µs | 467.78 µs | 141.17 µs | 1.41 ms | 65.2 MB | 155 B | 18.88 ms as a whole process |  |
-| Node (JIT), warmed up | Normal | 289.22 µs | 326.21 µs | 133.46 µs | 1.05 ms | 69.4 MB | 155 B | 18.96 ms as a whole process |  |
-| Java `-Xint` | Normal | 115.49 ms | 1.10 ms | 114.09 ms | 140.16 ms | 399.1 MB | 169 B | 18.48 ms as a whole process |  |
-| Java (JIT), warmed up | Normal | 32.69 ms | 371.01 µs | 32.26 ms | 59.99 ms | 1 GB | 169 B | 17.81 ms as a whole process |  |
-| Wax | Ceil.source | 347.13 µs | 6.18 µs | 338.79 µs | 375.54 µs | 3.5 MB | 182 B | 83.62 µs cold, 333 ns warm; 2.58 ms as a whole process | 128.6 KB counted by Wax; 80 B compiled; the Normal program stands in |
-| Wax | Ceil.machine | 352.71 µs | 12.89 µs | 339.75 µs | 376.17 µs | 3.5 MB | 182 B | 82.79 µs cold, 333 ns warm; 2.69 ms as a whole process | 128.6 KB counted by Wax; 80 B compiled; the Normal program stands in |
-| Wax | Ceil.program | 290.83 µs | 5.22 µs | 284.83 µs | 318.71 µs | 3.2 MB | 182 B | 78.46 µs cold, 375 ns warm; 2.61 ms as a whole process | 128.6 KB counted by Wax; 80 B compiled; the Normal program stands in |
-| Wax | Ceil.machine.program | 292.71 µs | 4.10 µs | 287.42 µs | 346.79 µs | 3.2 MB | 182 B | 65.00 µs cold, 250 ns warm; 2.56 ms as a whole process | 128.6 KB counted by Wax; 80 B compiled; the Normal program stands in |
-| Luau (interpreter) | Ceil.source | 162.08 ms | 1.15 ms | 160.19 ms | 164.17 ms | 12.2 MB | 138 B | 5.11 ms as a whole process | the Normal program stands in |
-| LuaJIT `-joff` | Ceil.source | 41.92 ms | 319.89 µs | 41.47 ms | 41.05 ms | 5.0 MB | 138 B | 2.46 ms as a whole process | the Normal program stands in |
-| LuaJIT (JIT) | Ceil.source | 19.55 ms | 264.64 µs | 19.27 ms | 20.29 ms | 5.1 MB | 138 B | 2.44 ms as a whole process | the Normal program stands in |
-| Node `--jitless` | Ceil.source | 503.75 µs | 335.07 µs | 278.96 µs | 1.14 ms | 61.5 MB | 155 B | 19.05 ms as a whole process | the Normal program stands in |
-| Node (JIT), from cold | Ceil.source | 499.32 µs | 477.61 µs | 129.00 µs | 1.05 ms | 65.3 MB | 155 B | 18.77 ms as a whole process | the Normal program stands in |
-| Node (JIT), warmed up | Ceil.source | 279.50 µs | 320.20 µs | 125.71 µs | 1.09 ms | 69.5 MB | 155 B | 19.92 ms as a whole process | the Normal program stands in |
-| Java `-Xint` | Ceil.source | 11.10 ms | 204.60 µs | 10.83 ms | 10.99 ms | 42.6 MB | 322 B | 17.18 ms as a whole process |  |
-| Java (JIT), warmed up | Ceil.source | 112.07 µs | 65.24 µs | 81.62 µs | 1.53 ms | 53.8 MB | 322 B | 17.42 ms as a whole process |  |
+| Wax | Purpose | 307.68 µs | 9.58 µs | 298.38 µs | 329.92 µs | 3.3 MB | 215 B | 78.96 µs cold, 459 ns warm; 2.56 ms as a whole process | 64.6 KB counted by Wax; 96 B compiled |
+| Luau (interpreter) | Purpose | 144.62 ms | 432.63 µs | 143.86 ms | 146.25 ms | 10.1 MB | 195 B | 5.17 ms as a whole process |  |
+| LuaJIT `-joff` | Purpose | 32.31 ms | 262.95 µs | 32.10 ms | 31.39 ms | 3.6 MB | 195 B | 2.34 ms as a whole process |  |
+| LuaJIT (JIT) | Purpose | 20.60 ms | 266.91 µs | 20.39 ms | 20.91 ms | 3.8 MB | 195 B | 2.46 ms as a whole process |  |
+| Node `--jitless` | Purpose | 368.18 µs | 147.05 µs | 232.17 µs | 1.05 ms | 52.6 MB | 223 B | 18.88 ms as a whole process |  |
+| Node (JIT), from cold | Purpose | 216.65 µs | 155.19 µs | 80.38 µs | 927.67 µs | 57.8 MB | 223 B | 18.95 ms as a whole process |  |
+| Node (JIT), warmed up | Purpose | 173.24 µs | 160.94 µs | 62.83 µs | 936.58 µs | 58.6 MB | 223 B | 19.11 ms as a whole process |  |
+| Java `-Xint` | Purpose | 102.64 ms | 622.65 µs | 101.87 ms | 121.13 ms | 399.0 MB | 234 B | 17.09 ms as a whole process |  |
+| Java (JIT), warmed up | Purpose | 26.37 ms | 320.43 µs | 26.06 ms | 48.91 ms | 1 GB | 234 B | 17.57 ms as a whole process |  |
+| Wax | Normal | 350.27 µs | 6.54 µs | 344.75 µs | 379.75 µs | 3.5 MB | 182 B | 98.46 µs cold, 417 ns warm; 2.66 ms as a whole process | 128.6 KB counted by Wax; 80 B compiled |
+| Luau (interpreter) | Normal | 161.50 ms | 640.42 µs | 160.66 ms | 164.40 ms | 11.5 MB | 138 B | 5.03 ms as a whole process |  |
+| LuaJIT `-joff` | Normal | 42.13 ms | 406.71 µs | 41.54 ms | 40.87 ms | 4.9 MB | 138 B | 2.52 ms as a whole process |  |
+| LuaJIT (JIT) | Normal | 20.02 ms | 296.52 µs | 19.71 ms | 21.04 ms | 5.1 MB | 138 B | 2.55 ms as a whole process |  |
+| Node `--jitless` | Normal | 511.05 µs | 340.80 µs | 278.96 µs | 1.13 ms | 61.4 MB | 155 B | 19.49 ms as a whole process |  |
+| Node (JIT), from cold | Normal | 505.14 µs | 493.66 µs | 125.83 µs | 1.12 ms | 65.2 MB | 155 B | 19.19 ms as a whole process |  |
+| Node (JIT), warmed up | Normal | 280.67 µs | 336.44 µs | 124.04 µs | 1.08 ms | 69.3 MB | 155 B | 19.21 ms as a whole process |  |
+| Java `-Xint` | Normal | 114.70 ms | 301.03 µs | 114.07 ms | 134.74 ms | 399.2 MB | 169 B | 16.66 ms as a whole process |  |
+| Java (JIT), warmed up | Normal | 32.92 ms | 242.51 µs | 32.57 ms | 56.49 ms | 1 GB | 169 B | 17.75 ms as a whole process |  |
+| Wax | Ceil.source | 351.20 µs | 12.23 µs | 336.83 µs | 370.17 µs | 3.5 MB | 182 B | 86.12 µs cold, 416 ns warm; 2.60 ms as a whole process | 128.6 KB counted by Wax; 80 B compiled; the Normal program stands in |
+| Wax | Ceil.machine | 355.79 µs | 8.38 µs | 344.42 µs | 385.25 µs | 3.4 MB | 182 B | 101.96 µs cold, 333 ns warm; 2.59 ms as a whole process | 128.6 KB counted by Wax; 80 B compiled; the Normal program stands in |
+| Wax | Ceil.program | 282.30 µs | 8.43 µs | 274.50 µs | 320.58 µs | 3.2 MB | 182 B | 64.54 µs cold, 208 ns warm; 2.56 ms as a whole process | 128.6 KB counted by Wax; 80 B compiled; the Normal program stands in |
+| Wax | Ceil.machine.program | 287.63 µs | 7.63 µs | 280.08 µs | 308.17 µs | 3.2 MB | 182 B | 67.58 µs cold, 292 ns warm; 2.46 ms as a whole process | 128.6 KB counted by Wax; 80 B compiled; the Normal program stands in |
+| Luau (interpreter) | Ceil.source | 161.99 ms | 1.17 ms | 160.22 ms | 163.57 ms | 12.0 MB | 138 B | 5.16 ms as a whole process | the Normal program stands in |
+| LuaJIT `-joff` | Ceil.source | 42.02 ms | 208.85 µs | 41.62 ms | 40.89 ms | 4.8 MB | 138 B | 2.46 ms as a whole process | the Normal program stands in |
+| LuaJIT (JIT) | Ceil.source | 19.41 ms | 229.42 µs | 19.10 ms | 20.14 ms | 5.2 MB | 138 B | 2.48 ms as a whole process | the Normal program stands in |
+| Node `--jitless` | Ceil.source | 520.80 µs | 355.26 µs | 270.92 µs | 1.14 ms | 61.6 MB | 155 B | 18.53 ms as a whole process | the Normal program stands in |
+| Node (JIT), from cold | Ceil.source | 500.66 µs | 481.87 µs | 125.75 µs | 1.09 ms | 65.3 MB | 155 B | 18.97 ms as a whole process | the Normal program stands in |
+| Node (JIT), warmed up | Ceil.source | 281.15 µs | 333.38 µs | 122.71 µs | 1.05 ms | 69.5 MB | 155 B | 19.19 ms as a whole process | the Normal program stands in |
+| Java `-Xint` | Ceil.source | 11.13 ms | 225.64 µs | 10.88 ms | 11.37 ms | 42.5 MB | 322 B | 17.07 ms as a whole process |  |
+| Java (JIT), warmed up | Ceil.source | 110.50 µs | 70.90 µs | 83.33 µs | 1.49 ms | 53.7 MB | 322 B | 18.09 ms as a whole process |  |
 
 ## binary-trees, depth 14
 
@@ -304,36 +326,36 @@ Tests: making and dropping heap values (joined by D72). Purpose isolates making 
 
 | Engine | Kind | Mean | Deviation | Least | First run | Peak memory | Program | Load | Notes |
 |---|---|---|---|---|---|---|---|---|---|
-| Wax | Purpose | 72.41 ms | 892.74 µs | 70.52 ms | 75.18 ms | 3.2 MB | 519 B | 106.92 µs cold, 209 ns warm; 2.74 ms as a whole process | 65.9 KB counted by Wax; 216 B compiled |
-| Luau (interpreter) | Purpose | 95.58 ms | 1.02 ms | 94.24 ms | 95.26 ms | 4.8 MB | 411 B | 5.23 ms as a whole process |  |
-| LuaJIT `-joff` | Purpose | 120.74 ms | 959.65 µs | 119.32 ms | 119.96 ms | 2.6 MB | 411 B | 2.41 ms as a whole process |  |
-| LuaJIT (JIT) | Purpose | 97.19 ms | 8.57 ms | 93.25 ms | 95.69 ms | 2.9 MB | 411 B | 2.81 ms as a whole process |  |
-| Node `--jitless` | Purpose | 78.48 ms | 379.06 µs | 77.92 ms | 82.27 ms | 59.8 MB | 444 B | 19.18 ms as a whole process |  |
-| Node (JIT), from cold | Purpose | 10.57 ms | 250.60 µs | 10.32 ms | 12.91 ms | 65.8 MB | 444 B | 18.69 ms as a whole process |  |
-| Node (JIT), warmed up | Purpose | 10.55 ms | 647.33 µs | 10.19 ms | 13.06 ms | 114.9 MB | 444 B | 19.51 ms as a whole process |  |
-| Java `-Xint` | Purpose | 145.35 ms | 3.03 ms | 142.25 ms | 154.45 ms | 70.0 MB | 595 B | 17.19 ms as a whole process |  |
-| Java (JIT), warmed up | Purpose | 10.24 ms | 169.88 µs | 10.03 ms | 15.20 ms | 401.8 MB | 595 B | 17.55 ms as a whole process |  |
-| Wax | Normal | 98.91 ms | 1.32 ms | 96.57 ms | 101.48 ms | 8.8 MB | 956 B | 136.62 µs cold, 250 ns warm; 2.56 ms as a whole process | 4.0 MB counted by Wax; 592 B compiled |
-| Luau (interpreter) | Normal | 131.27 ms | 6.54 ms | 126.13 ms | 130.33 ms | 43.4 MB | 799 B | 5.51 ms as a whole process |  |
-| LuaJIT `-joff` | Normal | 129.82 ms | 1.49 ms | 127.62 ms | 130.59 ms | 41.6 MB | 799 B | 2.48 ms as a whole process |  |
-| LuaJIT (JIT) | Normal | 83.41 ms | 1.31 ms | 81.20 ms | 85.01 ms | 43.6 MB | 799 B | 2.49 ms as a whole process |  |
-| Node `--jitless` | Normal | 116.61 ms | 2.88 ms | 113.31 ms | 118.94 ms | 213.4 MB | 878 B | 19.55 ms as a whole process |  |
-| Node (JIT), from cold | Normal | 14.71 ms | 1.04 ms | 13.57 ms | 19.85 ms | 130.0 MB | 878 B | 19.85 ms as a whole process |  |
-| Node (JIT), warmed up | Normal | 13.44 ms | 127.86 µs | 13.18 ms | 17.17 ms | 221.0 MB | 878 B | 19.53 ms as a whole process |  |
-| Java `-Xint` | Normal | 158.90 ms | 2.87 ms | 155.27 ms | 164.65 ms | 86.9 MB | 1.0 KB | 18.10 ms as a whole process |  |
-| Java (JIT), warmed up | Normal | 9.87 ms | 299.17 µs | 9.61 ms | 17.20 ms | 518.1 MB | 1.0 KB | 17.74 ms as a whole process |  |
-| Wax | Ceil.source | 100.59 ms | 1.23 ms | 98.91 ms | 103.40 ms | 8.8 MB | 956 B | 151.00 µs cold, 208 ns warm; 2.80 ms as a whole process | 4.0 MB counted by Wax; 592 B compiled; the Normal program stands in |
-| Wax | Ceil.machine | 101.40 ms | 1.22 ms | 98.51 ms | 101.07 ms | 8.8 MB | 956 B | 136.04 µs cold, 334 ns warm; 2.80 ms as a whole process | 4.0 MB counted by Wax; 592 B compiled; the Normal program stands in |
-| Wax | Ceil.program | 86.45 ms | 610.93 µs | 85.47 ms | 87.79 ms | 8.5 MB | 956 B | 107.79 µs cold, 125 ns warm; 2.80 ms as a whole process | 4.0 MB counted by Wax; 592 B compiled; the Normal program stands in |
-| Wax | Ceil.machine.program | 94.22 ms | 477.40 µs | 93.71 ms | 93.80 ms | 8.5 MB | 956 B | 111.50 µs cold, 167 ns warm; 2.77 ms as a whole process | 4.0 MB counted by Wax; 592 B compiled; the Normal program stands in |
-| Luau (interpreter) | Ceil.source | 140.12 ms | 17.03 ms | 130.57 ms | 133.14 ms | 40.3 MB | 799 B | 5.30 ms as a whole process | the Normal program stands in |
-| LuaJIT `-joff` | Ceil.source | 131.40 ms | 1.67 ms | 128.33 ms | 131.37 ms | 41.6 MB | 799 B | 3.21 ms as a whole process | the Normal program stands in |
-| LuaJIT (JIT) | Ceil.source | 84.50 ms | 1.28 ms | 81.88 ms | 91.66 ms | 40.5 MB | 799 B | 2.56 ms as a whole process | the Normal program stands in |
-| Node `--jitless` | Ceil.source | 116.23 ms | 2.57 ms | 114.37 ms | 118.16 ms | 213.6 MB | 878 B | 19.95 ms as a whole process | the Normal program stands in |
-| Node (JIT), from cold | Ceil.source | 14.50 ms | 884.09 µs | 13.66 ms | 17.24 ms | 129.5 MB | 878 B | 19.94 ms as a whole process | the Normal program stands in |
-| Node (JIT), warmed up | Ceil.source | 13.55 ms | 150.84 µs | 13.39 ms | 17.79 ms | 224.1 MB | 878 B | 18.90 ms as a whole process | the Normal program stands in |
-| Java `-Xint` | Ceil.source | 158.48 ms | 1.17 ms | 156.98 ms | 165.08 ms | 87.0 MB | 1.0 KB | 17.13 ms as a whole process | the Normal program stands in |
-| Java (JIT), warmed up | Ceil.source | 9.78 ms | 288.53 µs | 9.55 ms | 17.15 ms | 518.2 MB | 1.0 KB | 17.71 ms as a whole process | the Normal program stands in |
+| Wax | Purpose | 78.25 ms | 318.32 µs | 77.71 ms | 81.00 ms | 3.2 MB | 519 B | 106.42 µs cold, 250 ns warm; 2.69 ms as a whole process | 65.9 KB counted by Wax; 216 B compiled |
+| Luau (interpreter) | Purpose | 95.40 ms | 447.43 µs | 94.64 ms | 96.43 ms | 4.8 MB | 411 B | 5.18 ms as a whole process |  |
+| LuaJIT `-joff` | Purpose | 118.34 ms | 1.34 ms | 116.27 ms | 118.89 ms | 2.6 MB | 411 B | 2.49 ms as a whole process |  |
+| LuaJIT (JIT) | Purpose | 94.85 ms | 658.66 µs | 94.02 ms | 95.33 ms | 2.9 MB | 411 B | 2.43 ms as a whole process |  |
+| Node `--jitless` | Purpose | 76.43 ms | 849.12 µs | 75.48 ms | 80.64 ms | 59.8 MB | 444 B | 19.02 ms as a whole process |  |
+| Node (JIT), from cold | Purpose | 10.45 ms | 298.07 µs | 10.17 ms | 12.99 ms | 65.8 MB | 444 B | 18.40 ms as a whole process |  |
+| Node (JIT), warmed up | Purpose | 10.35 ms | 605.58 µs | 10.01 ms | 12.83 ms | 114.9 MB | 444 B | 18.90 ms as a whole process |  |
+| Java `-Xint` | Purpose | 148.67 ms | 911.91 µs | 147.48 ms | 151.09 ms | 70.1 MB | 595 B | 16.67 ms as a whole process |  |
+| Java (JIT), warmed up | Purpose | 10.15 ms | 177.59 µs | 9.94 ms | 15.07 ms | 401.7 MB | 595 B | 17.36 ms as a whole process |  |
+| Wax | Normal | 101.82 ms | 559.37 µs | 100.71 ms | 103.77 ms | 8.9 MB | 956 B | 132.58 µs cold, 292 ns warm; 2.67 ms as a whole process | 4.0 MB counted by Wax; 592 B compiled |
+| Luau (interpreter) | Normal | 132.44 ms | 1.67 ms | 130.15 ms | 130.09 ms | 41.5 MB | 799 B | 5.20 ms as a whole process |  |
+| LuaJIT `-joff` | Normal | 129.15 ms | 1.05 ms | 127.54 ms | 128.90 ms | 41.6 MB | 799 B | 2.60 ms as a whole process |  |
+| LuaJIT (JIT) | Normal | 81.18 ms | 1.17 ms | 79.14 ms | 81.81 ms | 41.6 MB | 799 B | 2.38 ms as a whole process |  |
+| Node `--jitless` | Normal | 113.24 ms | 2.02 ms | 111.56 ms | 117.31 ms | 213.5 MB | 878 B | 18.92 ms as a whole process |  |
+| Node (JIT), from cold | Normal | 14.33 ms | 900.15 µs | 13.32 ms | 17.14 ms | 129.7 MB | 878 B | 19.76 ms as a whole process |  |
+| Node (JIT), warmed up | Normal | 13.41 ms | 135.65 µs | 13.21 ms | 17.04 ms | 224.4 MB | 878 B | 19.84 ms as a whole process |  |
+| Java `-Xint` | Normal | 163.00 ms | 899.98 µs | 161.84 ms | 166.36 ms | 86.8 MB | 1.0 KB | 19.39 ms as a whole process |  |
+| Java (JIT), warmed up | Normal | 9.83 ms | 234.49 µs | 9.64 ms | 17.65 ms | 518.8 MB | 1.0 KB | 19.86 ms as a whole process |  |
+| Wax | Ceil.source | 102.58 ms | 487.27 µs | 101.81 ms | 104.95 ms | 8.8 MB | 956 B | 166.42 µs cold, 500 ns warm; 2.75 ms as a whole process | 4.0 MB counted by Wax; 592 B compiled; the Normal program stands in |
+| Wax | Ceil.machine | 100.24 ms | 1.10 ms | 98.36 ms | 100.62 ms | 8.8 MB | 956 B | 133.42 µs cold, 250 ns warm; 2.91 ms as a whole process | 4.0 MB counted by Wax; 592 B compiled; the Normal program stands in |
+| Wax | Ceil.program | 96.28 ms | 721.72 µs | 95.15 ms | 98.55 ms | 8.5 MB | 956 B | 110.08 µs cold, 125 ns warm; 2.78 ms as a whole process | 4.0 MB counted by Wax; 592 B compiled; the Normal program stands in |
+| Wax | Ceil.machine.program | 94.87 ms | 672.86 µs | 94.08 ms | 96.90 ms | 8.6 MB | 956 B | 115.88 µs cold, 209 ns warm; 2.66 ms as a whole process | 4.0 MB counted by Wax; 592 B compiled; the Normal program stands in |
+| Luau (interpreter) | Ceil.source | 134.90 ms | 3.37 ms | 131.98 ms | 127.44 ms | 39.5 MB | 799 B | 5.26 ms as a whole process | the Normal program stands in |
+| LuaJIT `-joff` | Ceil.source | 128.14 ms | 976.59 µs | 126.95 ms | 128.01 ms | 41.6 MB | 799 B | 2.64 ms as a whole process | the Normal program stands in |
+| LuaJIT (JIT) | Ceil.source | 82.39 ms | 1.07 ms | 80.20 ms | 81.28 ms | 40.0 MB | 799 B | 2.62 ms as a whole process | the Normal program stands in |
+| Node `--jitless` | Ceil.source | 116.01 ms | 1.84 ms | 114.04 ms | 116.95 ms | 213.3 MB | 878 B | 18.97 ms as a whole process | the Normal program stands in |
+| Node (JIT), from cold | Ceil.source | 14.28 ms | 924.66 µs | 13.21 ms | 17.20 ms | 129.7 MB | 878 B | 19.14 ms as a whole process | the Normal program stands in |
+| Node (JIT), warmed up | Ceil.source | 13.49 ms | 148.30 µs | 13.28 ms | 17.22 ms | 223.9 MB | 878 B | 19.97 ms as a whole process | the Normal program stands in |
+| Java `-Xint` | Ceil.source | 160.06 ms | 851.54 µs | 158.70 ms | 161.00 ms | 86.9 MB | 1.0 KB | 17.32 ms as a whole process | the Normal program stands in |
+| Java (JIT), warmed up | Ceil.source | 9.73 ms | 252.67 µs | 9.53 ms | 16.90 ms | 518.2 MB | 1.0 KB | 17.81 ms as a whole process | the Normal program stands in |
 
 ## The pandemic simulator (D184), Normal, with no goal
 
@@ -357,12 +379,12 @@ How each epidemic plays out, from the checked answer:
 
 | Engine | Kind | Mean | Deviation | Least | First run | Peak memory | Program | Load | Notes |
 |---|---|---|---|---|---|---|---|---|---|
-| Wax | Normal | 1580.08 ms | 7.17 ms | 1563.95 ms | 1545.98 ms | 7.5 MB | 5.8 KB | 354.38 µs cold, 458 ns warm; 3.10 ms as a whole process | 2.3 MB counted by Wax; 3.2 KB compiled |
-| Luau (interpreter) | Normal | 1277.44 ms | 21.93 ms | 1260.40 ms | 1292.04 ms | 22.4 MB | 5.0 KB | 5.28 ms as a whole process |  |
-| LuaJIT `-joff` | Normal | 1481.85 ms | 15.40 ms | 1463.09 ms | 1434.81 ms | 13.8 MB | 5.0 KB | 2.64 ms as a whole process |  |
-| LuaJIT (JIT) | Normal | 566.84 ms | 6.11 ms | 556.80 ms | 546.55 ms | 19.2 MB | 5.0 KB | 2.48 ms as a whole process |  |
+| Wax | Normal | 1183.79 ms | 6.69 ms | 1175.10 ms | 1162.78 ms | 7.2 MB | 5.8 KB | 369.25 µs cold, 459 ns warm; 3.12 ms as a whole process | 2.3 MB counted by Wax; 3.1 KB compiled |
+| Luau (interpreter) | Normal | 1281.16 ms | 15.31 ms | 1271.10 ms | 1275.20 ms | 23.2 MB | 5.0 KB | 5.35 ms as a whole process |  |
+| LuaJIT `-joff` | Normal | 1474.09 ms | 22.20 ms | 1445.20 ms | 1439.00 ms | 13.8 MB | 5.0 KB | 2.80 ms as a whole process |  |
+| LuaJIT (JIT) | Normal | 564.49 ms | 7.16 ms | 554.48 ms | 573.91 ms | 16.4 MB | 5.0 KB | 2.52 ms as a whole process |  |
 
-Wax takes 124% of Luau's interpreter's time here, for reference: D184 sets no goal.
+Wax takes 92% of Luau's interpreter's time here, for reference: D184 sets no goal.
 
 ## 1,000 patrolling scripts
 
@@ -370,27 +392,27 @@ Tests: loading, pausing, footprint. Each script is loaded from its own copy of t
 
 | Engine | Kind | Load, each from its own text | Load, each from the same text | Load, each from a compiled file (D141) | Resume, each | Call, each | Memory, each script | Peak memory | Notes |
 |---|---|---|---|---|---|---|---|---|---|
-| Wax | Purpose | 70.47 µs (±8.94 µs, least 53.12 µs) | 20.76 µs (±5.89 µs, least 15.50 µs) | 9.06 µs (±3.70 µs, least 5.92 µs) | 19 ns (±0 ns, least 19 ns) | 38 ns (±0 ns, least 38 ns) | 512 B | 4.4 MB | counted by Wax |
-| Luau (interpreter) | Purpose | 11.85 µs (±1.12 µs, least 10.12 µs) | 18.38 µs (±2.60 µs, least 17.00 µs) | ? | 42 ns (±1 ns, least 41 ns) | 21 ns (±4 ns, least 19 ns) | 3.0 KB | 4.9 MB | the engine's own heap |
-| LuaJIT `-joff` | Purpose | 4.00 µs (±667 ns, least 3.00 µs) | 7.30 µs (±1.70 µs, least 5.00 µs) | 1.50 µs (±527 ns, least 1.00 µs) | 22 ns (±0 ns, least 21 ns) | 14 ns (±1 ns, least 13 ns) | 1.2 KB | 1.9 MB | the engine's own heap |
-| LuaJIT (JIT) | Purpose | 4.00 µs (±816 ns, least 3.00 µs) | 6.20 µs (±632 ns, least 5.00 µs) | 1.40 µs (±516 ns, least 1.00 µs) | 13 ns (±0 ns, least 13 ns) | 0 ns (±0 ns, least 0 ns) | 1.2 KB | 2.2 MB | the engine's own heap |
-| Node `--jitless` | Purpose | 32.31 µs (±6.56 µs, least 22.00 µs) | 40.47 µs (±2.71 µs, least 36.50 µs) | ? | 57 ns (±1 ns, least 56 ns) | 30 ns (±1 ns, least 29 ns) | 0 B | 46.0 MB | the engine's own heap |
-| Node (JIT) | Purpose | 34.80 µs (±2.89 µs, least 26.67 µs) | 38.92 µs (±2.45 µs, least 35.58 µs) | ? | 9 ns (±0 ns, least 8 ns) | 2 ns (±0 ns, least 2 ns) | 0 B | 53.1 MB | the engine's own heap |
-| Wax | Normal | 4.51 µs (±44 ns, least 4.46 µs) | 158 ns (±11 ns, least 144 ns) | 545 ns (±14 ns, least 529 ns) | 20 ns (±0 ns, least 20 ns) | 38 ns (±1 ns, least 37 ns) | 512 B | 10.3 MB | counted by Wax |
-| Luau (interpreter) | Normal | 4.87 µs (±73 ns, least 4.76 µs) | 183 ns (±9 ns, least 174 ns) | ? | 34 ns (±1 ns, least 33 ns) | 18 ns (±1 ns, least 17 ns) | 2.0 KB | 6.3 MB | the engine's own heap |
-| LuaJIT `-joff` | Normal | 1.79 µs (±14 ns, least 1.77 µs) | 180 ns (±3 ns, least 176 ns) | 280 ns (±4 ns, least 273 ns) | 28 ns (±1 ns, least 27 ns) | 16 ns (±3 ns, least 14 ns) | 1.0 KB | 5.2 MB | the engine's own heap |
-| LuaJIT (JIT) | Normal | 1.82 µs (±16 ns, least 1.80 µs) | 360 ns (±11 ns, least 347 ns) | 515 ns (±17 ns, least 481 ns) | 95 ns (±2 ns, least 92 ns) | 103 ns (±3 ns, least 100 ns) | 1.0 KB | 6.1 MB | the engine's own heap |
-| Node `--jitless` | Normal | 1.13 µs (±20 ns, least 1.10 µs) | 677 ns (±24 ns, least 642 ns) | ? | 50 ns (±1 ns, least 49 ns) | 24 ns (±0 ns, least 23 ns) | 643 B | 48.7 MB | the engine's own heap |
-| Node (JIT) | Normal | 1.10 µs (±10 ns, least 1.09 µs) | 674 ns (±19 ns, least 637 ns) | ? | 22 ns (±0 ns, least 21 ns) | 7 ns (±1 ns, least 6 ns) | 643 B | 55.9 MB | the engine's own heap |
-| Wax | Ceil.source | 4.81 µs (±528 ns, least 4.53 µs) | 165 ns (±17 ns, least 147 ns) | 550 ns (±16 ns, least 532 ns) | 20 ns (±0 ns, least 20 ns) | 38 ns (±1 ns, least 37 ns) | 512 B | 10.3 MB | counted by Wax; the Normal program stands in |
-| Wax | Ceil.machine | 4.68 µs (±97 ns, least 4.55 µs) | 178 ns (±13 ns, least 153 ns) | 554 ns (±16 ns, least 524 ns) | 21 ns (±2 ns, least 20 ns) | 38 ns (±0 ns, least 38 ns) | 512 B | 10.3 MB | counted by Wax; the Normal program stands in |
-| Wax | Ceil.program | 4.02 µs (±79 ns, least 3.91 µs) | 156 ns (±10 ns, least 145 ns) | 493 ns (±18 ns, least 461 ns) | 18 ns (±1 ns, least 17 ns) | 34 ns (±0 ns, least 34 ns) | 512 B | 10.1 MB | counted by Wax; the Normal program stands in |
-| Wax | Ceil.machine.program | 3.93 µs (±52 ns, least 3.85 µs) | 160 ns (±12 ns, least 138 ns) | 479 ns (±17 ns, least 451 ns) | 17 ns (±0 ns, least 17 ns) | 35 ns (±0 ns, least 34 ns) | 512 B | 10.0 MB | counted by Wax; the Normal program stands in |
-| Luau (interpreter) | Ceil.source | 4.97 µs (±162 ns, least 4.73 µs) | 199 ns (±17 ns, least 179 ns) | ? | 35 ns (±1 ns, least 34 ns) | 18 ns (±0 ns, least 17 ns) | 2.0 KB | 6.2 MB | the engine's own heap; the Normal program stands in |
-| LuaJIT `-joff` | Ceil.source | 1.87 µs (±44 ns, least 1.81 µs) | 189 ns (±12 ns, least 175 ns) | 305 ns (±15 ns, least 281 ns) | 28 ns (±1 ns, least 27 ns) | 15 ns (±2 ns, least 13 ns) | 1.0 KB | 5.2 MB | the engine's own heap; the Normal program stands in |
-| LuaJIT (JIT) | Ceil.source | 1.90 µs (±61 ns, least 1.82 µs) | 384 ns (±37 ns, least 352 ns) | 502 ns (±113 ns, least 252 ns) | 102 ns (±1 ns, least 100 ns) | 112 ns (±11 ns, least 104 ns) | 1.0 KB | 6.1 MB | the engine's own heap; the Normal program stands in |
-| Node `--jitless` | Ceil.source | 1.17 µs (±28 ns, least 1.13 µs) | 717 ns (±29 ns, least 675 ns) | ? | 53 ns (±1 ns, least 51 ns) | 25 ns (±2 ns, least 23 ns) | 643 B | 48.8 MB | the engine's own heap; the Normal program stands in |
-| Node (JIT) | Ceil.source | 1.14 µs (±65 ns, least 1.06 µs) | 715 ns (±43 ns, least 649 ns) | ? | 22 ns (±1 ns, least 21 ns) | 7 ns (±0 ns, least 7 ns) | 643 B | 56.0 MB | the engine's own heap; the Normal program stands in |
+| Wax | Purpose | 64.97 µs (±8.04 µs, least 55.33 µs) | 16.81 µs (±2.85 µs, least 14.00 µs) | 11.73 µs (±8.88 µs, least 8.17 µs) | 19 ns (±0 ns, least 19 ns) | 38 ns (±0 ns, least 38 ns) | 512 B | 4.3 MB | counted by Wax |
+| Luau (interpreter) | Purpose | 11.25 µs (±958 ns, least 9.54 µs) | 17.55 µs (±2.20 µs, least 14.46 µs) | ? | 42 ns (±1 ns, least 40 ns) | 20 ns (±1 ns, least 19 ns) | 3.0 KB | 4.9 MB | the engine's own heap |
+| LuaJIT `-joff` | Purpose | 5.00 µs (±3.23 µs, least 3.00 µs) | 7.10 µs (±1.20 µs, least 5.00 µs) | 1.20 µs (±422 ns, least 1.00 µs) | 22 ns (±1 ns, least 20 ns) | 15 ns (±2 ns, least 13 ns) | 1.2 KB | 1.9 MB | the engine's own heap |
+| LuaJIT (JIT) | Purpose | 3.80 µs (±789 ns, least 3.00 µs) | 6.30 µs (±1.64 µs, least 4.00 µs) | 1.00 µs (±471 ns, least 0 ns) | 13 ns (±0 ns, least 12 ns) | 0 ns (±0 ns, least 0 ns) | 1.2 KB | 2.2 MB | the engine's own heap |
+| Node `--jitless` | Purpose | 34.95 µs (±3.11 µs, least 27.25 µs) | 36.72 µs (±1.24 µs, least 35.17 µs) | ? | 58 ns (±1 ns, least 55 ns) | 30 ns (±1 ns, least 30 ns) | 0 B | 45.9 MB | the engine's own heap |
+| Node (JIT) | Purpose | 35.78 µs (±18.37 µs, least 19.25 µs) | 37.80 µs (±1.74 µs, least 35.33 µs) | ? | 9 ns (±0 ns, least 8 ns) | 2 ns (±0 ns, least 2 ns) | 0 B | 53.2 MB | the engine's own heap |
+| Wax | Normal | 4.59 µs (±57 ns, least 4.50 µs) | 158 ns (±14 ns, least 143 ns) | 544 ns (±13 ns, least 528 ns) | 20 ns (±0 ns, least 20 ns) | 38 ns (±0 ns, least 38 ns) | 512 B | 10.4 MB | counted by Wax |
+| Luau (interpreter) | Normal | 4.87 µs (±134 ns, least 4.72 µs) | 183 ns (±10 ns, least 171 ns) | ? | 34 ns (±2 ns, least 32 ns) | 18 ns (±1 ns, least 17 ns) | 2.0 KB | 6.2 MB | the engine's own heap |
+| LuaJIT `-joff` | Normal | 1.81 µs (±32 ns, least 1.77 µs) | 186 ns (±9 ns, least 174 ns) | 291 ns (±14 ns, least 278 ns) | 27 ns (±1 ns, least 26 ns) | 15 ns (±2 ns, least 13 ns) | 1.0 KB | 5.2 MB | the engine's own heap |
+| LuaJIT (JIT) | Normal | 1.85 µs (±30 ns, least 1.80 µs) | 353 ns (±10 ns, least 340 ns) | 524 ns (±17 ns, least 496 ns) | 96 ns (±5 ns, least 91 ns) | 104 ns (±3 ns, least 101 ns) | 1.0 KB | 6.0 MB | the engine's own heap |
+| Node `--jitless` | Normal | 1.14 µs (±17 ns, least 1.10 µs) | 670 ns (±28 ns, least 638 ns) | ? | 52 ns (±2 ns, least 50 ns) | 24 ns (±1 ns, least 23 ns) | 643 B | 48.8 MB | the engine's own heap |
+| Node (JIT) | Normal | 1.11 µs (±16 ns, least 1.08 µs) | 669 ns (±16 ns, least 641 ns) | ? | 22 ns (±0 ns, least 21 ns) | 6 ns (±1 ns, least 5 ns) | 643 B | 56.0 MB | the engine's own heap |
+| Wax | Ceil.source | 4.54 µs (±97 ns, least 4.43 µs) | 170 ns (±15 ns, least 146 ns) | 554 ns (±27 ns, least 531 ns) | 20 ns (±0 ns, least 20 ns) | 38 ns (±1 ns, least 37 ns) | 512 B | 10.4 MB | counted by Wax; the Normal program stands in |
+| Wax | Ceil.machine | 4.55 µs (±41 ns, least 4.46 µs) | 159 ns (±10 ns, least 149 ns) | 539 ns (±12 ns, least 521 ns) | 20 ns (±1 ns, least 20 ns) | 37 ns (±1 ns, least 37 ns) | 512 B | 10.4 MB | counted by Wax; the Normal program stands in |
+| Wax | Ceil.program | 3.92 µs (±96 ns, least 3.82 µs) | 145 ns (±8 ns, least 131 ns) | 471 ns (±16 ns, least 445 ns) | 17 ns (±0 ns, least 17 ns) | 34 ns (±0 ns, least 34 ns) | 512 B | 10.1 MB | counted by Wax; the Normal program stands in |
+| Wax | Ceil.machine.program | 3.98 µs (±52 ns, least 3.88 µs) | 148 ns (±8 ns, least 133 ns) | 484 ns (±18 ns, least 455 ns) | 17 ns (±0 ns, least 17 ns) | 34 ns (±0 ns, least 33 ns) | 512 B | 10.1 MB | counted by Wax; the Normal program stands in |
+| Luau (interpreter) | Ceil.source | 4.97 µs (±371 ns, least 4.65 µs) | 193 ns (±14 ns, least 177 ns) | ? | 34 ns (±2 ns, least 33 ns) | 18 ns (±0 ns, least 17 ns) | 2.0 KB | 6.3 MB | the engine's own heap; the Normal program stands in |
+| LuaJIT `-joff` | Ceil.source | 1.81 µs (±39 ns, least 1.76 µs) | 180 ns (±5 ns, least 173 ns) | 288 ns (±14 ns, least 271 ns) | 28 ns (±0 ns, least 27 ns) | 16 ns (±3 ns, least 14 ns) | 1.0 KB | 5.2 MB | the engine's own heap; the Normal program stands in |
+| LuaJIT (JIT) | Ceil.source | 1.83 µs (±25 ns, least 1.80 µs) | 364 ns (±39 ns, least 346 ns) | 497 ns (±48 ns, least 369 ns) | 95 ns (±4 ns, least 89 ns) | 103 ns (±5 ns, least 100 ns) | 1.0 KB | 6.1 MB | the engine's own heap; the Normal program stands in |
+| Node `--jitless` | Ceil.source | 1.15 µs (±18 ns, least 1.12 µs) | 672 ns (±15 ns, least 650 ns) | ? | 50 ns (±1 ns, least 48 ns) | 24 ns (±1 ns, least 23 ns) | 643 B | 48.8 MB | the engine's own heap; the Normal program stands in |
+| Node (JIT) | Ceil.source | 1.12 µs (±18 ns, least 1.10 µs) | 670 ns (±8 ns, least 657 ns) | ? | 21 ns (±1 ns, least 21 ns) | 7 ns (±1 ns, least 6 ns) | 643 B | 56.0 MB | the engine's own heap; the Normal program stands in |
 
 ## What Wax's checks cost (Purpose)
 
@@ -398,13 +420,13 @@ D58 asks for the cost of Wax's checks to be measured, not guessed. Each row runs
 
 | Benchmark | With every check | Without the-float-check |
 |---|---|---|
-| `fib(32)`, recursive | 32.18 ms | 33.82 ms (+5.1%) |
-| n-body, 100,000 steps | 52.17 ms | 48.82 ms (-6.4%) |
-| spectral-norm, size 200 | 18.29 ms | 18.39 ms (+0.5%) |
-| fannkuch-redux, 9 | 101.41 ms | 100.59 ms (-0.8%) |
-| word count, 500,000 words | 25.37 ms | 24.94 ms (-1.7%) |
-| text building, 20,000 joins | 349.60 µs | 349.27 µs (-0.1%) |
-| binary-trees, depth 14 | 101.17 ms | 98.47 ms (-2.7%) |
+| `fib(32)`, recursive | 31.88 ms | 31.79 ms (-0.3%) |
+| n-body, 100,000 steps | 53.80 ms | 48.23 ms (-10.4%) |
+| spectral-norm, size 200 | 18.00 ms | 16.73 ms (-7.0%) |
+| fannkuch-redux, 9 | 98.51 ms | 99.90 ms (+1.4%) |
+| word count, 500,000 words | 24.47 ms | 24.60 ms (+0.5%) |
+| text building, 20,000 joins | 350.73 µs | 339.81 µs (-3.1%) |
+| binary-trees, depth 14 | 102.45 ms | 103.49 ms (+1.0%) |
 
 ## The big number types against Python (D155, D159), Normal
 
@@ -412,13 +434,13 @@ Python's built-ins are the bar: `int` for `HugeWhole`, and `decimal` for `Decima
 
 | Program | Wax mean | Wax deviation | Wax least | Wax peak memory | Python mean | Python least | `gmpy2` mean |
 |---|---|---|---|---|---|---|---|
-| `HugeWhole`: 3000 factorial, 9,131 digits | 1.37 ms | 15.32 µs | 1.35 ms | 3.8 MB | 1.60 ms | 1.58 ms | 317.81 µs |
-| `HugeWhole`: an idle game's gold over 20,000 ticks, upgrades doubling it, 604 digits | 1.39 ms | 23.40 µs | 1.37 ms | 3.6 MB | 1.55 ms | 1.53 ms | 1.10 ms |
-| `Decimal`: 1,000,000 prices summed with tax, then split three ways | 114.83 ms | 585.82 µs | 114.12 ms | 3.1 MB | 162.71 ms | 162.21 ms | – |
-| `Decimal`: 1,000,000 days of interest compounding, a cent put in each day | 73.83 ms | 379.34 µs | 73.30 ms | 3.1 MB | 85.06 ms | 84.30 ms | – |
-| `HugeDecimal`: 2,000 years of exact 5% interest, 4,048 digits | 445.39 µs | 13.11 µs | 422.79 µs | 3.6 MB | 901.72 µs | 861.46 µs | – |
-| `HugeDecimal`: the money sums, kept exactly | 95.37 ms | 2.01 ms | 91.42 ms | 3.1 MB | 167.55 ms | 162.37 ms | – |
-| the money sums in `Float`s, as a yardstick | 10.74 ms | 188.07 µs | 10.43 ms | 3.0 MB | – | – | – |
+| `HugeWhole`: 3000 factorial, 9,131 digits | 1.36 ms | 17.87 µs | 1.34 ms | 4.0 MB | 1.58 ms | 1.56 ms | 294.34 µs |
+| `HugeWhole`: an idle game's gold over 20,000 ticks, upgrades doubling it, 604 digits | 1.40 ms | 15.02 µs | 1.38 ms | 3.7 MB | 1.53 ms | 1.50 ms | 1.11 ms |
+| `Decimal`: 1,000,000 prices summed with tax, then split three ways | 115.18 ms | 800.44 µs | 113.96 ms | 3.1 MB | 165.54 ms | 164.90 ms | – |
+| `Decimal`: 1,000,000 days of interest compounding, a cent put in each day | 73.53 ms | 382.00 µs | 72.99 ms | 3.1 MB | 85.26 ms | 84.50 ms | – |
+| `HugeDecimal`: 2,000 years of exact 5% interest, 4,048 digits | 440.16 µs | 15.34 µs | 410.62 µs | 3.7 MB | 898.71 µs | 864.79 µs | – |
+| `HugeDecimal`: the money sums, kept exactly | 94.72 ms | 1.93 ms | 90.17 ms | 3.1 MB | 164.34 ms | 163.52 ms | – |
+| the money sums in `Float`s, as a yardstick | 10.23 ms | 80.55 µs | 10.13 ms | 3.0 MB | – | – | – |
 
 ## Door calls through C (D136, D152), Purpose
 
@@ -429,4 +451,4 @@ A loop calling a host door 1,000,000 times, each call handing it two whole numbe
 | Wax | C | 13 ns | |
 | Wax | Rust | 8 ns | |
 | LuaJIT `-joff` | C | 7 ns | |
-| LuaJIT (JIT) | C | 8 ns | |
+| LuaJIT (JIT) | C | 7 ns | |
