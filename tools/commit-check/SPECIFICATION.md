@@ -9,13 +9,13 @@ wrong thing, so it's written to be checked by a person.
 
 ## 1. The two inputs
 
-- **The message file** is read as bytes. A message over 1 MiB (1,048,576 bytes) is refused as too long, and so is a
-  message holding a NUL byte (byte 0), which git itself refuses in a commit message.
+- **The message file** is read as bytes. A message over 1 MiB (1,048,576 bytes) is refused as too long (checked as
+  it's read), and so is a message holding a NUL byte (byte 0), which git itself refuses in a commit message.
 - **The names file**, `.githooks/session-names` in the repository, holds one session name per line. Empty lines and
   lines starting with `#` (notes for people) are skipped. Every other line is a name, exactly as written, upper and
   lower case counting. A name must not start or end with a space or tab, and must not hold `<`, `>`, or a control
   character (bytes 0 to 31, and 127). If any line breaks these rules, or the file is over 64 KiB, every message is
-  refused until the file is fixed, naming the line.
+  refused until the file is fixed, naming the line. A missing or unreadable file refuses every message too.
 
 ## 2. Lines
 
@@ -78,8 +78,9 @@ than git there, on purpose.
 
 ## 5. The verdict
 
-An **Anthropic line** is a line in the trailer block, not a comment line, that holds `noreply@anthropic.com` in any mix
-of upper and lower case. In each version of section 4:
+An **Anthropic line** is a line in the trailer block, not a comment line, that names `claude` or `anthropic` in any mix
+of upper and lower case. That takes in every line with Anthropic's address, and also a model's or session's name
+with a wrong address, such as `Co-Authored-By: Wax Ngin1 Claude <claude@anthropic.com>`. In each version of section 4:
 
 - **No Anthropic line:** accepted, as Tankun's own commits have.
 - **One Anthropic line, exactly `Co-Authored-By: NAME <noreply@anthropic.com>`,** byte for byte, with NAME one of the
@@ -88,8 +89,12 @@ of upper and lower case. In each version of section 4:
   with the wrong key (`Co-authored-by`, `Co-Authored-by`) or a wrong address, extra spaces anywhere in the line, or the
   right line with a continuation line joined onto it.
 
-Lines outside the trailer block aren't trailers, so git and GitHub don't read them as co-authors, and the checker lets
-them hold anything, the address included, as prose about this checker would.
+**A guard beyond git's rules.** GitHub may not read trailers exactly as git does, so one more rule holds over the
+whole message, whatever its paragraphs: every trailer-shaped line after the first line, outside comment lines, that
+names Claude or Anthropic must be an allowed line, exactly. So `Co-Authored-By: Claude Opus 5.5
+<noreply@anthropic.com>` is refused even in a paragraph git wouldn't read as trailers, or in the title's paragraph.
+The first line, the subject, isn't held to it. Prose is free to name Claude and the address, as long as the line doesn't
+start with a key and a colon.
 
 When refusing, the checker names the line (its number in the message file) and its text, says what's wrong with it,
 and gives the exact line to use instead: one `Co-Authored-By: NAME <noreply@anthropic.com>` for each listed name.
@@ -97,6 +102,7 @@ and gives the exact line to use instead: one `Co-Authored-By: NAME <noreply@anth
 ## 6. What's proved, and what isn't
 
 The SPARK package `Commit_Check` takes the two files' bytes and returns the verdict. Its contracts state sections 1 to
-5, and gnatprove proves the code meets them, with no run-time error possible anywhere in it. Outside the proof is
+5 (all but the size limits, which are checked as the files are read), and gnatprove proves the code meets them, with
+no run-time error possible anywhere in it and every loop ending. Outside the proof is
 `commit_check_main.adb`, which only reads the two files into memory, calls the package, and prints the message for the
 verdict; that's ordinary input and output, kept as small as it can be.

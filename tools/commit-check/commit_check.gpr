@@ -1,0 +1,25 @@
+--  The commit checker: `gprbuild -P commit_check.gpr` builds bin/commit_check, and `gnatprove -P commit_check.gpr`
+--  proves package Commit_Check. See build.sh and prove.sh, which set up the toolchain from Alire's cache.
+
+project Commit_Check is
+   for Source_Dirs use ("src");
+   for Object_Dir use "obj";
+   for Exec_Dir use "bin";
+   for Main use ("commit_check_main.adb");
+
+   package Builder is
+      for Executable ("commit_check_main.adb") use "commit_check";
+   end Builder;
+
+   package Compiler is
+      --  Ada 2022, every warning an error, and validity checks on. Contracts aren't checked as the program runs
+      --  (no -gnata): gnatprove proves them, and the ghost Block_Start would recurse once per line.
+      for Default_Switches ("Ada") use ("-gnat2022", "-gnatwa", "-gnatwe", "-gnatVa", "-O2");
+   end Compiler;
+
+   package Prove is
+      for Proof_Switches ("Ada") use
+        ("--level=2", "--prover=cvc5,z3,altergo", "--checks-as-errors=on", "--warnings=error", "--report=statistics",
+         "-j3");
+   end Prove;
+end Commit_Check;
