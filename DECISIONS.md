@@ -5680,3 +5680,28 @@ the idea?", "NPCs have different health (generated), and other stuff (like their
 mechanics. You could choose your own germ stats?", and, after the design session recommended this as D184, "So, it's
 basically a mini plague inc?"; asked "Pretty much the same idea: pick a germ, watch it spread.", the owner chose:
 "yea, this one deserves a prompt, right? To Seal Opus Claude, instead of a peer msg"
+
+## D185. Wax's native ahead-of-time compiler, when there is one, is called NginWine
+
+2026-11-29.
+
+**Chosen.** A separate implementation that compiles Wax scripts to native code ahead of time, if it's built, is
+named **NginWine**. It takes the place D178 kept for NginB, "the native option still undecided", in Tankun's Ngin
+family beside Ngin1, Wax's first official interpreter (D178), and NginWax, the 2D engine (D183). The name is for the
+implementation only: whether to build it, and how it keeps the sandbox, D50's same bits and Ngin1's behaviour, is a
+separate decision, left for after the second speed pass.
+
+Fine wines are sealed with red wax before they're cellared, set ahead of time and opened later, as an ahead-of-time
+compiler sets a script before it runs; and a fine wine is a good one.
+
+**Weighed.**
+- NginAOT, which the design session recommended, pairing with NginJIT; Ngin2, NginNative, NginCast and NginSet, which
+  it also listed; and keeping NginB.
+- That Wine is already a well-known project, the layer that runs Windows programs on other systems, which NginWine's
+  name might suggest.
+
+**Why this won.** Tankun's choice: wax-sealed wine, set ahead of time, and fine in both senses.
+
+**Tankun's words.** "Suggest other names", "NginWine probably. Because I heard they seal wine with red wax, so the
+AOT is set ahead of time", "Ah nice meaning too, then. Because our lang is fine (as in good)"; asked "Shall I log
+NginWine as D185?", the owner chose: "Y"
