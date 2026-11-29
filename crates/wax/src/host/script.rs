@@ -10,7 +10,7 @@ use super::doors::{Doors, Loaded, ScriptText};
 use super::value::Value;
 use crate::check::check;
 use crate::compile::bytecode::{Compiled, CompiledProcedure, Crossing};
-use crate::compile::compiler::compile_taking;
+use crate::compile::compiler::{Shortcuts, compile_taking};
 use crate::message::{Message, MessageKind, Messages, Place};
 use crate::signature::HostType;
 use crate::syntax::parser::parse;
@@ -238,7 +238,7 @@ impl Script {
     /// Returns [`Error::Refused`] with every message when the script doesn't pass checking, and
     /// [`Error::Stopped`] when its top level stops.
     pub fn load(name: &str, source: &str, doors: &Doors, limits: Limits) -> Result<Script, Error> {
-        Self::load_as(name, source, doors, limits, false)
+        Self::load_as(name, source, doors, limits, Shortcuts::All)
     }
 
     /// Loads a script compiled plainly, with none of the compiler's shortcuts for a list's items. It runs the same
@@ -249,14 +249,32 @@ impl Script {
     /// As [`Script::load`].
     #[doc(hidden)]
     pub fn load_plainly(name: &str, source: &str, doors: &Doors, limits: Limits) -> Result<Script, Error> {
-        Self::load_as(name, source, doors, limits, true)
+        Self::load_as(name, source, doors, limits, Shortcuts::None)
     }
 
-    fn load_as(name: &str, source: &str, doors: &Doors, limits: Limits, plain: bool) -> Result<Script, Error> {
+    /// Loads a script compiled with every shortcut but names letting go of their values early (D186). It gives the
+    /// same results; only the copies it makes, and so the steps and memory they're counted as, can differ. The test
+    /// runner and the fuzzer run every script both ways and compare them.
+    ///
+    /// # Errors
+    ///
+    /// As [`Script::load`].
+    #[doc(hidden)]
+    pub fn load_without_letting_go_early(
+        name: &str,
+        source: &str,
+        doors: &Doors,
+        limits: Limits,
+    ) -> Result<Script, Error> {
+        Self::load_as(name, source, doors, limits, Shortcuts::AllButLettingGoEarly)
+    }
+
+    fn load_as(name: &str, source: &str, doors: &Doors, limits: Limits, shortcuts: Shortcuts) -> Result<Script, Error> {
+        let plain = shortcuts != Shortcuts::All;
         // The same text loaded again with the same doors has already been checked and compiled.
         let prepared = match doors.kept(source).filter(|_| !plain) {
             Some(loaded) => Ok(Ok(loaded)),
-            None => catch_unwind(AssertUnwindSafe(|| Self::prepare(name, source, doors, plain))).map(|prepared| {
+            None => catch_unwind(AssertUnwindSafe(|| Self::prepare(name, source, doors, shortcuts))).map(|prepared| {
                 prepared.map(|compiled| {
                     let loaded = Loaded {
                         source: ScriptText::Shared(source.into()),
@@ -322,7 +340,7 @@ impl Script {
     ///
     /// Returns [`Error::Refused`] with every message when the script doesn't pass checking.
     pub fn check(name: &str, source: &str, doors: &Doors) -> Result<(), Error> {
-        match catch_unwind(AssertUnwindSafe(|| Self::prepare(name, source, doors, false))) {
+        match catch_unwind(AssertUnwindSafe(|| Self::prepare(name, source, doors, Shortcuts::All))) {
             Ok(Ok(_)) => Ok(()),
             Ok(Err(mut messages)) => {
                 for message in &mut messages {
@@ -340,7 +358,7 @@ impl Script {
 
     /// Reads, checks and compiles a script for a `.waxc` file (D141).
     pub(crate) fn prepare_for_file(name: &str, source: &str, doors: &Doors) -> Result<Compiled, Vec<Message>> {
-        Self::prepare(name, source, doors, false)
+        Self::prepare(name, source, doors, Shortcuts::All)
     }
 
     /// The script's text, as it was loaded.
@@ -355,14 +373,14 @@ impl Script {
         &self.compiled
     }
 
-    fn prepare(name: &str, source: &str, doors: &Doors, plain: bool) -> Result<Compiled, Vec<Message>> {
+    fn prepare(name: &str, source: &str, doors: &Doors, shortcuts: Shortcuts) -> Result<Compiled, Vec<Message>> {
         let _ = name;
         let tree = parse(source).map_err(|message| vec![message])?;
         let signatures = doors.shared_signatures();
         let program = check(&tree, &signatures, &doors.shared_types(), doors.unit_groups());
         // The tree's lists are kept for the next script loaded on this thread (D140).
         crate::syntax::spare::recycle(tree);
-        compile_taking(program?, &signatures, plain).map_err(|message| vec![message])
+        compile_taking(program?, &signatures, shortcuts).map_err(|message| vec![message])
     }
 
     /// Sets the script's memory up and runs its top level (D4).

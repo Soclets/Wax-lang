@@ -104,6 +104,8 @@ enum Loading {
     Text,
     /// From its text, compiled with none of the compiler's shortcuts.
     Plainly,
+    /// From its text, with every shortcut but names letting go of their values early (D186).
+    WithoutLettingGoEarly,
     /// Built into a `.waxc` file and loaded from that (D141).
     Compiled,
     /// Built into a `.waxc` file that's then changed, with its checksum made to match: refused, or run without
@@ -192,6 +194,7 @@ fn load(source: &str, doors: &Doors, how: Loading) -> Result<Script, Error> {
     match how {
         Loading::Text => Script::load("fuzz.wax", source, doors, LIMITS),
         Loading::Plainly => Script::load_plainly("fuzz.wax", source, doors, LIMITS),
+        Loading::WithoutLettingGoEarly => Script::load_without_letting_go_early("fuzz.wax", source, doors, LIMITS),
         Loading::Compiled | Loading::Tampered(_) => {
             let mut bytes = wax::build(&[("fuzz.wax", source)], doors)?;
             if let Loading::Tampered(seed) = how {
@@ -360,6 +363,31 @@ fn run_as(source: &str, call_procedures: bool, strict_memory: bool, how: Loading
     }
 }
 
+/// trace: D186. Run again with names keeping their values to the end of their blocks, a script gives exactly the
+/// same, unless one of the two runs reaches a limit: letting go early makes fewer copies, so it can get further before
+/// its steps or memory run out, never less far, and whatever it showed up to there is the same.
+fn letting_go_early_agrees(source: &str, early: &Run) -> Option<String> {
+    let kept = run_as(source, true, false, Loading::WithoutLettingGoEarly);
+    if kept.broken.is_some() {
+        return kept.broken;
+    }
+    let limited = |run: &Run| run.ending == "limit reached";
+    let same = kept.output == early.output && kept.ending == early.ending && kept.messages == early.messages;
+    let agrees = if limited(&kept) {
+        // Kept to the end, it stopped at a limit: letting go early stopped there too, later, or not at all.
+        early.output.starts_with(&kept.output)
+    } else {
+        same
+    };
+    if agrees {
+        return None;
+    }
+    Some(format!(
+        "without letting go early, the script gave different results:\n--- letting go early ({})\n{}{}\n--- without ({})\n{}{}",
+        early.ending, early.output, early.messages, kept.ending, kept.output, kept.messages
+    ))
+}
+
 /// Everything wrong with how a script ran, if anything is.
 fn judge(source: &str, generated: bool) -> Option<String> {
     let first = if generated { run_strictly(source) } else { run(source) };
@@ -392,6 +420,9 @@ fn judge(source: &str, generated: bool) -> Option<String> {
     }
     if plain.broken.is_some() {
         return plain.broken;
+    }
+    if let Some(differs) = letting_go_early_agrees(source, &second) {
+        return Some(differs);
     }
     // trace: D141. Built into a `.waxc` file and loaded from that, it gives exactly the same, limits and all.
     let compiled = run_as(source, true, false, Loading::Compiled);

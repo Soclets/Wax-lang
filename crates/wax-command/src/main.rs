@@ -313,6 +313,10 @@ fn main() -> ExitCode {
     {
         return keygen_command(name);
     }
+    // trace: D186. For the test runner's check, which runs every test with names letting go of their values early
+    // and without it, and compares them: not for hosts or scripters, so it isn't in the usage.
+    let without_letting_go_early = arguments.iter().any(|argument| argument == "--without-letting-go-early");
+    arguments.retain(|argument| argument != "--without-letting-go-early");
     let key = match take_option(&mut arguments, "--key") {
         Ok(key) => key,
         Err(code) => return code,
@@ -378,6 +382,8 @@ fn main() -> ExitCode {
             (None, Err(error)) => return report(&error, &output),
         };
         Script::load_compiled(&bytes, &name, &doors, LIMITS)
+    } else if without_letting_go_early {
+        Script::load_without_letting_go_early(path, &source, &doors, LIMITS)
     } else {
         Script::load(path, &source, &doors, LIMITS)
     };

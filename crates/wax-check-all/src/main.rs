@@ -65,6 +65,11 @@ fn run_test(wax: &Path, folder: &Path) -> Option<String> {
 
 /// Runs one test folder's script, from its text or a compiled file, giving why it failed, or nothing.
 fn run_test_as(wax: &Path, folder: &Path, script: &str) -> Option<String> {
+    run_test_with(wax, folder, &[script])
+}
+
+/// Runs one test folder's script with `wax run` and these arguments, giving why it failed, or nothing.
+fn run_test_with(wax: &Path, folder: &Path, arguments: &[&str]) -> Option<String> {
     let read = |name: &str| fs::read(folder.join(name)).ok();
     let Some(expected_output) = read("expected.out") else {
         return Some("no expected.out".to_owned());
@@ -74,7 +79,8 @@ fn run_test_as(wax: &Path, folder: &Path, script: &str) -> Option<String> {
     };
     let expected_status = String::from_utf8_lossy(&expected_status).trim().to_owned();
     let mut child = match Command::new(wax)
-        .args(["run", script])
+        .arg("run")
+        .args(arguments)
         .current_dir(folder)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
@@ -100,6 +106,22 @@ fn run_test_as(wax: &Path, folder: &Path, script: &str) -> Option<String> {
         return Some("output differs from expected.out".to_owned());
     }
     None
+}
+
+/// trace: D186. Every test again with names never read again keeping their values to the end of their blocks, which
+/// must give exactly what letting go early gives: both are checked against the same expected output.
+fn tests_without_letting_go_early(wax: &Path, folders: &[std::path::PathBuf]) -> bool {
+    println!("== tests/, without letting go early");
+    let mut passed = 0usize;
+    for folder in folders {
+        let name = folder.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default();
+        match run_test_with(wax, folder, &["program.wax", "--without-letting-go-early"]) {
+            None => passed += 1,
+            Some(reason) => println!("FAIL  {name}, without letting go early: {reason}"),
+        }
+    }
+    println!("== tests/, without letting go early: {passed} passed, {} failed", folders.len() - passed);
+    passed == folders.len()
 }
 
 fn json_text(text: &str) -> String {
@@ -199,6 +221,10 @@ fn main() -> ExitCode {
     }
     let _ = fs::remove_dir_all(&scratch);
     println!("== tests/, from compiled files: {compiled_passed} passed, {} failed", folders.len() - compiled_passed);
+
+    if !tests_without_letting_go_early(&wax, &folders) {
+        all_passed = false;
+    }
     let json = format!(
         "{{\n  \"passed\": {passed},\n  \"failed\": {failed},\n  \"tests\": {{\n{}\n  }}\n}}\n",
         status_lines.join(",\n")

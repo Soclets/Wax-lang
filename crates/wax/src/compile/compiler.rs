@@ -120,6 +120,19 @@ struct Compiler<'p> {
     current: Option<u32>,
     /// Whether to compile plainly, with none of the shortcuts whose answers the fuzzer checks against this.
     plain: bool,
+    /// Whether names never read again let go of their values early (D186).
+    letting_go_early: bool,
+}
+
+/// Which of the compiler's shortcuts a script is compiled with. A host always gets `All`; the others are for the
+/// checks that run every test and fuzzed script both ways and compare them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Shortcuts {
+    All,
+    /// Every shortcut but names letting go of their values early (D186).
+    AllButLettingGoEarly,
+    /// None of them.
+    None,
 }
 
 /// Compiles a checked script.
@@ -129,7 +142,7 @@ struct Compiler<'p> {
 /// Returns a message when the script is past one of the implementation's sizes, or the checked tree isn't what the
 /// compiler expects, which is a bug in Wax.
 pub fn compile(program: &Program, doors: &[DoorSignature]) -> Result<Compiled, Message> {
-    compile_as(program, doors, false)
+    compile_as(program, doors, Shortcuts::All)
 }
 
 /// Compiles a checked script, as [`compile_as`] does, taking over the names and types the compiled script keeps
@@ -138,8 +151,12 @@ pub fn compile(program: &Program, doors: &[DoorSignature]) -> Result<Compiled, M
 /// # Errors
 ///
 /// As [`compile`].
-pub fn compile_taking(mut program: Program, doors: &[DoorSignature], plain: bool) -> Result<Compiled, Message> {
-    let mut compiled = compile_parts(&program, doors, plain)?;
+pub fn compile_taking(
+    mut program: Program,
+    doors: &[DoorSignature],
+    shortcuts: Shortcuts,
+) -> Result<Compiled, Message> {
+    let mut compiled = compile_parts(&program, doors, shortcuts)?;
     compiled.failure_names = std::mem::take(&mut program.failure_names).into();
     compiled.types = std::sync::Arc::new(std::mem::take(&mut program.types));
     for (procedure, checked) in compiled.procedures.as_mut_vec().iter_mut().zip(&mut program.procedures) {
@@ -159,8 +176,8 @@ pub fn compile_taking(mut program: Program, doors: &[DoorSignature], plain: bool
 /// # Errors
 ///
 /// As [`compile`].
-pub fn compile_as(program: &Program, doors: &[DoorSignature], plain: bool) -> Result<Compiled, Message> {
-    let mut compiled = compile_parts(program, doors, plain)?;
+pub fn compile_as(program: &Program, doors: &[DoorSignature], shortcuts: Shortcuts) -> Result<Compiled, Message> {
+    let mut compiled = compile_parts(program, doors, shortcuts)?;
     compiled.failure_names = program.failure_names.clone().into();
     compiled.types = std::sync::Arc::new(program.types.clone());
     for (procedure, checked) in compiled.procedures.as_mut_vec().iter_mut().zip(&program.procedures) {
@@ -176,9 +193,10 @@ pub fn compile_as(program: &Program, doors: &[DoorSignature], plain: bool) -> Re
 
 /// Compiles a checked script, leaving out the names and types the compiled script keeps, which the caller copies or
 /// takes from the checked script.
-fn compile_parts(program: &Program, doors: &[DoorSignature], plain: bool) -> Result<Compiled, Message> {
+fn compile_parts(program: &Program, doors: &[DoorSignature], shortcuts: Shortcuts) -> Result<Compiled, Message> {
     let mut compiler = Compiler {
-        plain,
+        plain: shortcuts == Shortcuts::None,
+        letting_go_early: shortcuts == Shortcuts::All,
         program,
         doors,
         out: {
@@ -904,9 +922,9 @@ impl<'p> Compiler<'p> {
         self.function.next = register_mark;
     }
 
-    /// Works out where a procedure's names let their values go early, when that's built in (`EARLY_RELEASES`).
+    /// trace: D186. Works out where a procedure's names let their values go early.
     fn plan_early_releases(&mut self, body: &[Statement]) {
-        if self.plain || !EARLY_RELEASES {
+        if !self.letting_go_early {
             return;
         }
         let mut early = HashMap::new();
@@ -921,7 +939,7 @@ impl<'p> Compiler<'p> {
         self.function.early_releases = early;
     }
 
-    /// trace: D15. Lets go of the values of names never read again from this statement on: each name's register
+    /// trace: D15, D186. Lets go of the values of names never read again from this statement on: each name's register
     /// then holds a plain case, which holds nothing, so freeing it again at the end of its block does nothing, and a
     /// value it shared, changed here, has one holder fewer and needn't be copied.
     fn release_early(&mut self, statement: &Statement) {
@@ -3731,13 +3749,7 @@ fn inside_uses(path: &Inside, variable: VariableId) -> bool {
         })
 }
 
-/// trace: D14, D15. Whether names never read again let their values go early, so a value changed through another
-/// name isn't copied first. Off unless built with `--cfg wax_measure_early_releases`, for measuring only: a copy
-/// skipped is bulk work not counted and memory not charged, so a script could stop out of steps or memory later than
-/// it does now, which is the design session's to decide (PROGRESS.md, C39).
-const EARLY_RELEASES: bool = cfg!(wax_measure_early_releases);
-
-/// trace: D15. Finds, for every name `candidate` accepts that a statement makes, where it can let its value go: the
+/// trace: D15, D186. Finds, for every name `candidate` accepts that a statement makes, where it can let its value go: the
 /// first statement that changes something, from the point after which nothing reads or changes the name, in the
 /// name's own block, and in the branches of an `if` or a `match` that's the last to use it. Never inside a loop that
 /// uses it, since a later time round would read it.

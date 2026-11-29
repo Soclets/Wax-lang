@@ -609,14 +609,17 @@ Before, at 38b6848: Wax 1,580 ms, Luau's interpreter 1,277 (124%). By hand, the 
   get, so every charge and refund is the same (test `d14_kept_room_is_charged_as_new_room_would_be`). A copy now adds
   its holders straight from itself, not from a list made for it. The work is out of the run loop (`slots_holding`,
   `grow_list`), since in it `fib` was 3 to 7% slower. More kept rooms bought nothing. 1.28 to 1.18 s.
-- [x] **C39. The copy before setting a field: built, measured, off, a proposal.** A name holding a list or record
-  that's never read again from a statement on lets its value go just before the first statement that may change
-  something (`plan_early_releases`), its register left holding a plain case so freeing it again does nothing. It
-  covers `person = town[pos: i]` in each way through `progress` but one, where `person.health` is read after
-  `town[pos: i].state` is set. Measured 1.17 to 1.07 s, same answer, tests and 60,000 fuzzed scripts clean. **Off**,
-  behind `--cfg wax_measure_early_releases`: a skipped copy is bulk work not counted as steps (one step per 64 items)
-  and memory not charged, so a script could run out of steps or memory later than it does now, and this job's rule
-  is that both count exactly as before. Sent to the design session as a proposal.
+- [x] **C39. The copy before setting a field (D186).** A name holding a list or record that's never read again from a
+  statement on lets its value go just before the first statement that may change something (`plan_early_releases`),
+  its register left holding a plain case so freeing it again does nothing. It covers `person = town[pos: i]` in each
+  way through `progress` but one, where `person.health` is read after `town[pos: i].state` is set. Proposed off
+  (fewer copies are fewer steps and less memory counted); D186 switched it on, with a check: `Shortcuts` in
+  `compiler.rs` has `AllButLettingGoEarly`, `Script::load_without_letting_go_early` loads that way, `wax run
+  --without-letting-go-early` runs it, and the one command runs every test that way too, against the same expected
+  output, while the fuzzer runs every script both ways and fails on any difference, or, where one stops at a limit,
+  unless letting go early got at least as far with the same output (`letting_go_early_agrees`). A deliberate mistake,
+  letting go one statement too soon, was caught by 299 fuzzed scripts and three of the library's tests. 1.18 to
+  about 1.07 s by hand.
 - [x] **C40. `bench/RESULTS.md` re-run** at 21bfbee, every goal met, with a before-and-after table. Pandemic, Normal:
   Wax 1,183.79 ms against Luau's interpreter's 1,281.16, 92% (was 124%). Kept rooms inside the heap had slowed
   spectral Purpose about 2% by layout alone, and boxed they cost each new script a trip to the allocator; they're now
