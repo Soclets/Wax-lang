@@ -180,6 +180,17 @@ const NUMBER_BENCHMARKS: [NumberBenchmark; 7] = [
 /// trace: D184. How many days the pandemic simulator runs for each germ.
 const PANDEMIC_DAYS: i64 = 200;
 
+/// trace: D155, D187, D188. The big-number speed job's fixed set (PROGRESS.md, C42): each type's program, its name in
+/// the report, whether `gmpy2` has a version, and its sizes in digits. Fixed once written, as the benchmarks are.
+const BIG_NUMBER_SET: [(&str, &str, bool, &[i64]); 3] = [
+    ("hugeint", "`HugeInt`", true, &[18, 300, 3000]),
+    ("decimal", "`Decimal`", false, &[6, 34]),
+    ("hugedecimal", "`HugeDecimal`", false, &[18, 300, 3000]),
+];
+
+/// The fixed set's operations, numbered from 1 as each program's `run` takes them.
+const BIG_NUMBER_OPERATIONS: [&str; 5] = ["adding", "multiplying", "dividing", "powers", "showing as text"];
+
 /// The patrol benchmark's sizes: the Normal run, and the Purpose run, which isolates pausing in one script.
 const PATROL: (usize, usize) = (1000, 100);
 const PATROL_PURPOSE: (usize, usize) = (1, 1_000_000);
@@ -963,6 +974,74 @@ impl Report {
     }
 
     /// trace: D155, D159. The big number types on Wax, Python's built-ins and `gmpy2`, every answer checked.
+    /// trace: D155, D187, D188. The fixed set: each big number type, one operation at a time at each size, on Wax,
+    /// Python's `int` or `decimal`, and `gmpy2` for `HugeInt`. Every engine must give the same checksum before its
+    /// time is written (D58).
+    fn big_number_set(&mut self) {
+        let _ = writeln!(self.out, "\n## The big number types, one operation at a time (Purpose)\n");
+        let _ = writeln!(
+            self.out,
+            "The fixed set of the big-number speed job: each type's operations on numbers of each size, over and over, \
+             with the same programs in Wax (`bench/programs/bignum.TYPE.wax`), in Python (`bignum.TYPE.py`, with \
+             `int`, or `decimal` set to decimal128's rules for `Decimal` and with room for every digit for \
+             `HugeDecimal`) and, for `HugeInt`, in `gmpy2` for reference. Sizes are in digits; a `Decimal` holds 34 at \
+             most. Python is the bar; `gmpy2` has no target.\n"
+        );
+        let _ = writeln!(
+            self.out,
+            "| Type | Operation | Digits | Wax mean | Wax least | Python mean | Python least | `gmpy2` mean | Wax's share of Python's time |"
+        );
+        let _ = writeln!(self.out, "|---|---|---|---|---|---|---|---|---|");
+        for (name, title, gmpy2, sizes) in BIG_NUMBER_SET {
+            let program = self.root.join(format!("bench/programs/bignum.{name}.wax"));
+            for (operation, what) in (1i64..).zip(BIG_NUMBER_OPERATIONS) {
+                for &digits in sizes {
+                    let row = operation * 100_000 + digits;
+                    let wax = self.wax_row(&self.wax, &program, row);
+                    let python = self.python_row(&format!("bignum.{name}"), row);
+                    let gmp = gmpy2.then(|| self.python_row(&format!("bignum.{name}.gmpy2"), row));
+                    let (wax, python) = match (wax, python) {
+                        (Ok(wax), Ok(python)) if same_answer(&wax.result, &python.result) => (wax, python),
+                        (Ok(wax), Ok(python)) => {
+                            let _ = writeln!(
+                                self.out,
+                                "| {title} | {what} | {digits} | **wrong answer**: Wax `{}` where Python gives `{}` | | | | | |",
+                                wax.result, python.result
+                            );
+                            self.problems.push(format!("bignum.{name} row {row}: Wax gave a wrong answer"));
+                            continue;
+                        }
+                        (Err(why), _) | (_, Err(why)) => {
+                            self.problems.push(format!("bignum.{name} row {row}: {why}"));
+                            continue;
+                        }
+                    };
+                    let gmp = match gmp {
+                        Some(Ok(gmp)) if same_answer(&gmp.result, &python.result) => seconds(mean(&gmp.times)),
+                        Some(Ok(_)) => {
+                            self.problems.push(format!("bignum.{name} row {row}: `gmpy2` gave a wrong answer"));
+                            "wrong".to_owned()
+                        }
+                        Some(Err(why)) => {
+                            self.problems.push(format!("bignum.{name} row {row} on `gmpy2`: {why}"));
+                            "?".to_owned()
+                        }
+                        None => "–".to_owned(),
+                    };
+                    let _ = writeln!(
+                        self.out,
+                        "| {title} | {what} | {digits} | {} | {} | {} | {} | {gmp} | {} |",
+                        seconds(mean(&wax.times)),
+                        seconds(least(&wax.times)),
+                        seconds(mean(&python.times)),
+                        seconds(least(&python.times)),
+                        share(mean(&wax.times) / mean(&python.times)),
+                    );
+                }
+            }
+        }
+    }
+
     fn numbers(&mut self) {
         let _ = writeln!(self.out, "\n## The big number types against Python (D155, D159), Normal\n");
         let _ = writeln!(
@@ -1331,6 +1410,9 @@ pub fn report(options: &[&str]) -> Result<String, String> {
     }
     if only.is_none() {
         report.checks();
+    }
+    if only.as_deref().is_none_or(|only| only == "bignum") {
+        report.big_number_set();
     }
     if only.as_deref().is_none_or(|only| only == "numbers") {
         report.numbers();
