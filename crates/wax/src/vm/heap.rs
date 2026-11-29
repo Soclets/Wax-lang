@@ -29,11 +29,32 @@ pub enum HeapError {
     TooDeep,
 }
 
+/// A text's hash for a `Dict`, kept once worked out; 0 stands for not yet, so a text whose hash is 0 is hashed each
+/// time, with the same result (D140).
+#[derive(Clone, Debug, Default)]
+pub struct TextHash(std::cell::Cell<u64>);
+
+impl TextHash {
+    /// The text's hash, worked out now unless it's kept.
+    #[must_use]
+    #[inline]
+    pub fn of(&self, text: &str) -> u64 {
+        let kept = self.0.get();
+        if kept != 0 {
+            return kept;
+        }
+        let hash = super::dict::hash_text(text);
+        self.0.set(hash);
+        hash
+    }
+}
+
 #[derive(Debug)]
 pub enum Object {
     /// A freed place, waiting to be used again.
     Free,
-    Text(String),
+    /// A text, with its hash for a `Dict` once worked out (D140).
+    Text(String, TextHash),
     /// A list or an array. `references` says whether its items are heap values themselves.
     List {
         items: Vec<u64>,
@@ -171,7 +192,7 @@ impl Heap {
             if owned.capacity() >= capacity {
                 owned.push_str(text);
                 let room = owned.capacity();
-                return match self.allocate(Object::Text(owned), room) {
+                return match self.allocate(Object::Text(owned, TextHash::default()), room) {
                     Ok(handle) => Ok(handle),
                     Err(error) => Err(error),
                 };
@@ -183,7 +204,7 @@ impl Heap {
         owned.reserve_exact(capacity);
         owned.push_str(text);
         self.refund(VALUE_COST.saturating_add(capacity));
-        self.allocate(Object::Text(owned), capacity)
+        self.allocate(Object::Text(owned, TextHash::default()), capacity)
     }
 
     /// An empty text with room for `room` bytes, to be built outside the heap and then put on it. A short one
@@ -233,6 +254,20 @@ impl Heap {
         self.entry_mut(handle).map(|entry| &mut entry.object).ok_or(HeapError::Broken("a handle that leads nowhere"))
     }
 
+    /// A text and its hash for a `Dict`, worked out the first time it's asked for and kept with the text, which
+    /// never changes in place without being put back as a new value (D140).
+    ///
+    /// # Errors
+    ///
+    /// When the handle doesn't lead to text, which is a bug in Wax.
+    #[inline]
+    pub fn text_hashed(&self, handle: u64) -> Result<(&str, u64), HeapError> {
+        match self.get(handle)? {
+            Object::Text(text, kept) => Ok((text, kept.of(text))),
+            _ => Err(HeapError::Broken("a handle that should lead to text")),
+        }
+    }
+
     /// The text a handle leads to.
     ///
     /// # Errors
@@ -241,7 +276,7 @@ impl Heap {
     #[inline]
     pub fn text(&self, handle: u64) -> Result<&str, HeapError> {
         match self.get(handle)? {
-            Object::Text(text) => Ok(text),
+            Object::Text(text, _) => Ok(text),
             _ => Err(HeapError::Broken("a handle that should lead to text")),
         }
     }
@@ -413,7 +448,7 @@ impl Heap {
             entry.holders -= 1;
             return;
         }
-        let Object::Text(text) = &mut entry.object else { return };
+        let Object::Text(text, _) = &mut entry.object else { return };
         let mut text = std::mem::take(text);
         entry.holders = 0;
         entry.object = Object::Free;
@@ -455,7 +490,7 @@ impl Heap {
             let object = std::mem::replace(&mut entry.object, Object::Free);
             let size = match object {
                 Object::Free | Object::Taken => continue,
-                Object::Text(mut text) => {
+                Object::Text(mut text, _) => {
                     let room = text.capacity();
                     // A short text's room is kept for the next short text, so making and freeing small texts in a
                     // loop doesn't go to the system for memory each time. What's kept is small and bounded.
@@ -513,11 +548,11 @@ impl Heap {
             return Ok(handle);
         }
         let (copy, size, inside, work): (Object, usize, Vec<u64>, usize) = match &entry.object {
-            Object::Text(text) => {
+            Object::Text(text, hash) => {
                 let mut copy = String::new();
                 copy.reserve_exact(text.len());
                 copy.push_str(text);
-                (Object::Text(copy), text.len(), Vec::new(), text.len())
+                (Object::Text(copy, hash.clone()), text.len(), Vec::new(), text.len())
             }
             Object::List { items, references } => {
                 let mut copy = Vec::new();

@@ -43,15 +43,14 @@ impl Probe {
     #[must_use]
     #[inline]
     pub fn of_text(text: &str) -> Probe {
-        let mut first = [0u8; 8];
-        for (slot, byte) in first.iter_mut().zip(text.as_bytes()) {
-            *slot = *byte;
-        }
-        Probe {
-            hash: hash_text(text),
-            prefix: u64::from_le_bytes(first),
-            length: u32::try_from(text.len()).unwrap_or(u32::MAX),
-        }
+        Probe::of_text_hashed(text, hash_text(text))
+    }
+
+    /// For a text key whose [`hash_text`] is known already.
+    #[must_use]
+    #[inline]
+    pub fn of_text_hashed(text: &str, hash: u64) -> Probe {
+        Probe { hash, prefix: word_of(text.as_bytes()), length: u32::try_from(text.len()).unwrap_or(u32::MAX) }
     }
 }
 
@@ -78,6 +77,22 @@ pub fn hash_bits(bits: u64) -> u64 {
     hash ^ (hash >> 31)
 }
 
+/// Up to the first 8 bytes as one little-endian word, zeros after them: what copying them into an 8-byte buffer
+/// gives. Built in place, since a copy of a few bytes becomes a call to the system's memory copy, which costs more
+/// than the bytes (D140).
+#[must_use]
+#[inline]
+fn word_of(bytes: &[u8]) -> u64 {
+    if let Some(eight) = bytes.first_chunk::<8>() {
+        return u64::from_le_bytes(*eight);
+    }
+    let mut word = 0u64;
+    for (shift, &byte) in (0u32..).step_by(8).zip(bytes) {
+        word |= u64::from(byte) << shift;
+    }
+    word
+}
+
 /// Mixes text into a hash, eight bytes at a time.
 #[must_use]
 pub fn hash_text(text: &str) -> u64 {
@@ -89,11 +104,7 @@ pub fn hash_text(text: &str) -> u64 {
         let word = u64::from_le_bytes(chunk.try_into().unwrap_or([0; 8]));
         hash = (hash.rotate_left(5) ^ word).wrapping_mul(FACTOR);
     }
-    let mut last = [0u8; 8];
-    for (slot, byte) in last.iter_mut().zip(chunks.remainder()) {
-        *slot = *byte;
-    }
-    hash = (hash.rotate_left(5) ^ u64::from_le_bytes(last)).wrapping_mul(FACTOR);
+    hash = (hash.rotate_left(5) ^ word_of(chunks.remainder())).wrapping_mul(FACTOR);
     // Mixed once more, so that keys differing only in their last characters still land far apart: a place is
     // picked by the hash's low bits, which multiplying alone leaves blind to a key's high bytes.
     hash_bits(hash)

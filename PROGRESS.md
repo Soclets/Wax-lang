@@ -518,6 +518,18 @@ From `design/wax-next-prompt.md`, each step committed and pushed:
 - [x] **C27. The design session's two wording changes** of 2026-11-28: handlers named as written (with C25), and
   the missing-`;` example a three-step slide.
 
+## Plan from 2026-11-29 (seal opus claude): speed where Luau's interpreter still wins (Purpose rows)
+
+Before, from `bench/RESULTS.md` at 4dbe735 (Purpose, Wax against Luau's interpreter): word count 125 against 63 ms;
+a host's call 40 against 18 ns; loading 69.65 against 10.79 µs; the float list loop 55.48 against 47.57 ms; the
+list reversal 91.30 against 87.60 ms; n-body Normal 64.8 ms against Java's interpreter's 61.9.
+
+- [x] **C28. Text-keyed `Dict` lookups.** Three costs, found by profiling: hashing a key copied its first and last
+  bytes into small buffers, each copy a call to the system's memory copy (a quarter of the time); `x[key: k] =
+  (x[key: k] ?? 0) + 1` looked the key up twice, since any `??` was taken as maybe using `_`, which hid the lookup
+  from the one-lookup form; and a key's text was hashed again at every lookup, where now its hash is kept with it.
+  Word count Purpose about 59 ms (was 122 by hand), Normal about 24.4 ms (was 26.4).
+
 ## Questions for the design session
 
 Sent 2026-11-25 (batch 1 of this session, 21 questions): all answered by D119 to D129 and built, and n-body's Normal

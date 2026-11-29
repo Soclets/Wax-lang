@@ -5,7 +5,7 @@
 
 use super::crossing::{CrossingError, DEEPEST, plain_slot, plain_value, to_slot, to_value};
 use super::dict::{Dict, Probe};
-use super::heap::{Heap, HeapError, Object, SLOT_COST};
+use super::heap::{Heap, HeapError, Object, SLOT_COST, TextHash};
 use super::show::{equal, show};
 use crate::check::tree::Rounding;
 use crate::check::types::{Limits, TypeId};
@@ -281,7 +281,7 @@ fn join_pieces(
             }
         }
         match heap.take(target)? {
-            Object::Text(text) => {
+            Object::Text(text, _) => {
                 let room = text.capacity();
                 (target, text, room)
             }
@@ -299,7 +299,7 @@ fn join_pieces(
         // Doubling, so joining onto a text many times costs a fixed amount per byte on average.
         let room = needed.max(built.capacity().saturating_mul(2)).max(16);
         if let Err(error) = heap.charge(room - old_room) {
-            heap.put_back(target, Object::Text(built));
+            heap.put_back(target, Object::Text(built, TextHash::default()));
             return Err(Stop::from(error));
         }
         built.reserve_exact(room - original);
@@ -307,16 +307,16 @@ fn join_pieces(
     let written = write_pieces(pieces, registers, heap, compiled, appending.then_some((target, original)), &mut built);
     if let Err(stop) = written {
         if appending {
-            heap.put_back(target, Object::Text(built));
+            heap.put_back(target, Object::Text(built, TextHash::default()));
         }
         return Err(stop);
     }
     heap.work = heap.work.saturating_add(built.len().saturating_sub(original) as u64);
     if appending {
-        heap.put_back(target, Object::Text(built));
+        heap.put_back(target, Object::Text(built, TextHash::default()));
     } else {
         let room = built.capacity();
-        let handle = heap.allocate(Object::Text(built), room)?;
+        let handle = heap.allocate(Object::Text(built, TextHash::default()), room)?;
         match registers.get_mut(usize::from(to)) {
             Some(slot) => *slot = handle,
             None => return Err(broken("a register outside its frame")),
@@ -885,8 +885,12 @@ fn outside_instruction(
         ($dict:expr, $key:expr) => {
             match heap.get($dict) {
                 Ok(Object::Dict(dict)) => {
-                    let probe =
-                        if dict.text_keys { Probe::of_text(heap_try!(heap.text($key))) } else { Probe::of_bits($key) };
+                    let probe = if dict.text_keys {
+                        let (text, hash) = heap_try!(heap.text_hashed($key));
+                        Probe::of_text_hashed(text, hash)
+                    } else {
+                        Probe::of_bits($key)
+                    };
                     let (found, looked) = dict.find(&probe, |stored| {
                         heap.text(stored).is_ok_and(|stored| heap.text($key).is_ok_and(|wanted| stored == wanted))
                     });
@@ -1365,8 +1369,12 @@ pub fn run(
         ($dict:expr, $key:expr) => {
             match heap.get($dict) {
                 Ok(Object::Dict(dict)) => {
-                    let probe =
-                        if dict.text_keys { Probe::of_text(heap_try!(heap.text($key))) } else { Probe::of_bits($key) };
+                    let probe = if dict.text_keys {
+                        let (text, hash) = heap_try!(heap.text_hashed($key));
+                        Probe::of_text_hashed(text, hash)
+                    } else {
+                        Probe::of_bits($key)
+                    };
                     let (found, looked) = dict.find(&probe, |stored| {
                         heap.text(stored).is_ok_and(|stored| heap.text($key).is_ok_and(|wanted| stored == wanted))
                     });

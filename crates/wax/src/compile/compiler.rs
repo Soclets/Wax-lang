@@ -3555,9 +3555,9 @@ fn lookups_and_other_uses(expression: &Expression, dict: VariableId, key: Variab
             let (lookups, uses) = lookups_and_other_uses(call, dict, key);
             (lookups, uses + usize::from(expression_uses(fallback, dict)))
         }
-        ExpressionKind::Negate(inner) | ExpressionKind::Convert { value: inner, .. } => {
-            lookups_and_other_uses(inner, dict, key)
-        }
+        ExpressionKind::Negate(inner)
+        | ExpressionKind::Convert { value: inner, .. }
+        | ExpressionKind::Land { value: inner, .. } => lookups_and_other_uses(inner, dict, key),
         _ => (0, usize::from(expression_uses(expression, dict))),
     }
 }

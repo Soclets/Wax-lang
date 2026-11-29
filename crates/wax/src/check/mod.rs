@@ -3616,8 +3616,17 @@ fn uses_current(expression: &syntax::Expression) -> bool {
         Kind::Binary { left, right, .. } => uses_current(left) || uses_current(right),
         Kind::List(items) => items.iter().any(uses_current),
         Kind::Pairs(pairs) => pairs.iter().any(|(key, value)| uses_current(key) || uses_current(value)),
-        // A fallback or a case may hold `_` too, in a statement as well as a value; these count as using it.
-        Kind::Current | Kind::Handled { .. } | Kind::Otherwise { .. } => true,
+        // A fallback value is looked into; a handler's cases or an `otherwise`'s may hold `_` in a statement as well
+        // as a value, so they count as using it.
+        Kind::Handled { call, fallback } => {
+            uses_current(call)
+                || match fallback {
+                    syntax::Fallback::Value(value) => uses_current(value),
+                    syntax::Fallback::Ignore | syntax::Fallback::Crash => false,
+                    syntax::Fallback::Handler(_) => true,
+                }
+        }
+        Kind::Current | Kind::Otherwise { .. } => true,
         Kind::Slide { start, steps } => {
             uses_current(start)
                 || steps.iter().any(|step| uses_current(&step.target) || step.arguments.as_deref().is_some_and(entries))
