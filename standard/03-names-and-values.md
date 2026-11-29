@@ -101,6 +101,8 @@ kept, so nothing dangles, nothing leaks, and no cycles form (D15, Unio D130).
 
 - **There's no garbage collector.** Wax counts the holders of each big value, copies one only when it's written while
   shared (copy-on-write), and frees it the moment its last holder ends (D15).
+- **A name that's never read again lets go of its value right after its last read,** so a value then changed through
+  another name isn't copied on its account (D186).
 - **Something that's really one thing, shared with the host, is held by an ID** and changed through the host's doors,
   as in `damage(enemy_id, 10)` (D15, chapter 9).
 

@@ -5705,3 +5705,36 @@ compiler sets a script before it runs; and a fine wine is a good one.
 **Tankun's words.** "Suggest other names", "NginWine probably. Because I heard they seal wine with red wax, so the
 AOT is set ahead of time", "Ah nice meaning too, then. Because our lang is fine (as in good)"; asked "Shall I log
 NginWine as D185?", the owner chose: "Y"
+
+## D186. A name lets go of its value after its last read, and the limits count only the copies that happen
+
+2026-11-29.
+
+**Chosen.** A name that's never read again stops holding its value right after its last read, so a value then
+changed through another name isn't copied on its account (D15):
+
+```
+person = town[pos: i]
+town[pos: i].state = State.dead      // no copy: person is never read again
+```
+
+- **What a script computes doesn't change:** the same results, failures, messages and bits on every machine (D50).
+- **The step budget and the memory cap count only the copies that really happen** (D14). A script near its limits can
+  therefore get further than it did before this decision, never less far. Every machine still stops it at the same
+  step, since the compiler decides where each name lets go, the same everywhere.
+- **The building session keeps an automatic check** that runs every test and every fuzzed script with early letting-go
+  on and off, and fails if their results ever differ, as the comparison with Ralph does.
+
+It answers the building session's proposal of 2026-11-29, which measured the pandemic simulator (D184) at 1.17 s
+before and 1.07 s after, with the same answers.
+
+**Weighed.**
+- Counting steps and memory exactly as before, so a copy no name needs is still made. That keeps every script's
+  stopping point where it was in earlier Ngin1 versions, but makes and charges a copy the script never asked for.
+
+**Why this won.** D15 copies a value only when it's written while shared, and a name nobody reads again isn't sharing
+it. Wax already skips such copies for `name = procedure(name)` and `mut copy = parameter`.
+
+**Tankun's words.** "What?", "Any danger?", and, after the design session recommended it with a check that runs
+everything both ways, "You mean test or check?"; asked "It's like the comparison with Ralph that already runs: two ways
+of running the same script that must agree.", the owner chose: "Y"

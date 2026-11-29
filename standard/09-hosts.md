@@ -58,6 +58,7 @@ Each script gets a step budget and a memory cap, set by the host (D14):
   budget counts each run between pauses, so each resume starts a fresh one (D53).
 - **A script that would hold more than its cap stops** the same way. The cap covers the whole script, all its tasks
   together (D53).
+- **Both count only the copies that really happen,** so a copy no name needs (D186) costs no steps and no memory.
 - **The host gets control back, told why,** and decides what happens next. A stopped script never crashes the host.
 
 **Not decided:** what a step is, the limits' defaults, and how the host is told; the building session proposes them
