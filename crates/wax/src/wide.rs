@@ -32,6 +32,41 @@ const POWERS: [Wide; 78] = {
     powers
 };
 
+/// For 10^1 to 10^19: the power shifted until its top bit is set, the shift, and the reciprocal Möller and
+/// Granlund's division takes, ⌊(2^128 − 1) ÷ divisor⌋ − 2^64.
+const TEN_RECIPROCALS: [(u64, u32, u64); 20] = {
+    let mut table = [(0u64, 0u32, 0u64); 20];
+    let mut power = 1;
+    let mut ten = 1u64;
+    while power < 20 {
+        ten *= 10;
+        let shift = ten.leading_zeros();
+        let divisor = ten << shift;
+        table[power] = (divisor, shift, (u128::MAX / divisor as u128 - (1u128 << 64)) as u64);
+        power += 1;
+    }
+    table
+};
+
+/// `(high × 2^64 + low) ÷ divisor` and what's left, for a divisor with its top bit set, `reciprocal` from it, and
+/// `high` below it (Möller and Granlund's algorithm 4).
+fn divide_two_by_one(high: u64, low: u64, divisor: u64, reciprocal: u64) -> (u64, u64) {
+    let estimate = (u128::from(reciprocal) * u128::from(high))
+        .wrapping_add((u128::from(high) << 64) | u128::from(low))
+        .wrapping_add(1 << 64);
+    let mut quotient = (estimate >> 64) as u64;
+    let mut remainder = low.wrapping_sub(quotient.wrapping_mul(divisor));
+    if remainder > estimate as u64 {
+        quotient = quotient.wrapping_sub(1);
+        remainder = remainder.wrapping_add(divisor);
+    }
+    if remainder >= divisor {
+        quotient += 1;
+        remainder -= divisor;
+    }
+    (quotient, remainder)
+}
+
 impl Wide {
     #[must_use]
     pub fn from_u128(value: u128) -> Wide {
@@ -115,17 +150,27 @@ impl Wide {
         Wide(limbs)
     }
 
-    /// `self ÷ by` and what's left, for `by` above 0.
+    /// `self ÷ 10^power` and what's left, for a power from 1 to 19: each limb divided through the power's
+    /// reciprocal, two multiplications and a small correction, where dividing a `u128` is a slow call on machines
+    /// with no instruction for it (Möller and Granlund, "Improved division by invariant integers", 2011).
     #[must_use]
-    fn divide_small(self, by: u64) -> (Wide, u64) {
-        let mut limbs = [0u64; 4];
-        let mut remainder = 0u128;
-        for (slot, &limb) in limbs.iter_mut().zip(&self.0).rev() {
-            let current = (remainder << 64) | u128::from(limb);
-            *slot = (current / u128::from(by)) as u64;
-            remainder = current % u128::from(by);
+    fn divide_small_power(self, power: u32) -> (Wide, u64) {
+        let Some(&(divisor, shift, reciprocal)) = TEN_RECIPROCALS.get(power as usize) else { return (self, 0) };
+        // Shifted so the divisor's top bit is set, the number shifted with it into five limbs.
+        let limbs = self.0;
+        let shifted = |index: usize| -> u64 {
+            let here = limbs.get(index).copied().unwrap_or(0);
+            let below = index.checked_sub(1).and_then(|below| limbs.get(below)).copied().unwrap_or(0);
+            if shift == 0 { here } else { (here << shift) | (below >> (64 - shift)) }
+        };
+        let mut remainder = if shift == 0 { 0 } else { limbs[3] >> (64 - shift) };
+        let mut quotient = [0u64; 4];
+        for index in (0..4).rev() {
+            let (digit, rest) = divide_two_by_one(remainder, shifted(index), divisor, reciprocal);
+            quotient[index] = digit;
+            remainder = rest;
         }
-        (Wide(limbs), remainder as u64)
+        (Wide(quotient), remainder >> shift)
     }
 
     /// `self ÷ 10^power` and what's left, for a power up to 38, whose remainder fits a `u128`.
@@ -137,7 +182,7 @@ impl Wide {
         let mut left = power;
         while left > 0 {
             let step = left.min(19);
-            let (quotient, part) = value.divide_small(POWERS[step as usize].0[0]);
+            let (quotient, part) = value.divide_small_power(step);
             remainder += u128::from(part) * scale;
             scale *= u128::from(POWERS[step as usize].0[0]);
             value = quotient;
@@ -178,6 +223,31 @@ impl Wide {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Dividing through a power of ten's reciprocal gives what dividing a `u128` gives, limb by limb.
+    #[test]
+    fn dividing_by_a_power_of_ten_agrees_with_plain_division() {
+        let mut seed = 99u64;
+        for _ in 0..20_000 {
+            let mut limbs = [0u64; 4];
+            for limb in &mut limbs {
+                seed = seed.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1_442_695_040_888_963_407);
+                *limb = seed >> (seed % 50);
+            }
+            let value = Wide(limbs);
+            for power in 1..20u32 {
+                let by = 10u64.pow(power);
+                let mut expected = [0u64; 4];
+                let mut rest = 0u128;
+                for (slot, &limb) in expected.iter_mut().zip(&value.0).rev() {
+                    let current = (rest << 64) | u128::from(limb);
+                    *slot = (current / u128::from(by)) as u64;
+                    rest = current % u128::from(by);
+                }
+                assert_eq!(value.divide_small_power(power), (Wide(expected), rest as u64), "{value:?} / 10^{power}");
+            }
+        }
+    }
 
     #[test]
     fn wide_whole_numbers_agree_with_u128_maths() {

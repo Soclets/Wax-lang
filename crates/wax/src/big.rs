@@ -527,15 +527,72 @@ fn shift_right_digits(digits: &[u32], bits: u32) -> Vec<u32> {
 const SHORT_TEXT_DIGITS: usize = 48;
 
 /// 10^(9·2^level), squared from the level below and kept for the next use in the same conversion.
-fn power_of_ten(level: usize, powers: &mut Vec<Big>) -> Big {
-    while powers.len() <= level {
-        let next = match powers.last() {
-            Some(below) => below.multiply(below),
-            None => Big::from_u64(1_000_000_000),
-        };
-        powers.push(next);
+fn power_of_ten(level: usize) -> std::borrow::Cow<'static, Big> {
+    let worked_out = || match level.checked_sub(1) {
+        Some(below) => {
+            let below = power_of_ten(below);
+            below.multiply(&below)
+        }
+        None => Big::from_u64(1_000_000_000),
+    };
+    match KEPT_SPLITS.get(level) {
+        Some(kept) => std::borrow::Cow::Borrowed(kept.get_or_init(worked_out)),
+        None => std::borrow::Cow::Owned(worked_out()),
     }
-    powers.get(level).cloned().unwrap_or_default()
+}
+
+/// How many of the powers numbers are split at for text are kept: up to 10^(9·2^17), about 1 MB, and about 2 MB in
+/// all, for the whole process, filled only as asked. Larger ones are worked out each time.
+const KEPT_LEVELS: usize = 18;
+
+/// The powers 10^(9·2^level) that numbers are split at to go to and from text, each worked out the first time it's
+/// asked for and kept: every number shown asks for the same ones, and each is a square of the one below.
+static KEPT_SPLITS: [std::sync::OnceLock<Big>; KEPT_LEVELS] = [const { std::sync::OnceLock::new() }; KEPT_LEVELS];
+
+/// Writes a short magnitude's decimal digits, padded with zeros to `width` when one is given: one that fits 128
+/// bits directly, and a longer one nine digits at a time, divided where it lies.
+fn write_short(digits: &[u32], width: Option<usize>, text: &mut String) {
+    if digits.len() <= 4 {
+        let value = digits.iter().rev().fold(0u128, |value, &digit| (value << 32) | u128::from(digit));
+        let start = text.len();
+        if !(value == 0 && width.is_some()) {
+            let _ = write!(text, "{value}");
+        }
+        let written = text.len() - start;
+        if let Some(width) = width
+            && written < width
+        {
+            text.insert_str(start, &"0".repeat(width - written));
+        }
+        return;
+    }
+    let mut rest = digits.to_vec();
+    let mut pieces: Vec<u32> = Vec::with_capacity(digits.len() * 32 / 29 + 1);
+    while !rest.is_empty() {
+        let mut remainder = 0u64;
+        for digit in rest.iter_mut().rev() {
+            let current = (remainder << 32) | u64::from(*digit);
+            *digit = (current / 1_000_000_000) as u32;
+            remainder = current % 1_000_000_000;
+        }
+        trim(&mut rest);
+        pieces.push(remainder as u32);
+    }
+    let top = pieces.last().copied().unwrap_or(0);
+    let length = (pieces.len() - 1) * 9 + if top == 0 { 1 } else { top.ilog10() as usize + 1 };
+    for _ in length..width.unwrap_or(0) {
+        text.push('0');
+    }
+    let _ = write!(text, "{top}");
+    for &piece in pieces.iter().rev().skip(1) {
+        let mut nine = [b'0'; 9];
+        let mut left = piece;
+        for slot in nine.iter_mut().rev() {
+            *slot = b'0' + (left % 10) as u8;
+            left /= 10;
+        }
+        text.extend(nine.iter().map(|&byte| char::from(byte)));
+    }
 }
 
 /// How many decimal digits 10^(9·2^level) splits off.
@@ -544,14 +601,9 @@ fn split_width(level: usize) -> usize {
 }
 
 /// Writes a magnitude's decimal digits, padded with zeros to `width` when one is given.
-fn write_decimal(digits: &[u32], width: Option<usize>, powers: &mut Vec<Big>, text: &mut String) {
+fn write_decimal(digits: &[u32], width: Option<usize>, text: &mut String) {
     if digits.len() <= SHORT_TEXT_DIGITS {
-        let short = Big::from_parts(false, digits.to_vec()).short_decimal();
-        let short = if width.is_some() && digits.is_empty() { String::new() } else { short };
-        for _ in short.len()..width.unwrap_or(0) {
-            text.push('0');
-        }
-        text.push_str(&short);
+        write_short(digits, width, text);
         return;
     }
     // The split is at the largest power whose square isn't much past the number, so the halves are about even.
@@ -560,18 +612,18 @@ fn write_decimal(digits: &[u32], width: Option<usize>, powers: &mut Vec<Big>, te
     while 2 * ((split_width(level + 1) as u64) * 10 / 3) <= bits {
         level += 1;
     }
-    let power = power_of_ten(level, powers);
+    let power = power_of_ten(level);
     let (high, low) = divide_digits(digits, &power.digits);
     let low_width = split_width(level);
     // The split is below the number, so the high half is never zero when no width is asked for.
     if !(high.is_empty() && width.is_none()) {
-        write_decimal(&high, width.map(|width| width.saturating_sub(low_width)), powers, text);
+        write_decimal(&high, width.map(|width| width.saturating_sub(low_width)), text);
     }
-    write_decimal(&low, Some(low_width), powers, text);
+    write_decimal(&low, Some(low_width), text);
 }
 
 /// Reads decimal digits into a magnitude: a short run nine at a time, a long one as halves joined by a power of ten.
-fn read_decimal(digits: &[u8], powers: &mut Vec<Big>) -> Vec<u32> {
+fn read_decimal(digits: &[u8]) -> Vec<u32> {
     if digits.len() <= SHORT_TEXT_DIGITS * 9 {
         return Big::read_short(digits);
     }
@@ -580,9 +632,9 @@ fn read_decimal(digits: &[u8], powers: &mut Vec<Big>) -> Vec<u32> {
         level += 1;
     }
     let (high, low) = digits.split_at(digits.len() - split_width(level));
-    let high = read_decimal(high, powers);
-    let low = read_decimal(low, powers);
-    let power = power_of_ten(level, powers);
+    let high = read_decimal(high);
+    let low = read_decimal(low);
+    let power = power_of_ten(level);
     let mut joined = multiply_digits(&high, &power.digits);
     joined.resize(joined.len().max(low.len()) + 1, 0);
     add_into(&mut joined, &low, 0);
@@ -657,7 +709,7 @@ impl Big {
         if digits.is_empty() || !digits.bytes().all(|byte| byte.is_ascii_digit()) {
             return None;
         }
-        Some(Big::from_parts(negative, read_decimal(digits.as_bytes(), &mut Vec::new())))
+        Some(Big::from_parts(negative, read_decimal(digits.as_bytes())))
     }
 
     /// The number of decimal digits short enough to read nine at a time; a longer number is read in halves.
@@ -978,11 +1030,12 @@ impl Big {
         if self.negative {
             text.push('-');
         }
-        write_decimal(&self.digits, None, &mut Vec::new(), &mut text);
+        write_decimal(&self.digits, None, &mut text);
         text
     }
 
-    /// A short number's decimal digits, nine at a time.
+    /// A short number's decimal digits, nine at a time, the plain way the tests check the quick ways against.
+    #[cfg(test)]
     fn short_decimal(&self) -> String {
         if self.digits.is_empty() {
             return "0".to_owned();

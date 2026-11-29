@@ -47,11 +47,21 @@ const POWERS_OF_TEN: [u128; 39] = {
     powers
 };
 
+/// How many powers of ten are kept once worked out: about 0.8 MB at most, for the whole process, filled only as asked.
+const KEPT_POWERS: usize = 2048;
+
+/// Powers of ten past a `u128`, each worked out the first time it's asked for and kept: rounding and counting digits
+/// ask for the same ones over and over, and working one out is several multiplications of big numbers.
+static KEPT: [std::sync::OnceLock<Big>; KEPT_POWERS] = [const { std::sync::OnceLock::new() }; KEPT_POWERS];
+
 /// 10^power.
-fn ten_to(power: u64) -> Big {
-    match POWERS_OF_TEN.get(power as usize) {
-        Some(&small) => Big::from_u128(small),
-        None => Big::from_u64(10).power(power),
+fn ten_to(power: u64) -> std::borrow::Cow<'static, Big> {
+    if let Some(&small) = POWERS_OF_TEN.get(power as usize) {
+        return std::borrow::Cow::Owned(Big::from_u128(small));
+    }
+    match KEPT.get(power as usize) {
+        Some(kept) => std::borrow::Cow::Borrowed(kept.get_or_init(|| Big::from_u64(10).power(power))),
+        None => std::borrow::Cow::Owned(Big::from_u64(10).power(power)),
     }
 }
 
@@ -199,12 +209,18 @@ impl HugeDecimal {
         self
     }
 
-    /// Both coefficients at the smaller of the two exponents.
-    fn aligned(&self, other: &HugeDecimal) -> (Big, Big, i64) {
+    /// Both coefficients at the smaller of the two exponents: one already there is lent as it is, not multiplied by
+    /// one.
+    fn aligned<'a>(&'a self, other: &'a HugeDecimal) -> (std::borrow::Cow<'a, Big>, std::borrow::Cow<'a, Big>, i64) {
         let exponent = self.exponent.min(other.exponent);
-        let left = self.coefficient.multiply(&ten_to((self.exponent - exponent) as u64));
-        let right = other.coefficient.multiply(&ten_to((other.exponent - exponent) as u64));
-        (left, right, exponent)
+        let scaled = |value: &'a HugeDecimal| {
+            if value.exponent == exponent {
+                std::borrow::Cow::Borrowed(&value.coefficient)
+            } else {
+                std::borrow::Cow::Owned(value.coefficient.multiply(&ten_to((value.exponent - exponent) as u64)))
+            }
+        };
+        (scaled(self), scaled(other), exponent)
     }
 
     #[must_use]
@@ -215,7 +231,8 @@ impl HugeDecimal {
 
     #[must_use]
     pub fn subtract(&self, other: &HugeDecimal) -> HugeDecimal {
-        self.add(&other.negated())
+        let (left, right, exponent) = self.aligned(other);
+        HugeDecimal::new(left.subtract(&right), exponent)
     }
 
     /// trace: Building rule 5. `self × other`, changing `self` where it is, when `other`'s digits fit an `i64`;
@@ -674,6 +691,11 @@ impl Decimal {
             return Ok(Decimal::default());
         }
         let negative = self.negative && times % 2 == 1;
+        if power > 0
+            && let Some(quick) = power_in_wide(self.coefficient, i64::from(self.exponent), times, negative)
+        {
+            return Ok(quick);
+        }
         let size = digit_count(&Big::from_u128(self.coefficient)).saturating_mul(times);
         if size <= EXACT_POWER_DIGITS {
             let raised = HugeDecimal::new(
@@ -775,6 +797,41 @@ fn divide(numerator: &HugeDecimal, denominator: &HugeDecimal) -> Result<Decimal,
         return round(negative, exact.coefficient, exact.exponent, false);
     }
     round(negative, quotient, exponent, true)
+}
+
+/// A positive power worked out in 256-bit numbers, asking for no memory: kept to 38 digits after each multiplication,
+/// cut down for one bound and up for the other, so the exact power lies between them. When both round to the same
+/// `Decimal`, that's the correctly rounded power, as the exact one would give (D50); nothing otherwise, or when a
+/// number leaves the range this works in, for the exact way to take over.
+fn power_in_wide(coefficient: u128, exponent: i64, times: u64, negative: bool) -> Option<Decimal> {
+    const KEPT: u32 = 38;
+    let cut = |value: Wide, exponent: i64, up: bool| -> Option<(u128, i64)> {
+        let dropped = value.digits().saturating_sub(KEPT);
+        let (quotient, remainder) = value.divide_ten_to(dropped);
+        let quotient = quotient.to_u128()?;
+        let quotient = if up && remainder != 0 { quotient.checked_add(1)? } else { quotient };
+        Some((quotient, exponent.checked_add(i64::from(dropped))?))
+    };
+    let times_of = |(left, left_exponent): (u128, i64), (right, right_exponent): (u128, i64), up: bool| {
+        cut(Wide::product(left, right), left_exponent.checked_add(right_exponent)?, up)
+    };
+    let (mut low, mut high) = ((1u128, 0i64), (1u128, 0i64));
+    let (mut base_low, mut base_high) = ((coefficient, exponent), (coefficient, exponent));
+    let mut left = times;
+    while left > 0 {
+        if left & 1 == 1 {
+            low = times_of(low, base_low, false)?;
+            high = times_of(high, base_high, true)?;
+        }
+        left >>= 1;
+        if left > 0 {
+            base_low = times_of(base_low, base_low, false)?;
+            base_high = times_of(base_high, base_high, true)?;
+        }
+    }
+    let first = round_wide(negative, Wide::from_u128(low.0), low.1)?;
+    let second = round_wide(negative, Wide::from_u128(high.0), high.1)?;
+    (first == second).then_some(first)
 }
 
 /// A magnitude cut to `precision` digits, down or up: `(coefficient, exponent)`.
@@ -964,7 +1021,7 @@ fn round(negative: bool, magnitude: Big, exponent: i64, sticky: bool) -> Result<
         exponent += dropped;
         if digit_count(&coefficient) > DIGITS {
             // Rounding up made 10^34, which is 10^33 one place up.
-            coefficient = ten_to(DIGITS - 1);
+            coefficient = ten_to(DIGITS - 1).into_owned();
             exponent += 1;
         }
     }
@@ -991,6 +1048,30 @@ fn round(negative: bool, magnitude: Big, exponent: i64, sticky: bool) -> Result<
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// trace: D50, D127. A power worked out in 256-bit bounds, when it gives one, is the exactly worked out power
+    /// rounded once, over many bases and powers.
+    #[test]
+    fn a_power_in_wide_bounds_is_the_correctly_rounded_one() {
+        let mut seed = 12345u64;
+        let mut quick = 0;
+        for round in 0..4000u64 {
+            seed = seed.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1_442_695_040_888_963_407);
+            let digits = 1 + (seed >> 40) % 34;
+            let coefficient = u128::from(seed >> 1) * u128::from(seed >> 7 | 1) % POWERS_OF_TEN[digits as usize];
+            let exponent = (seed % 13) as i64 - 8;
+            let times = 1 + round % 40;
+            let exact = HugeDecimal::new(Big::from_u128(coefficient).power(times), exponent * times as i64);
+            if let Some(found) = power_in_wide(coefficient, exponent, times, false) {
+                quick += 1;
+                assert_eq!(Ok(found), Decimal::rounded(&exact), "{coefficient}e{exponent} ** {times}");
+            }
+        }
+        // Nearly every one is worked out this way.
+        assert!(quick > 3500, "{quick} worked out in bounds");
+        let base = decimal("1428571428571428571428571428571428.57");
+        assert!(power_in_wide(base.coefficient, i64::from(base.exponent), 7, false).is_some());
+    }
 
     fn decimal(text: &str) -> Decimal {
         let (negative, rest) = match text.strip_prefix('-') {
