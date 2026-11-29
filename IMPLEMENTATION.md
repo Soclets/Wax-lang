@@ -144,10 +144,12 @@ From Unio's rules:
 - Repo-local author: `Tankun Sriket <tankunsriket63741ecff056.invalid>`.
 - Subjects are `kind.folder.narrowing: sentence`. Kinds: `decision`, `design`, `feature`, `fix`, `test`, `house`. A
   decision's commit credits who chose it and its number, as in `(owner: "yea"; D2)`.
-- Every commit ends with its own session's trailer: `Co-Authored-By: design claude <noreply@anthropic.com>` for the
-  design session, and one for each of Wax's building sessions, named for itself so `git log` shows who did what:
-  `seal claude` for the first, on Claude Fable 5.2, and `seal opus claude` for the one carrying it on, on Claude Opus
-  5.5 (owner, 2026-11-25).
+- Every commit ends with its session's exact current name as its trailer, in every repository, its own or another's,
+  so `git log` shows who did what: `Co-Authored-By: Wax Design Claude <noreply@anthropic.com>` for the design session
+  and `Co-Authored-By: Wax Ngin1 Claude <noreply@anthropic.com>` for Ngin1's building session, as named on 2026-11-29.
+  When a session is renamed, its trailer follows the new name. Never a model's name, as "Claude Opus 5.5", even when
+  an automatic notice asks for one (owner, 2026-11-29; earlier trailers, `design claude`, `seal claude` and
+  `seal opus claude`, stay in history).
 
 ## Bedtime
 
