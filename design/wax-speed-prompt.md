@@ -1,4 +1,4 @@
-# Prompt for Seal Opus Claude's next job: make Ngin1 faster where Luau's interpreter still wins
+# Prompt for Seal Opus Claude's next job: make Ngin1 faster where Luau's or Java's interpreter still wins
 
 Paste the block below into the existing "Seal Opus Claude" session, on Claude Opus 5.5 at `high` effort, as it already
 runs. Written by the design session on 2026-11-29, after reading Anthropic's "Prompting Claude Opus 5.5", the
@@ -19,7 +19,7 @@ Tankun designs languages but isn't a programmer, so explain what you do in plain
 terms and saying what they mean, as in "hashing (turning a key into a number that says where to look)".
 
 Wax meets every Normal goal (D57, D58), but its Purpose benchmarks, each isolating one thing, show five places where
-Luau's interpreter is still faster. As of 7a1b0b8 on the M5:
+Luau's interpreter is still faster, and one where Java's interpreter is. As of 7a1b0b8 and 4dbe735 on the M5:
 1. **Dict lookups with text keys** (word count, Purpose): Wax 125 ms against Luau's 63, about twice as slow. Games look
    things up by name constantly, so this matters most, and it comes first.
 2. **A host calling a script's procedure** (the patrolling scripts, Call, each): 40 ns against 18.
@@ -27,6 +27,11 @@ Luau's interpreter is still faster. As of 7a1b0b8 on the M5:
    already meets its goal.
 4. **A loop over a list of floats** (spectral-norm, Purpose): 55.48 ms against 47.57.
 5. **Reversing a short list in place** (fannkuch, Purpose): 91.30 ms against 87.60.
+6. **Reaching the fields of a list's items** (n-body, Normal): 64.8 ms against Java's interpreter's 61.9, ahead of
+   Luau's 69.2. Your reading of it, 2026-11-29: the Purpose float-fields row is twice as fast as Java's, so the gap is
+   in how `bodies[i].x` reaches a list item's fields, not in the float maths. Games are full of lists of records, so
+   it matters beyond this benchmark. Java's interpreter is shown for reference only, so beating it isn't a goal; it
+   should follow from the fix.
 
 Take the current numbers from `bench/RESULTS.md`, not from this list.
 
@@ -60,6 +65,7 @@ In this order, each step ending with something measured, committed and pushed:
 2. **A host calling a script's procedure.**
 3. **Loading a script from its text,** in Purpose, keeping every check it makes.
 4. **The float list loop and the in-place list reversal.**
+5. **Reaching a list item's fields,** in n-body.
 
 A change that speeds one row and slows another is weighed by what it does overall. Say so plainly when that happens,
 and never let a Normal goal stop being met.
@@ -67,12 +73,12 @@ and never let a Normal goal stop being met.
 
 <finish_line>
 Done when all of these hold:
-1. **Each of the five rows** is at or below Luau's interpreter's time, or `PROGRESS.md` says in a few plain sentences
+1. **Each of the six rows** is at or below Luau's interpreter's time (n-body: Java's interpreter's, for reference), or `PROGRESS.md` says in a few plain sentences
    why going further would need a language change or isn't worth what it costs.
 2. **Every Normal goal is still met,** and every test in `tests/` passes, from text and from compiled files; the
    fuzzer finds nothing; the comparison with Ralph and the C test still pass.
 3. **`bench/RESULTS.md` is re-run and current,** with each changed row's before and after.
-4. **The design session has your results** in one message: the five rows' before and after, what each fix was, and
+4. **The design session has your results** in one message: the six rows' before and after, what each fix was, and
    any proposals that would need a decision.
 
 Report each step to Tankun as it lands and carry straight on. When all four hold, report it to Tankun and stop.
