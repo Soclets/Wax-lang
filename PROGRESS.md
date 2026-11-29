@@ -413,7 +413,7 @@ The VM, and its optimizations (Building rule 5):
 
 ## Benchmarks
 
-`bench/RESULTS.md` has every number; it was re-run on 2026-11-29 after the big-number speed job, at 4d9db48, every goal met, with a table of its rows before and after.
+`bench/RESULTS.md` has every number; it was re-run on 2026-11-29 after the big-number speed job, at ff87459, every goal met, with a table of its rows before and after.
 
 In short, judged Normal against Normal (D58), against both of goal 1's bars, Luau's interpreter and, by D142,
 LuaJIT's interpreter (`luajit -joff`, running the Luau programs as they are):
@@ -520,7 +520,7 @@ From `design/wax-next-prompt.md`, each step committed and pushed:
 
 ## Plan from 2026-11-29 (seal opus claude): speed where Luau's interpreter still wins (Purpose rows)
 
-Before, from `bench/RESULTS.md` at 4dbe735 (Purpose, Wax against Luau's interpreter): word count 125 against 63 ms;
+Before, from `bench/RESULTS.md` at 3db86d9 (Purpose, Wax against Luau's interpreter): word count 125 against 63 ms;
 a host's call 40 against 18 ns; loading 69.65 against 10.79 µs; the float list loop 55.48 against 47.57 ms; the
 list reversal 91.30 against 87.60 ms; n-body Normal 64.8 ms against Java's interpreter's 61.9.
 
@@ -553,7 +553,7 @@ list reversal 91.30 against 87.60 ms; n-body Normal 64.8 ms against Java's inter
   by about 6% on the same instructions. Spectral Purpose about 13.7 ms (was about 46 by hand). Setting a list item,
   a key or a field to a plain number or `Bool` now reads the name's own register, with no copy first: fannkuch
   Purpose about 78 ms (was about 85), Normal about 97 ms (was 103).
-After, in the full run at 2cd351c (means of processes; Luau's interpreter now): word count Purpose 60.00 ms (62.39);
+After, in the full run at 2077535 (means of processes; Luau's interpreter now): word count Purpose 60.00 ms (62.39);
 a host's call 40 ns (18); loading Purpose 76.72 µs (13.26), unchanged in kind; the float loop 13.75 ms (46.25); the
 reversal 81.81 ms (88.57); n-body Normal 52.99 ms (71.10; Java's 63.24). Every Normal goal met.
 
@@ -579,7 +579,7 @@ A new benchmark, not speed work: where it shows Wax slow goes to the design sess
 - [x] **C35. The harness.** `report.rs`'s `pandemic()`: Wax, Luau, LuaJIT `-joff` and LuaJIT's JIT, Normal only, every
   day's counts checked against `bench/programs/pandemic.answer.txt` first; `--only pandemic` runs it alone. No Node or
   Java version: they'd be new programs, not cheap.
-- [x] **C36. `bench/RESULTS.md` re-run** at dc70531, every goal still met. Pandemic, Normal, means of processes: Wax
+- [x] **C36. `bench/RESULTS.md` re-run** at d097172, every goal still met. Pandemic, Normal, means of processes: Wax
   1,580 ms; Luau's interpreter 1,277 (Wax 124% of it); LuaJIT `-joff` 1,482; LuaJIT's JIT 567. Then one message to
   the design session.
 
@@ -595,15 +595,15 @@ person's record before a field of it is set while `person = town[pos: i]` still 
 
 ## Plan from 2026-11-29, later still (seal opus claude): speed on the pandemic simulator
 
-Before, at 38b6848: Wax 1,580 ms, Luau's interpreter 1,277 (124%). By hand, the same machine, means of 5 runs.
+Before, at 447f8f4: Wax 1,580 ms, Luau's interpreter 1,277 (124%). By hand, the same machine, means of 5 runs.
 
-- [x] **C37. Comparing a `one_of`'s cases** (6f91cf1). A third of the time was `eq` and `not_eq` on a person's state:
+- [x] **C37. Comparing a `one_of`'s cases** (439bb08). A third of the time was `eq` and `not_eq` on a person's state:
   `show.rs`'s `equal` put its first pair in a heap `Vec`, a trip to the system's allocator for every comparison. The
   first pair is now compared outside the list. Against a case written out with nothing inside, as `State.healthy`,
   `EqualCase` compares the bits, since such a case is always `PLAIN_CASE` and its number (the compiler and crossing
   both make it so), adding the one unit of work the general comparison counts, so steps are unchanged (test
   `d95_comparing_with_a_case_that_carries_nothing_counts_as_the_general_comparison`). 1.57 to 1.28 s.
-- [x] **C38. Fewer trips to the allocator** (5147c84). Freed rooms of 1 to 8 slots are kept, 16 of each size (about
+- [x] **C38. Fewer trips to the allocator** (425c6aa). Freed rooms of 1 to 8 slots are kept, 16 of each size (about
   4.6 KB a script at most, outside the cap, as the spare texts and number boxes are), and reused by records, cases,
   written-out lists, a list's growth to a small room, and copies; each kept room is exactly the room a new one would
   get, so every charge and refund is the same (test `d14_kept_room_is_charged_as_new_room_would_be`). A copy now adds
@@ -620,10 +620,10 @@ Before, at 38b6848: Wax 1,580 ms, Luau's interpreter 1,277 (124%). By hand, the 
   unless letting go early got at least as far with the same output (`letting_go_early_agrees`). A deliberate mistake,
   letting go one statement too soon, was caught by 299 fuzzed scripts and three of the library's tests. 1.18 to
   about 1.07 s by hand.
-- [x] **C40. `bench/RESULTS.md` re-run** at 21bfbee, every goal met, with a before-and-after table. Pandemic, Normal:
+- [x] **C40. `bench/RESULTS.md` re-run** at 89c8da4, every goal met, with a before-and-after table. Pandemic, Normal:
   Wax 1,183.79 ms against Luau's interpreter's 1,281.16, 92% (was 124%). Kept rooms inside the heap had slowed
   spectral Purpose about 2% by layout alone, and boxed they cost each new script a trip to the allocator; they're now
-  made when first needed and kept out of line (21bfbee). Then D186's run at 43ddf69: Wax 1,086.86 ms against
+  made when first needed and kept out of line (89c8da4). Then D186's run at 5ef49df: Wax 1,086.86 ms against
   1,282.25, 85%, every goal met, the six rows within 1%. One message to the design session each time.
 
 ## Plan from 2026-11-29, evening (seal opus claude): `Int` and `HugeInt` (D187, D188), then faster big numbers
@@ -634,12 +634,12 @@ Before, at 38b6848: Wax 1,580 ms, Luau's interpreter 1,277 (124%). By hand, the 
   `fuzz/` and this file; prose says "integer" for the type's values. Plain English "whole" stays (the whole
   expression, a number's whole part). The Unio translator still writes Unio's `Whole` and `be.Whole`, which Ralph
   reads. All 35 tests pass three ways; fuzzer, Ralph and the C test pass.
-- [x] **C42. The fixed set** (cbcd118, baseline e6bba0c in `bench/BIGNUM-BASELINE.md`): `bench/programs/bignum.TYPE.wax`
+- [x] **C42. The fixed set** (bdb7430, baseline 01b9296 in `bench/BIGNUM-BASELINE.md`): `bench/programs/bignum.TYPE.wax`
   and `.py` (and `bignum.hugeint.gmpy2.py`), Purpose, one operation (adding, multiplying, dividing, powers, showing
   as text) at one size, `run` taking operation × 100,000 + digits; `HugeInt` and `HugeDecimal` at 18, 300 and 3,000
   digits, `Decimal` at 6 and 34. Every engine's checksum must agree before its time counts. `wax-bench report --only
   bignum` runs it alone. Fixed: nothing added, dropped or changed after.
-- [x] **C43. Faster big numbers** (48bf829, 863d993, a1b8b4f, ccad7f9, 4d9db48), each fix after a profile, every answer
+- [x] **C43. Faster big numbers** (34e70bf, 4b28aef, 471bacc, c347aac, ff87459), each fix after a profile, every answer
   the same, tests checking each fast way against the plain one:
   - **Powers of ten kept** once worked out (`decimal.rs` `KEPT`, up to 10^2047; `big.rs` `KEPT_SPLITS`, the text
     splits 10^(9·2^level) to level 17): rounding, counting digits and showing as text rebuilt them every time.
@@ -655,15 +655,15 @@ Before, at 38b6848: Wax 1,580 ms, Luau's interpreter 1,277 (124%). By hand, the 
     a few long rows.
   - **A quick way for `+ - *` and `div`/`rem`** on `HugeInt`s and `+ - *` on `HugeDecimal`s (`small_int_operation`):
     each number looked at once, the same work counted before and after, anything else left to the general way.
-- [x] **C44. The fixed set and `bench/RESULTS.md` re-run** at 4e9ba80, every goal met, with the fixed set's before and
+- [x] **C44. The fixed set and `bench/RESULTS.md` re-run** at 6baa9e6, every goal met, with the fixed set's before and
   after: 27 of its 40 rows at or below Python's time (was 17). Furthest behind: showing a `HugeDecimal` as text (357%
   and 1,971% at 300 and 3,000 digits, see below), `HugeInt` adding at 18 and 300 digits (187%, 174%), and a 34-digit
   `Decimal` multiplied (154%). Slower than before: `Decimal` adding and multiplying by 1.5 to 4% (alternating runs
   agree), likely the quick way's one check before every number operation; `HugeDecimal` dividing at 18 digits varies
   270 to 360 ms run to run. **Earlier rows:** level or faster (the D155 `HugeDecimal` money sums 94.6 to 81.3 ms),
-  except `fib`, which runs none of the changed code but is 2 to 5% slower in alternating runs from 48bf829 on (31.2
-  to 31.7 ms at the rename, 32 to 33.9 after), code layout alone; the full runs gave 31.28 ms at 4d9db48 and 33.50 at
-  4e9ba80, against 32.41 before the job. Goal 1 still holds (92 to 99% of LuaJIT's interpreter). Not fixed: guessing at
+  except `fib`, which runs none of the changed code but is 2 to 5% slower in alternating runs from 34e70bf on (31.2
+  to 31.7 ms at the rename, 32 to 33.9 after), code layout alone; the full runs gave 31.28 ms at ff87459 and 33.50 at
+  6baa9e6, against 32.41 before the job. Goal 1 still holds (92 to 99% of LuaJIT's interpreter). Not fixed: guessing at
   layout isn't a fix. One message to the design session.
 
 **Where the gap to GMP comes from,** in plain words: GMP's multiplications at 3,000 digits are about ten times Wax's
@@ -795,7 +795,7 @@ C19 reuses the wordings a change with its type known already has. C20's, for D72
 
 422 wordings, taken from the code by `crates/wax-check-all/wordings.py` on 2026-11-26, after both of the design
 session's reviews (`design/wording-review-2026-11-26.md` and `-26b.md`) were built. The ones marked **(changed
-2026-11-26)** differ from the list the first review read (384d500), as that review and D157, D158 and D115 changed
+2026-11-26)** differ from the list the first review read (60d4717), as that review and D157, D158 and D115 changed
 them. The 29 marked **(new since the second review)** came after it, and were sent to the design session: refusals for
 what a type parameter's requirement doesn't allow, and the C API's host mistakes as the second review reworded them.
 `{…}` stands for what the message fills in; a `why:` held in a constant (as an `Int`'s and a `Float`'s range) isn't

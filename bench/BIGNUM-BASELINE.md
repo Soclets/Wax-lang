@@ -1,6 +1,6 @@
 # The big-number speed job's fixed set: the baseline
 
-Run by `wax-bench report --only bignum` at cbcd118, before any arithmetic changed (PROGRESS.md, C42). Purpose: each row is one operation on numbers of one size, over and over, every engine's checksum checked first. Means and least of 10 runs, after 2 warm-ups, each row one process.
+Run by `wax-bench report --only bignum` at bdb7430, before any arithmetic changed (PROGRESS.md, C42). Purpose: each row is one operation on numbers of one size, over and over, every engine's checksum checked first. Means and least of 10 runs, after 2 warm-ups, each row one process.
 
 ## Setup
 

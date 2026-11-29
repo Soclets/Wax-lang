@@ -78,8 +78,8 @@ HotSpot's bytecode interpreter alone (`java -Xint`), each program compiled by `j
 
 ## The big-number speed job of 2026-11-29: before and after
 
-The fixed set (`bench/programs/bignum.*`), Purpose, means of 10 runs: before at cbcd118 (`bench/BIGNUM-BASELINE.md`),
-after at 4e9ba80, with Python and `gmpy2` from this run. Every answer was checked against Python's before its time
+The fixed set (`bench/programs/bignum.*`), Purpose, means of 10 runs: before at bdb7430 (`bench/BIGNUM-BASELINE.md`),
+after at 6baa9e6, with Python and `gmpy2` from this run. Every answer was checked against Python's before its time
 counted. The fixes are in PROGRESS.md, C43: powers of ten kept once worked out, a `Decimal`'s powers and division in
 256-bit numbers, division by a power of ten through its reciprocal, no multiplying by one to line decimals up, text
 written straight into the text being made, powers from the top bit down, and a quicker way for `+ - *`, `div` and
