@@ -603,11 +603,13 @@ impl Report {
                 }
             }
             for engine in ENGINES.iter().filter(|engine| !engine.name.contains("warmed")) {
-                let driver =
+                // Only the engines with a patrol driver run it: Java has no scripts to load or pause.
+                let Ok(driver) =
                     std::fs::read_to_string(self.root.join(format!("bench/drivers/patrol.{}", engine.extension)))
-                        .unwrap_or_default()
-                        .replace("COUNT", &count.to_string())
-                        .replace("ROUNDS", &rounds.to_string());
+                else {
+                    continue;
+                };
+                let driver = driver.replace("COUNT", &count.to_string()).replace("ROUNDS", &rounds.to_string());
                 let file = self.scratch.join(format!("patrol.{}", engine.extension));
                 if std::fs::write(&file, driver).is_err() {
                     continue;
