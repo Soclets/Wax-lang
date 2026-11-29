@@ -15,7 +15,7 @@ on Wax, Luau, LuaJIT and Node, checks every answer, and writes `bench/RESULTS.md
 1. **Four parts work.** The `wax` library, the `wax` command, the fuzzer, and the Unio translator with the
    comparison against Ralph all work. The language server is an empty package.
 2. **Decisions built.** D1 to D178 are built (D178 only names this implementation Ngin1), except the language server's
-   parts and what's listed under "Not built yet" below. All 31 tests in `tests/` pass, from text and from compiled files.
+   parts and what's listed under "Not built yet" below. All 35 tests in `tests/` pass, from text and from compiled files.
 3. **The host's side** is built as D48 sketches, with an example game host in `crates/wax/tests/host.rs`.
 4. **The fuzzer** runs in the one command and by hand, and has never been left failing.
 5. **The comparison with Ralph** runs in the one command. No difference found.
@@ -33,7 +33,7 @@ on Wax, Luau, LuaJIT and Node, checks every answer, and writes `bench/RESULTS.md
 - [x] **C4. The Unio translator and the comparison with Ralph** (D19): `crates/wax-to-unio`, and
   `wax-fuzzer --ralph`.
 - [x] **C5. Benchmarks** (`bench/`): D57's seven and binary-trees, which D72 let join, in D58's kinds, against Luau
-  and Node; `bench/RESULTS.md`.
+  and Node, and D184's pandemic simulator, Normal, with no goal; `bench/RESULTS.md`.
 - [x] **C6. Performance work.** Every goal of D57 is met, Normal against Normal. See "Benchmarks" and
   `bench/RESULTS.md`.
 
@@ -563,6 +563,33 @@ reversal 81.81 ms (88.57); n-body Normal 52.99 ms (71.10; Java's 63.24). Every N
   the outer body's fields in registers across the inner loop was weighed and not built: making the view before the
   loop would fail where the plain loop doesn't when the inner loop runs no times, and would count steps
   differently, and it isn't needed now.
+
+## Plan from 2026-11-29, later (seal opus claude): the pandemic simulator, D184's eighth benchmark
+
+A new benchmark, not speed work: where it shows Wax slow goes to the design session, not into the VM.
+
+- [x] **C33. The Wax program and its driver.** `bench/programs/pandemic.normal.wax`; `wax-bench pandemic FILE DAYS
+  WARMUPS RUNS` opens the `germs` door, a list of `Germ` records (`#[derive(Wax)]`) from the one table in
+  `bench/src/main.rs`, and prints the whole answer, each line's end as `; `. Found on the way and fixed (rule 9): a
+  written-out list took "its items are held values" from its first item, so an empty `[]` that came to hold lists
+  never freed them, about 4 MB a simulated day; now from its type (test `d14_an_empty_list_frees_the_lists_it_comes_to_hold`).
+- [x] **C34. The Luau program and its driver.** `bench/programs/pandemic.normal.luau`, plain Lua, states as strings;
+  `bench/drivers/pandemic.luau` is handed the germs as `GERMS`, written by `luau_germs()` from the same table. Same
+  600 lines as Wax, and runs on LuaJIT as it is.
+- [x] **C35. The harness.** `report.rs`'s `pandemic()`: Wax, Luau, LuaJIT `-joff` and LuaJIT's JIT, Normal only, every
+  day's counts checked against `bench/programs/pandemic.answer.txt` first; `--only pandemic` runs it alone. No Node or
+  Java version: they'd be new programs, not cheap.
+- [ ] **C36. `bench/RESULTS.md` re-run,** then one message to the design session.
+
+**The germs,** picked so each plays out as D184 says (catchiness, days before symptoms, deadliness, days immunity
+lasts): flu 0.3, 2, 0.002, 365, about 92% infected, 27 dead; plague 0.6, 1, 0.3, 400, 3,538 dead, gone by day 140;
+cold 0.25, 1, 0.0, 30, still about 700 infected at once on day 200, in waves.
+
+**Where Wax's time goes** (profile, by hand, about 1.55 s a run against Luau's 1.28): about a third under `eq` and
+`not_eq` on a person's state, where `show.rs`'s `equal` makes a work list on the heap for every comparison, even with
+a plain case on one side; about a third in the system's allocator (new case values such as `State.infected[days: d +
+1]` each day, the 10,000 cell lists made daily, and this macOS's allocator reading the clock); about 7% copying a
+person's record before a field of it is set while `person = town[pos: i]` still holds it (copy-on-write).
 
 ## Questions for the design session
 
