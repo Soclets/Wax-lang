@@ -734,3 +734,21 @@ fn d14_an_empty_list_frees_the_lists_it_comes_to_hold() {
     assert_eq!(fast, "1");
     assert_eq!(fast, plain);
 }
+
+// trace: D95, D14. `eq` and `not_eq` against a case with nothing inside, on either side, give what the general
+// comparison gives, and a script runs out of steps at the same place either way.
+#[test]
+fn d95_comparing_with_a_case_that_carries_nothing_counts_as_the_general_comparison() {
+    let cases = "one_of State\n    healthy\n    sick[days: Whole]\n    dead\nend\nmut states: List<State> = []\nfor i from 1 to 30\n    if i rem.floor 3 eq 0\n        states.add(State.healthy)\n    elif i rem.floor 3 eq 1\n        states.add(State.sick[days: i])\n    else\n        states.add(State.dead)\n    end\nend\nmut well = 0\nmut alive = 0\nmut sick = 0\nfor_each state in states\n    if state eq State.healthy\n        well = well + 1\n    end\n    if State.dead not_eq state\n        alive = alive + 1\n    end\n    if state eq State.sick[days: 4]\n        sick = sick + 1\n    end\nend\nshow_msg(\"{well} {alive} {sick}\")\n";
+    let (fast, plain) = both_ways(cases, 1_000_000);
+    assert_eq!(fast, "10 20 1");
+    assert_eq!(fast, plain);
+    let mut stopped = 0;
+    for steps in (100..800).step_by(7) {
+        let (fast, plain) = both_ways(cases, steps);
+        assert_eq!(fast, plain, "with {steps} steps");
+        stopped += usize::from(fast != "10 20 1");
+    }
+    // Some of those limits stop it partway, and some let it finish.
+    assert!(stopped > 0 && stopped < 100, "{stopped} stopped");
+}

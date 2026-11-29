@@ -206,8 +206,11 @@ pub fn equal(
     layouts: &[Layout],
     work: &mut u64,
 ) -> Result<bool, HeapError> {
-    let mut pending = vec![(left, right, type_id)];
-    while let Some((left, right, type_id)) = pending.pop() {
+    // The first pair is compared outside the list of what's left to do, so comparing values with nothing inside, as
+    // two cases of a `one_of` with no values, never asks the system for memory: an empty `Vec` holds none.
+    let mut pending: Vec<(u64, u64, TypeId)> = Vec::new();
+    let mut first = Some((left, right, type_id));
+    while let Some((left, right, type_id)) = first.take().or_else(|| pending.pop()) {
         *work = work.saturating_add(1);
         let same = match types.get(type_id) {
             Type::Measured { base, .. } => {

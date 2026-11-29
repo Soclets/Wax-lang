@@ -3431,6 +3431,20 @@ impl<'p> Compiler<'p> {
         }
     }
 
+    /// When one side of a comparison is a `one_of`'s case written out with nothing inside, as `State.healthy`: the
+    /// other side, and the case's number. Writing a case out runs nothing, so leaving it unevaluated changes nothing.
+    fn against_plain_case<'e>(&self, left: &'e Expression, right: &'e Expression) -> Option<(&'e Expression, u16)> {
+        [(right, left), (left, right)].into_iter().find_map(|(written, other)| {
+            let ExpressionKind::BuildCase { case, .. } = &written.kind else { return None };
+            if !matches!(self.kind(written.type_id), Type::OneOf(_))
+                || !self.fields_of(written.type_id, *case).is_empty()
+            {
+                return None;
+            }
+            Some((other, u16::try_from(*case).ok()?))
+        })
+    }
+
     /// trace: D95. Two bigger values are equal when their contents are.
     fn compare_contents(
         &mut self,
@@ -3440,6 +3454,17 @@ impl<'p> Compiler<'p> {
         whole: &Expression,
         to: Register,
     ) {
+        if !self.plain
+            && let Some((value, case)) = self.against_plain_case(left, right)
+        {
+            let value = self.value(value);
+            self.place = whole.place;
+            self.emit(Instruction::EqualCase { to, value, case });
+            if operator == BinaryOperator::NotEqual {
+                self.emit(Instruction::Not { to, from: to });
+            }
+            return;
+        }
         let compared = self.program.types.resolve(left.type_id).0;
         let (left, right) = (self.value(left), self.value(right));
         let pair = self.allocate_many(2);

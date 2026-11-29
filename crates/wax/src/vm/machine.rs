@@ -360,6 +360,12 @@ fn rare_instruction(
             let list = make_range(numbers, inclusive, heap).map_err(stop)?;
             set(registers, to, list)?;
         }
+        Instruction::EqualCase { to, value, case } => {
+            // trace: D95, D14. One pair compared, counted as one unit of work, as the general comparison counts it.
+            heap.work = heap.work.saturating_add(1);
+            let same = get(registers, value)? == PLAIN_CASE | u64::from(case);
+            set(registers, to, u64::from(same))?;
+        }
         Instruction::EqualValues { to, left, site } => {
             let right = left.wrapping_add(1);
             let same =
@@ -1993,6 +1999,7 @@ pub fn run(
             // in a function of their own, so the loop's own machine code stays small and its hot paths fast.
             Instruction::MakeRange { .. }
             | Instruction::EqualValues { .. }
+            | Instruction::EqualCase { .. }
             | Instruction::PowerWhole { .. }
             | Instruction::PowerFloat { .. }
             | Instruction::Maths { .. }

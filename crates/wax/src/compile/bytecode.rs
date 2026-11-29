@@ -869,6 +869,14 @@ pub enum Instruction {
         base: Register,
         total: Register,
     },
+    /// `eq` between a `one_of` value, in `value`, and one of its cases that carries nothing, numbered `case`: such a
+    /// case is always kept as `PLAIN_CASE` with its number, so the two are equal exactly when the bits are. One pair
+    /// compared, one unit of work, as `EqualValues` counts it (D95, D14).
+    EqualCase {
+        to: Register,
+        value: Register,
+        case: u16,
+    },
 }
 
 /// One piece of a text being joined: one of the script's own texts, or a value in a register.
