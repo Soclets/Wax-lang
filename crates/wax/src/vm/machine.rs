@@ -737,6 +737,43 @@ fn append_whole(text: &mut String, value: i64) {
     }
 }
 
+/// Copies a record's fields, as many in `to` as in `from`: up to 16 with plain stores the compiler writes out in
+/// place, since copying so few through the system's memory copy costs more than the values themselves (D140).
+#[inline]
+fn copy_values(to: &mut [u64], from: &[u64]) {
+    fn fixed<const N: usize>(to: &mut [u64], from: &[u64]) -> bool {
+        match (to.first_chunk_mut::<N>(), from.first_chunk::<N>()) {
+            (Some(to), Some(from)) => {
+                *to = *from;
+                true
+            }
+            _ => false,
+        }
+    }
+    let copied = match from.len() {
+        1 => fixed::<1>(to, from),
+        2 => fixed::<2>(to, from),
+        3 => fixed::<3>(to, from),
+        4 => fixed::<4>(to, from),
+        5 => fixed::<5>(to, from),
+        6 => fixed::<6>(to, from),
+        7 => fixed::<7>(to, from),
+        8 => fixed::<8>(to, from),
+        9 => fixed::<9>(to, from),
+        10 => fixed::<10>(to, from),
+        11 => fixed::<11>(to, from),
+        12 => fixed::<12>(to, from),
+        13 => fixed::<13>(to, from),
+        14 => fixed::<14>(to, from),
+        15 => fixed::<15>(to, from),
+        16 => fixed::<16>(to, from),
+        _ => false,
+    };
+    if !copied {
+        to.copy_from_slice(from);
+    }
+}
+
 /// The fewest registers a task's stack has.
 const MIN_STACK: usize = 32;
 
@@ -2437,7 +2474,7 @@ pub fn run(
                     Err(error) => return Err((Stop::from(error), pc)),
                 };
                 match registers.get_mut(start..start + fields.len()) {
-                    Some(registers) => registers.copy_from_slice(fields),
+                    Some(registers) => copy_values(registers, fields),
                     None => return Err(broken("a record unpacked outside its frame", pc)),
                 }
             }
@@ -2456,7 +2493,7 @@ pub fn run(
                 };
                 let start = usize::from(first);
                 match registers.get_mut(start..start + fields.len()) {
-                    Some(registers) => registers.copy_from_slice(fields),
+                    Some(registers) => copy_values(registers, fields),
                     None => return Err(broken("a record unpacked outside its frame", pc)),
                 }
             }
@@ -2472,7 +2509,7 @@ pub fn run(
                     .and_then(|place| heap.item_fields_to_write(list_handle, place))
                     .and_then(|fields| {
                         let from = registers.get(start..start + fields.len())?;
-                        fields.copy_from_slice(from);
+                        copy_values(fields, from);
                         Some(())
                     });
                 if written.is_some() {
@@ -2492,7 +2529,7 @@ pub fn run(
                     // The list alone holds the item, so the record's fields are written straight into it.
                     match heap.get_mut(item) {
                         Ok(Object::Record { fields, .. }) => match registers.get(start..start + fields.len()) {
-                            Some(registers) => fields.copy_from_slice(registers),
+                            Some(registers) => copy_values(fields, registers),
                             None => return Err(broken("a record packed from outside its frame", pc)),
                         },
                         Ok(_) => return Err(broken("a handle that should lead to a record", pc)),

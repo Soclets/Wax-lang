@@ -553,6 +553,12 @@ list reversal 91.30 against 87.60 ms; n-body Normal 64.8 ms against Java's inter
   by about 6% on the same instructions. Spectral Purpose about 13.7 ms (was about 46 by hand). Setting a list item,
   a key or a field to a plain number or `Bool` now reads the name's own register, with no copy first: fannkuch
   Purpose about 78 ms (was about 85), Normal about 97 ms (was 103).
+- [x] **C32. Reaching a list item's fields (n-body Normal).** A fifth of the time was copying an item's fields into
+  registers and back through the system's memory copy, four calls a pair of bodies; a record of up to 16 fields is
+  now copied with plain stores. n-body Normal about 50.6 ms (was 64.5; Java's interpreter 61.9, Luau's 69.2). Keeping
+  the outer body's fields in registers across the inner loop was weighed and not built: making the view before the
+  loop would fail where the plain loop doesn't when the inner loop runs no times, and would count steps
+  differently, and it isn't needed now.
 
 ## Questions for the design session
 
