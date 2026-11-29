@@ -720,3 +720,17 @@ fn d17_a_summing_loop_runs_and_stops_as_its_two_instructions_would() {
         assert_eq!(fast, plain, "with {steps} steps");
     }
 }
+
+// trace: D14, D15. A list written as an empty `[]` that later holds lists frees them with itself, and frees an item
+// it replaces: built and dropped 100 times, or replaced 20,000 times, it stays far inside a 1 MB cap.
+#[test]
+fn d14_an_empty_list_frees_the_lists_it_comes_to_hold() {
+    let built = "proc grid -> List<List<Whole>>\n    mut cells: List<List<Whole>> = []\n    for unused cell from 1 to 1000\n        cells.add([])\n    end\n    for i from 1 to 1000\n        cells[pos: i].add(i)\n    end\n    return cells\nend\nmut total = 0\nfor unused round from 1 to 100\n    cells = grid()\n    total = total + cells.len\nend\nshow_msg(\"{total}\")\n";
+    let (fast, plain) = both_ways(built, 10_000_000);
+    assert_eq!(fast, "100000");
+    assert_eq!(fast, plain);
+    let replaced = "mut cells: List<List<Whole>> = []\ncells.add([0])\nfor i from 1 to 20000\n    cells[pos: 1] = [i, i]\nend\nshow_msg(\"{cells.len}\")\n";
+    let (fast, plain) = both_ways(replaced, 10_000_000);
+    assert_eq!(fast, "1");
+    assert_eq!(fast, plain);
+}

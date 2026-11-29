@@ -2799,7 +2799,12 @@ impl<'p> Compiler<'p> {
                     self.too_big("lists written out with more than 65,000 items");
                     return false;
                 };
-                let references = items.first().is_some_and(|item| self.is_reference(item.type_id));
+                // Whether the list's items are held values comes from its type, not its first item: an empty `[]`
+                // that later holds lists or records must free them when it's freed, and when one is replaced.
+                let references = match self.kind(expression.type_id) {
+                    Type::List { item, .. } | Type::Array { item, .. } => self.is_reference(*item),
+                    _ => items.first().is_some_and(|item| self.is_reference(item.type_id)),
+                };
                 let base = self.allocate_many(u32::from(count));
                 for (item, slot) in items.iter().zip(base..) {
                     self.held_into(item, slot);
