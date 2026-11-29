@@ -6,7 +6,7 @@ examples in Wax's syntax (README).
 | Type | What it holds | At the doors, in Rust |
 |---|---|---|
 | `Int` | a 64-bit signed integer, stopping with a failed check on overflow (D187, Unio D46) | `i64` |
-| `HugeWhole` | a whole number of any size, limited only by the script's memory cap (D14, D115) | a big integer, the building session's choice |
+| `HugeInt` | an integer of any size, negatives included, limited only by the script's memory cap (D14, D115) | a big integer, the building session's choice |
 | `Decimal` | an IEEE 754 decimal128 number: 34 decimal digits, exact for numbers written with that many, rounding past them (D116) | the building session's choice |
 | `HugeDecimal` | a decimal number of any size, exact (D116) | the building session's choice |
 | `Float` | an IEEE 754 binary64 number, with `~` on inexact literals and Unio's rules for showing, rounding and comparing (Unio D155, D157, D175 to D184) | `f64` |
@@ -19,9 +19,9 @@ examples in Wax's syntax (README).
 - **A number with a point is a `Float`, and one without is an `Int`** (Unio D180), so a worked-out type is never in
   doubt for a literal: `speed = 2.0` makes a `Float`.
 - **`Int` and `Float` don't mix quietly:** `be.Float(lives) * speed` (Unio D162).
-- **An `Int` becomes a `HugeWhole` by itself,** since it always fits exactly, as in `cookies + clicks`; a `HugeWhole`
-  becomes an `Int` only through `be.Int`, failing with `too_big` when it doesn't fit, and a `HugeWhole` and a
-  `Float` don't mix quietly (D115). A number written too big for an `Int` is a `HugeWhole` where one is wanted, and
+- **An `Int` becomes a `HugeInt` by itself,** since it always fits exactly, as in `cookies + clicks`; a `HugeInt`
+  becomes an `Int` only through `be.Int`, failing with `too_big` when it doesn't fit, and a `HugeInt` and a
+  `Float` don't mix quietly (D115). A number written too big for an `Int` is a `HugeInt` where one is wanted, and
   refused elsewhere (D115).
 - **A `Decimal` counts in tens,** so `0.1` is exactly 0.1. It holds 34 digits; past them it rounds, nearest with ties
   to even, and `/` rounds the same way. It never shows `~`, since what it shows is always exactly what it holds (D124).
@@ -29,11 +29,11 @@ examples in Wax's syntax (README).
   `3.00 eq 3.0` (D125). A `HugeDecimal` never rounds on `+`, `-` or
   `*`, and its `/` gives the exact answer or stops, as `/` on an `Int` does (D116, Unio D70, D155).
 - **Where it always fits, a number becomes the bigger type by itself:** an `Int` into a `Decimal` or `HugeDecimal`,
-  a `HugeWhole` into a `HugeDecimal`, and a `Decimal` into a `HugeDecimal`. Every other way is written with `be.` and
+  a `HugeInt` into a `HugeDecimal`, and a `Decimal` into a `HugeDecimal`. Every other way is written with `be.` and
   can fail, and a `Float` mixes quietly with none of them (D116).
 - **A number written with a point is a `Decimal` or `HugeDecimal` where one is wanted,** exactly as written, the other
   side of an operator included, so `gold + 0.5` and `gold > 0.5` just work with `gold` a `Decimal`; likewise a whole
-  number too big for an `Int` beside a `HugeWhole` (D116, D119).
+  number too big for an `Int` beside a `HugeInt` (D116, D119).
 - **Text counts graphemes by default,** what a person sees as one character: `.len` counts them, and `[pos:]`,
   `[offset:]` and `for_each` each give one grapheme as a `Text`. `.len.ucp` counts Unicode code points and `.len.bytes`
   UTF-8 bytes. Each Wax version pins one Unicode version (D65, D66).
@@ -343,7 +343,7 @@ show_msg("Speed: {speed, places: 2}")       // Speed: 0.30
 - **`be.Text` takes any value,** shown as it's written (D100).
 - **The new number types take these operations** (D127):
 
-  | | `HugeWhole` | `Decimal` | `HugeDecimal` |
+  | | `HugeInt` | `Decimal` | `HugeDecimal` |
   |---|---|---|---|
   | `+`, `-`, `*`, comparisons | yes | yes | yes, exact |
   | `/` | exact or stops, as on an `Int` | rounds to 34 digits | exact or stops |
@@ -354,10 +354,10 @@ show_msg("Speed: {speed, places: 2}")       // Speed: 0.30
   | `lerp` | no | yes | no |
   | the angle built-ins | no | no | no |
 
-- **Between the number types,** `be.` converts every way that isn't automatic (D126): into an `Int` or `HugeWhole`
+- **Between the number types,** `be.` converts every way that isn't automatic (D126): into an `Int` or `HugeInt`
   from a decimal, saying how it rounds, as `be.Int.floor(price)`, as from a `Float`, failing with `too_big` when it
   doesn't fit, as `be.Int(huge)` does; into a `Decimal` from a `HugeDecimal`, rounding to 34 digits; into a `Float`
   from a decimal, to the nearest `Float`; and into a `Decimal` from a `Float` with `be.Decimal.shown`, the number the
   `Float` shows, or `be.Decimal.nearest`, the nearest to what it holds, a bare `be.Decimal` on a `Float` refused.
-  `be.HugeWhole`, `be.Decimal` and `be.HugeDecimal` read text as `be.Int` does, failing with `not_a_number`.
+  `be.HugeInt`, `be.Decimal` and `be.HugeDecimal` read text as `be.Int` does, failing with `not_a_number`.
 - **Any other conversion is refused,** as text into a list, or an `Int` into a `Bool` (D101).

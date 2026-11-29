@@ -5775,3 +5775,19 @@ nothing to convert between, and ranged numbers say "never negative" where it mat
 **Tankun's words.** With a screenshot defining whole numbers as 0, 1, 2 and up, Tankun noticed that `Whole` holds
 negatives. Then "Not really, `Int` changes the machine representation", "Or... Just one thing? `Int`? As i64?"; asked
 "I recommend it: one type, `Int`, as `i64`, replacing `Whole`.", the owner chose: "Y"
+
+## D188. `HugeWhole` is renamed `HugeInt`
+
+2026-11-29.
+
+**Chosen.** Wax's integer of any size is called **`HugeInt`**, in place of `HugeWhole` (D115), to match `Int` (D187).
+Nothing else about it changes: it holds an integer of any size, negatives included, exactly, limited only by the
+script's memory cap (D14). `be.HugeWhole` becomes `be.HugeInt`. Decisions before this one keep the name `HugeWhole`.
+
+**Weighed.**
+- Keeping `HugeWhole`, which has the same problem D187 fixed for `Whole`: it holds negatives, and whole numbers don't.
+
+**Why this won.** The pair reads as what they are: an `Int`, and a huge one.
+
+**Tankun's words.** On whether `HugeWhole` should become `HugeInt`: asked "It holds negatives too, so it has the same
+naming problem `Whole` had. I recommend yes.", the owner chose: "`HugeInt`. shouldn't it be a prompt?"
