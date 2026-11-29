@@ -1,12 +1,12 @@
 record Enemy
     name: Text
-    hp: Whole
+    hp: Int
 
     proc is_alive[enemy: Enemy] -> Bool
         return enemy.hp > 0
     end
 
-    proc size[enemy: Enemy] -> Whole
+    proc size[enemy: Enemy] -> Int
         return enemy.hp div.floor 10
     end
 end
@@ -15,7 +15,7 @@ one_of Tree
     leaf
     node[left: Tree, right: Tree]
 
-    proc size[tree: Tree] -> Whole
+    proc size[tree: Tree] -> Int
         match tree
             case leaf
                 return 1

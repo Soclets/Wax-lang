@@ -25,7 +25,7 @@ where `name` is the variable's name and `value` its value. `mut`, `unused` and `
   meant: a typo such as `tires = tries + 1` is caught this way (D2, Unio D54).
 - **`unused` marks a variable that's never read on purpose,** so it isn't refused, and reading it later is refused.
   Throwing a value away is the same: give it a name and mark it `unused` (D3).
-- **The same holds for parameters and `for_each` variables,** as `proc on_hit[unused amount: Whole]` and `for_each
+- **The same holds for parameters and `for_each` variables,** as `proc on_hit[unused amount: Int]` and `for_each
   unused round in …`, and to a `for_each`'s `at` variable, as `at key unused item` (D86); a `case` instead takes out
   only the values it reads (D61).
 
@@ -76,7 +76,7 @@ enemies[pos: i].hp = _ - 1
 
 A name is lowercase English letters `a` to `z`, digits, and `_` between words, starting with a letter: `player2`,
 `hp_max`, `get_service`. No capitals, and `_` never at the start or end, nor two in a row (D24, Unio D99). Types are
-capitalised, as `Whole` and `List`, so a capital always means a type (D24). A type's name has no `_`, and letters
+capitalised, as `Int` and `List`, so a capital always means a type (D24). A type's name has no `_`, and letters
 beyond plain English, as in `café`, are refused in any name for now (D93).
 
 - **There's no `$`** (D7).

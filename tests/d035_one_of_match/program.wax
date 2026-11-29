@@ -1,7 +1,7 @@
 one_of Event
     idle
-    hurt[amount: Whole]
-    healed[amount: Whole, by: Text]
+    hurt[amount: Int]
+    healed[amount: Int, by: Text]
 end
 
 mut hp = 30

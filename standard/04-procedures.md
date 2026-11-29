@@ -13,7 +13,7 @@ where `name` is the procedure's name, `parameters` its parameters separated by c
 as they are (D20, D21, D45).
 
 ```
-proc on_hit[points: Whole]
+proc on_hit[points: Int]
     score = score + points
 end
 
@@ -22,9 +22,9 @@ proc average[a: Float, b: Float] -> Float
 end
 ```
 
-- **Each parameter is its name, `:` and its type,** as `points: Whole`; a parameter with no type is refused (D21, D81).
+- **Each parameter is its name, `:` and its type,** as `points: Int`; a parameter with no type is refused (D21, D81).
 - **Parameters that share a type can be grouped,** their names listed and the type written once after them, with a
-  space on each side of that `:` since it covers the whole group: `[hp, amount, times : Whole, source: Text]`. A
+  space on each side of that `:` since it covers the whole group: `[hp, amount, times : Int, source: Text]`. A
   group's `:` without the spaces, and a single name's with them, are refused, with the respaced header as the fix
   (D88).
 - **`-> Type` is written whenever the procedure gives back a value,** and left off when it gives back none (D81).
@@ -50,7 +50,7 @@ proc first<?Item>[items: List<?Item>] -> Maybe<?Item>
     return Maybe.none
 end
 
-top = first([3, 12, 7])           // ?Item is Whole
+top = first([3, 12, 7])           // ?Item is Int
 name = first(["Ann", "Bo"])       // ?Item is Text
 ```
 
@@ -74,8 +74,8 @@ proc largest<?Item: Number>[a: ?Item, b: ?Item] -> ?Item
 end
 ```
 
-- **`Number`,** the first built-in requirement: `Whole`, `Float`, `HugeWhole`, `Decimal` and `HugeDecimal`, with `+`,
-  `-`, `*`, `/`, `<`, `>`, `at_least`, `at_most`, `abs`, `min` and `max`. One call's `?Item` is one type, so `Whole`
+- **`Number`,** the first built-in requirement: `Int`, `Float`, `HugeWhole`, `Decimal` and `HugeDecimal`, with `+`,
+  `-`, `*`, `/`, `<`, `>`, `at_least`, `at_most`, `abs`, `min` and `max`. One call's `?Item` is one type, so `Int`
   and `Float` still don't mix (D16). Values with units aren't among them (D166).
 - **A script can write its own requirements,** listing methods a type must have, so a generic can call them (D166).
 
@@ -84,7 +84,7 @@ end
 
 ```
 requirement Scored
-    proc score[item: ?Self] -> Whole
+    proc score[item: ?Self] -> Int
 end
 ```
 
@@ -177,7 +177,7 @@ Unio D25). A `defaults` line may follow it, giving a value for a labelled argume
 would write it (D42):
 
 ```
-proc heal[hp: Whole, amount: Whole, times: Whole] -> Whole
+proc heal[hp: Int, amount: Int, times: Int] -> Int
     labels [amount as by, times as times]
     defaults [times: 1]
     return hp + amount * times

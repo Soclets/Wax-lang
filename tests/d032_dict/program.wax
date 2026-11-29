@@ -1,4 +1,4 @@
-mut stock: Dict<key: Text, value: Whole> = ["sword": 1, "potion": 3]
+mut stock: Dict<key: Text, value: Int> = ["sword": 1, "potion": 3]
 stock[key: "potion"] = 4
 stock[key: "shield"] = 2
 potions = stock[key: "potion"] ?? 0

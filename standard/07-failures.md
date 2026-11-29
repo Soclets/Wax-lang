@@ -4,7 +4,7 @@ A failure is something a procedure can give back instead of its result, and ever
 with it, as in Unio (D22, Unio D23). Unio's standard, chapter 8, has the rules in full.
 
 ```
-guess = be.Whole(typed) ?? 0
+guess = be.Int(typed) ?? 0
 save(game) ?? ignore
 load_level(name) ?? crash
 best = load_best() otherwise
@@ -65,7 +65,7 @@ group.handler level_failed
         case broken
             instead 1
     end
-    _::start_at[level: Whole]
+    _::start_at[level: Int]
         case not_found
             instead level
         case broken
@@ -84,7 +84,7 @@ end
   kinds of its name (D110).
 - **Each member is declared as `_::name`,** `_` being the group it's inside (D110, D179).
 - **`handles [ … ]`,** an optional first line, lists the procedures the group is for: any that can fail, the
-  script's own, narrowed ones as `spawn.boss`, the host's doors, and built-ins as `be.Whole` (D129). Right after a
+  script's own, narrowed ones as `spawn.boss`, the host's doors, and built-ins as `be.Int` (D129). Right after a
   call to one of them, `_::start_over` reaches into the groups that handle it, `_` being the group assumed from the
   call (D179); if two such groups both have that member, the short form is refused there (D110).
 - **The full form, `level_failed::start_over`, works anywhere** (D110). A `::` with nothing on its left is refused

@@ -49,7 +49,7 @@ where `opening line` is the block's first line and `body` its statements.
 - **A missing `end` is reported naming the block it should close,** as in "the `while` on line 3 has no `end`" (D20).
 
 ```
-proc on_hit[amount: Whole]
+proc on_hit[amount: Int]
     for_each enemy in enemies
         if amount > enemy.hp
             show_msg("{enemy.name} falls")
@@ -73,7 +73,7 @@ other indentation is refused, with the corrected line as the fix (D106).
 - **Spacing is fixed,** as Unio's table has it (Unio's standard, chapter 2), with one space on each side of operators,
   `->` and `!` included, and none inside brackets; a mistake is refused with the corrected line as the fix
   (D63, Unio D98, D100). The one exception is a parameter group's type, which has a space on each side of its `:`, as
-  `[hp, amount : Whole]` (D88).
+  `[hp, amount : Int]` (D88).
 - **`//` comments to the end of the line,** with one space before it after code, as `x = 1 // hi`; `x = 1// hi` is
   refused, with the spaced line as the fix (D63, D91, Unio D74).
 - **A comment on a line of its own is indented like the line after it,** inside an open bracket too (D63, D91, Unio

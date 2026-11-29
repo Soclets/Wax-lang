@@ -1,13 +1,13 @@
-proc doubled[n: Whole] -> Whole
+proc doubled[n: Int] -> Int
     return n * 2
 end
 
-proc after_armor[damage: Whole, armor: Whole] -> Whole
+proc after_armor[damage: Int, armor: Int] -> Int
     labels [armor as minus]
     return max(damage - armor, 0)
 end
 
-proc as_label[damage: Whole] -> Text
+proc as_label[damage: Int] -> Text
     return "-{damage} hp"
 end
 

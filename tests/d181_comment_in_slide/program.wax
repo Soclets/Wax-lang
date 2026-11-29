@@ -1,8 +1,8 @@
-proc doubled[n: Whole] -> Whole
+proc doubled[n: Int] -> Int
     return n * 2
 end
 
-proc as_label[amount: Whole] -> Text
+proc as_label[amount: Int] -> Text
     return "+{amount} hp"
 end
 

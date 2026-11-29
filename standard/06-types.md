@@ -1,11 +1,11 @@
 # 6. Types
 
-Wax's types are Unio's, with Unio's rules for them (D16). Unio's standard, chapter 7, has them in full; read its
+Wax's types are Unio's, with Unio's rules for them (D16), except that Unio's `Int` is called `Int` in Wax (D187). Unio's standard, chapter 7, has them in full; read its
 examples in Wax's syntax (README).
 
 | Type | What it holds | At the doors, in Rust |
 |---|---|---|
-| `Whole` | a 64-bit signed whole number, stopping with a failed check on overflow (Unio D15, D46) | `i64` |
+| `Int` | a 64-bit signed integer, stopping with a failed check on overflow (D187, Unio D46) | `i64` |
 | `HugeWhole` | a whole number of any size, limited only by the script's memory cap (D14, D115) | a big integer, the building session's choice |
 | `Decimal` | an IEEE 754 decimal128 number: 34 decimal digits, exact for numbers written with that many, rounding past them (D116) | the building session's choice |
 | `HugeDecimal` | a decimal number of any size, exact (D116) | the building session's choice |
@@ -16,24 +16,24 @@ examples in Wax's syntax (README).
 | `Array<T>[len: n]` | exactly `n` `T`s (Unio D167) | `Vec` |
 
 - **A number never starts with a leading zero,** as `007`; `0` itself and `0.5` are fine (D93).
-- **A number with a point is a `Float`, and one without is a `Whole`** (Unio D180), so a worked-out type is never in
+- **A number with a point is a `Float`, and one without is an `Int`** (Unio D180), so a worked-out type is never in
   doubt for a literal: `speed = 2.0` makes a `Float`.
-- **`Whole` and `Float` don't mix quietly:** `be.Float(lives) * speed` (Unio D162).
-- **A `Whole` becomes a `HugeWhole` by itself,** since it always fits exactly, as in `cookies + clicks`; a `HugeWhole`
-  becomes a `Whole` only through `be.Whole`, failing with `too_big` when it doesn't fit, and a `HugeWhole` and a
-  `Float` don't mix quietly (D115). A number written too big for a `Whole` is a `HugeWhole` where one is wanted, and
+- **`Int` and `Float` don't mix quietly:** `be.Float(lives) * speed` (Unio D162).
+- **An `Int` becomes a `HugeWhole` by itself,** since it always fits exactly, as in `cookies + clicks`; a `HugeWhole`
+  becomes an `Int` only through `be.Int`, failing with `too_big` when it doesn't fit, and a `HugeWhole` and a
+  `Float` don't mix quietly (D115). A number written too big for an `Int` is a `HugeWhole` where one is wanted, and
   refused elsewhere (D115).
 - **A `Decimal` counts in tens,** so `0.1` is exactly 0.1. It holds 34 digits; past them it rounds, nearest with ties
   to even, and `/` rounds the same way. It never shows `~`, since what it shows is always exactly what it holds (D124).
   It keeps its trailing zeros as IEEE decimal128 does, so `1.50 + 1.50` shows `3.00`; `eq` compares amounts, so
   `3.00 eq 3.0` (D125). A `HugeDecimal` never rounds on `+`, `-` or
-  `*`, and its `/` gives the exact answer or stops, as `/` on a `Whole` does (D116, Unio D70, D155).
-- **Where it always fits, a number becomes the bigger type by itself:** a `Whole` into a `Decimal` or `HugeDecimal`,
+  `*`, and its `/` gives the exact answer or stops, as `/` on an `Int` does (D116, Unio D70, D155).
+- **Where it always fits, a number becomes the bigger type by itself:** an `Int` into a `Decimal` or `HugeDecimal`,
   a `HugeWhole` into a `HugeDecimal`, and a `Decimal` into a `HugeDecimal`. Every other way is written with `be.` and
   can fail, and a `Float` mixes quietly with none of them (D116).
 - **A number written with a point is a `Decimal` or `HugeDecimal` where one is wanted,** exactly as written, the other
   side of an operator included, so `gold + 0.5` and `gold > 0.5` just work with `gold` a `Decimal`; likewise a whole
-  number too big for a `Whole` beside a `HugeWhole` (D116, D119).
+  number too big for an `Int` beside a `HugeWhole` (D116, D119).
 - **Text counts graphemes by default,** what a person sees as one character: `.len` counts them, and `[pos:]`,
   `[offset:]` and `for_each` each give one grapheme as a `Text`. `.len.ucp` counts Unicode code points and `.len.bytes`
   UTF-8 bytes. Each Wax version pins one Unicode version (D65, D66).
@@ -52,8 +52,8 @@ examples in Wax's syntax (README).
   are checked after every operation (D18).
 - **`**` raises to a power,** binding tighter than `*`, so `2 * x ** 2` is `2 * (x ** 2)` (D108). It follows maths
   order: a chain groups from the right, `2 ** 3 ** 2` being `2 ** (3 ** 2)`, and it comes before a negating `-`, so
-  `-2 ** 2` is `-(2 ** 2)`, and `(-2) ** 2` is 4 (D132). `Whole ** Whole` gives a `Whole`, stopping with the overflow
-  check when it's too big, and a negative power of a `Whole` is refused; `Float ** Float` gives a `Float`, correctly
+  `-2 ** 2` is `-(2 ** 2)`, and `(-2) ** 2` is 4 (D132). `Int ** Int` gives an `Int`, stopping with the overflow
+  check when it's too big, and a negative power of an `Int` is refused; `Float ** Float` gives a `Float`, correctly
   rounded (D50). The two don't mix.
 - **Lists:** `[ ]` literals, `pos:` and `offset:`, `.add`, `.remove`, `.len`, `len.max` with its failure `full`, and
   `[all: value]` (D22, Unio D75 to D80, D167 to D169).
@@ -62,24 +62,24 @@ examples in Wax's syntax (README).
 
 ```
 mut bag: List<Text>[len.max: 10] = []
-board: Array<Whole>[len: 64] = [all: 0]
+board: Array<Int>[len: 64] = [all: 0]
 ```
 
 A name's type can be written after it, as `name: Type = value`. It's optional, and required only when the value can't
 say the type, as with an empty list: `mut bag = []` is refused (D30).
 
 A written type can leave out what the value shows and write only the rest, such as a length the value can't give:
-`board: Array[len: 64] = [all: 0]` takes `Whole` from the `0`. What the value doesn't show must still be written, as
+`board: Array[len: 64] = [all: 0]` takes `Int` from the `0`. What the value doesn't show must still be written, as
 the item type of an empty list: `bag: List[len.max: 10] = []` is refused (D82).
 
-A type's setting, as `len.max:` or `len:`, is a whole number written there, or a name made at the top level from a
-whole number written there and never changed, with no `mut`, as `max_items = 10` and then
+A type's setting, as `len.max:` or `len:`, is an integer written there, or a name made at the top level from an
+integer written there and never changed, with no `mut`, as `max_items = 10` and then
 `bag: List<Text>[len.max: max_items] = []`. Any other name, a calculation or a call is refused, since its value isn't
 known while loading (D103).
 
 ## Units
 
-Units are optional: a `Whole` or a `Float` can carry one, as Cyborg's do, and nothing is ever required to (D111):
+Units are optional: an `Int` or a `Float` can carry one, as Cyborg's do, and nothing is ever required to (D111):
 
 ```
 wait(2 secs)
@@ -91,7 +91,7 @@ total = 2 secs + 500 ms                  // 2500 ms
   as `time::secs`, only to settle a clash between two groups with a unit of the same name. A unit only ever stands
   after a number or in a type, so it never takes a word away from names (D111, D112).
 - **Units of one group combine and convert by themselves when the result is exact:** `2 secs + 500 ms` is `2500 ms`,
-  in the finer unit, so a `Whole` stays exact, and a value goes where another unit of its group is wanted when it
+  in the finer unit, so an `Int` stays exact, and a value goes where another unit of its group is wanted when it
   converts exactly. A conversion that can't be exact is refused, with the fix saying how to round. Units of different
   groups, as seconds and pixels, never combine by `+` or `-` (D120).
 - **`per` writes a rate right where it's used,** as `120.0 px per secs`, with no declaration: multiplying and dividing
@@ -103,7 +103,7 @@ total = 2 secs + 500 ms                  // 2500 ms
 - **`to` measures a value in a unit,** giving the plain number it reads as there: `total to secs` is `2.5` and
   `total to ms` is `2500` for `total` of `2500 ms` (D148, replacing D122's `in`, which stays the loop's).
   Maths before `to` needs brackets, as `(a + b) to ms`; `a + b to ms` is refused, with the brackets as the fix (D149). The value is unchanged; only a unit of its own group can measure
-  it, and the result is a `Float` where it can't be a whole number (D122).
+  it, and the result is a `Float` where it can't be an integer (D122).
 - **A unit is an amount, a span, unless it's marked a point,** with the narrowing `.point`, as `px.point` for a place
   on screen or `secs.point` for a moment. A point plus a span is a point, a point minus a point is a span, and two
   points added are refused (D121).
@@ -137,19 +137,19 @@ An inexact ratio is written with `~`, as a `Float` is.
 
 ## Ranged numbers
 
-A `Whole` or a `Float` can be given a lowest and a highest value as type settings (D107):
+An `Int` or a `Float` can be given a lowest and a highest value as type settings (D107):
 
 ```
-mut gold: Whole[min: 0] = 0
-mut hp: Whole[min.clamp: 0, max.clamp: 100] = 100
+mut gold: Int[min: 0] = 0
+mut hp: Int[min.clamp: 0, max.clamp: 100] = 100
 mut speed: Float[min: 0.0, max: 12.5] = 0.0
 ```
 
 - **`min:` and `max:` are hard limits:** storing a value outside them stops the script with a failed check, and one
-  Wax can see while loading, as `gold: Whole[min: 0] = -5`, is refused (D18, D54, D107).
+  Wax can see while loading, as `gold: Int[min: 0] = -5`, is refused (D18, D54, D107).
 - **`min.clamp:` and `max.clamp:` pull a value back to that edge** each time one is stored, so `hp = hp - 150` leaves
   `hp` at 0. Each edge chooses for itself (D107).
-- **A ranged number is its type plus a check:** a plain `Whole` goes into a `Whole[min: 0]` freely, checked or pulled
+- **A ranged number is its type plus a check:** a plain `Int` goes into an `Int[min: 0]` freely, checked or pulled
   back as it lands, and comes out with nothing to do. It lands wherever a value is stored: a name, a field, a list
   item, a parameter, and a `return` (D128).
 - **Either can be left off,** and both are type settings, so each is a number written there or a top-level name made
@@ -157,7 +157,7 @@ mut speed: Float[min: 0.0, max: 12.5] = 0.0
 
 For edges only known while the script runs, `clamp` does the same to one value (chapter 8).
 
-A type with more than one blank to fill in labels each one, as `Dict<key: Text, value: Whole>`; one with a single
+A type with more than one blank to fill in labels each one, as `Dict<key: Text, value: Int>`; one with a single
 blank, as `List<Text>`, doesn't (D31).
 
 **Not decided:** other types.
@@ -167,7 +167,7 @@ blank, as `List<Text>`, doesn't (D31).
 ```
 record Enemy
     name: Text
-    hp: Whole
+    hp: Int
     x: Float
     y: Float
 end
@@ -196,7 +196,7 @@ value of the type as its first parameter, and called only with a dot on such a v
 ```
 record Enemy
     name: Text
-    hp: Whole
+    hp: Int
 
     proc is_alive[enemy: Enemy] -> Bool
         return enemy.hp > 0
@@ -211,7 +211,7 @@ alive = goblin.is_alive()
 - **Two types can each have a method of the same name,** as `size` on `Enemy` and on `Tree`, since a method is only
   ever reached through a value of its type.
 - **A method that changes its value marks its first parameter `mut`,** as `proc take_damage[mut enemy: Enemy, amount:
-  Whole]`. Inside, it's a mutable variable; when the method ends, its value goes back into the variable it was called
+  Int]`. Inside, it's a mutable variable; when the method ends, its value goes back into the variable it was called
   on, which must be mutable, as for `bag.add` (D165, Unio D77). A top-level variable can't be lent this way to a
   method that also reaches it directly (D165, as D69).
 
@@ -220,7 +220,7 @@ alive = goblin.is_alive()
 ## Dictionaries
 
 ```
-mut stock: Dict<key: Text, value: Whole> = ["sword": 1, "potion": 3]
+mut stock: Dict<key: Text, value: Int> = ["sword": 1, "potion": 3]
 stock[key: "potion"] = 4
 potions = stock[key: "potion"] ?? 0
 ```
@@ -243,7 +243,7 @@ end
 
 - **`.remove(key: k)`** takes a key out, failing with `missing` if it isn't there; **`.has(key: k)`** gives a `Bool`;
   **`.len`** is the number of keys (D34).
-- **Keys can be `Whole`, `Text` or `Bool`;** a `Float` key is refused (D34).
+- **Keys can be `Int`, `Text` or `Bool`;** a `Float` key is refused (D34).
 
 **Not decided:** lists and records as keys; other methods.
 
@@ -252,8 +252,8 @@ end
 ```
 one_of Event
     idle
-    hurt[amount: Whole]
-    healed[amount: Whole, by: Text]
+    hurt[amount: Int]
+    healed[amount: Int, by: Text]
 end
 
 mut last = Event.hurt[amount: 5]
@@ -299,7 +299,7 @@ id = nearest_enemy() ?? 0
 ```
 
 A `Maybe` is made as any `one_of`'s case is (D35), as `Maybe.some[value: p]` or `Maybe.none`. Like `[]`, a
-`Maybe.none` can't say its `T`, so its type is written where nothing else says it, as `found: Maybe<Whole> =
+`Maybe.none` can't say its `T`, so its type is written where nothing else says it, as `found: Maybe<Int> =
 Maybe.none` (D30); a `return` into a procedure's written result type already says it (D81).
 
 `?? crash` on a `Maybe` stops the script with a failed check when it's `none`, as for a failure (D54, D79). `?? ignore`
@@ -335,9 +335,10 @@ show_msg("Speed: {speed, places: 2}")       // Speed: 0.30
 
 ## Converting
 
-`be.Whole`, `be.Float` and `be.Text`, with `be.Whole.floor`, `.trunc`, `.ceil`, `.nearest` and `.nearest.even` for a
+`be.Int`, `be.Float` and `be.Text`, with `be.Int.floor`, `.trunc`, `.ceil`, `.nearest` and `.nearest.even` for a
 `Float`, as in Unio (D22, Unio D22, D153, D178). Unio's standard, chapter 7, has them in full.
 
+- **`be.Int` fails with `not_an_int`** on text that isn't an integer, in place of Unio D156's `not_a_whole` (D187).
 - **`be.Bool` reads `"true"` or `"false"`,** as a `Bool` shows, and fails with `not_a_bool` on any other text (D101).
 - **`be.Text` takes any value,** shown as it's written (D100).
 - **The new number types take these operations** (D127):
@@ -345,18 +346,18 @@ show_msg("Speed: {speed, places: 2}")       // Speed: 0.30
   | | `HugeWhole` | `Decimal` | `HugeDecimal` |
   |---|---|---|---|
   | `+`, `-`, `*`, comparisons | yes | yes | yes, exact |
-  | `/` | exact or stops, as on a `Whole` | rounds to 34 digits | exact or stops |
-  | `div.floor`, `div.trunc`, `rem` | as on a `Whole` | a whole-valued `Decimal` and what's left | the same, exact |
+  | `/` | exact or stops, as on an `Int` | rounds to 34 digits | exact or stops |
+  | `div.floor`, `div.trunc`, `rem` | as on an `Int` | a whole-valued `Decimal` and what's left | the same, exact |
   | `**` | whole powers | whole powers, rounding past 34 digits | whole powers, exact |
   | `abs`, `min`, `max`, `clamp` | yes | yes | yes |
   | `sqrt` | no | correctly rounded | exact or stops |
   | `lerp` | no | yes | no |
   | the angle built-ins | no | no | no |
 
-- **Between the number types,** `be.` converts every way that isn't automatic (D126): into a `Whole` or `HugeWhole`
-  from a decimal, saying how it rounds, as `be.Whole.floor(price)`, as from a `Float`, failing with `too_big` when it
-  doesn't fit, as `be.Whole(huge)` does; into a `Decimal` from a `HugeDecimal`, rounding to 34 digits; into a `Float`
+- **Between the number types,** `be.` converts every way that isn't automatic (D126): into an `Int` or `HugeWhole`
+  from a decimal, saying how it rounds, as `be.Int.floor(price)`, as from a `Float`, failing with `too_big` when it
+  doesn't fit, as `be.Int(huge)` does; into a `Decimal` from a `HugeDecimal`, rounding to 34 digits; into a `Float`
   from a decimal, to the nearest `Float`; and into a `Decimal` from a `Float` with `be.Decimal.shown`, the number the
   `Float` shows, or `be.Decimal.nearest`, the nearest to what it holds, a bare `be.Decimal` on a `Float` refused.
-  `be.HugeWhole`, `be.Decimal` and `be.HugeDecimal` read text as `be.Whole` does, failing with `not_a_number`.
-- **Any other conversion is refused,** as text into a list, or a `Whole` into a `Bool` (D101).
+  `be.HugeWhole`, `be.Decimal` and `be.HugeDecimal` read text as `be.Int` does, failing with `not_a_number`.
+- **Any other conversion is refused,** as text into a list, or an `Int` into a `Bool` (D101).

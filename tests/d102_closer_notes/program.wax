@@ -1,4 +1,4 @@
-proc count_down[start: Whole]
+proc count_down[start: Int]
     mut n = start
     while n > 0
         if n eq 1

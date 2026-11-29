@@ -7,6 +7,6 @@ end
 
 top = first([3, 12, 7]) ?? 0
 name = first(["Ann", "Bo"]) ?? "nobody"
-empty: List<Whole> = []
+empty: List<Int> = []
 nothing = first(empty) ?? -1
 show_msg("{top} {name} {nothing}")

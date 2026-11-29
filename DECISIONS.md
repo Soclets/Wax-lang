@@ -5738,3 +5738,40 @@ it. Wax already skips such copies for `name = procedure(name)` and `mut copy = p
 **Tankun's words.** "What?", "Any danger?", and, after the design session recommended it with a check that runs
 everything both ways, "You mean test or check?"; asked "It's like the comparison with Ralph that already runs: two ways
 of running the same script that must agree.", the owner chose: "Y"
+
+## D187. `Whole` is renamed `Int`
+
+2026-11-29.
+
+**Chosen.** Wax's 64-bit signed whole-number type is called **`Int`**, in place of `Whole` (Unio D15, through D16).
+Nothing else about it changes: it's Rust's `i64`, from -9223372036854775808 to 9223372036854775807, stopping with a
+failed check on overflow.
+
+```
+lives: Int = 3
+mut speed_x: Int = -2
+```
+
+- **Every `Whole` becomes `Int`:** in types, as `List<Int>`, `Int[min: 0]` and `Dict<key: Text, value: Int>`; in
+  conversions, as `be.Int(typed)` and `be.Int.floor(distance)`; and in the `Number` requirement.
+- **`be.Int`'s failure on text that isn't an integer is `not_an_int`,** in place of Unio D156's `not_a_whole`.
+- **Where a number must not go below 0, a ranged number says so,** as `Int[min: 0]`, or `Int[min.clamp: 0]` for
+  health (D107).
+- **Decisions before this one keep the name `Whole`,** as written at the time.
+
+**Weighed.**
+- Keeping `Whole`. Unio D15 chose it as "the school-maths term, so the name teaches itself", but school maths' whole
+  numbers are 0, 1, 2 and up, so the name taught the wrong thing about a type that holds negatives.
+- Two types, `Whole` for 0 and up and `Int` with negatives, worked through with Tankun: a plain number taking the
+  type its place needs, `Whole` reaching `Int`'s top so it becomes one by itself, `Whole - Whole` stopping below 0 as
+  `/` stops on a remainder (Unio D70), and lengths and positions as `Whole`s. It fell when a counter, an `Int` by
+  default, couldn't be a position without converting, and when the way out, `Whole` as an `Int` that's never
+  negative, was the same machine number as an `Int` anyway.
+- `Integer`, spelled out. Unio's README: "Learn concepts in full, type them shortly."
+
+**Why this won.** "Integer" is the right maths word for whole numbers with negatives, and one type keeps it simple:
+nothing to convert between, and ranged numbers say "never negative" where it matters.
+
+**Tankun's words.** With a screenshot defining whole numbers as 0, 1, 2 and up, Tankun noticed that `Whole` holds
+negatives. Then "Not really, `Int` changes the machine representation", "Or... Just one thing? `Int`? As i64?"; asked
+"I recommend it: one type, `Int`, as `i64`, replacing `Whole`.", the owner chose: "Y"

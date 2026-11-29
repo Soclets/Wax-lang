@@ -1,6 +1,6 @@
 record Enemy
     name: Text
-    hp: Whole
+    hp: Int
 end
 
 mut goblin = Enemy[name: "Goblin", hp: 30]
