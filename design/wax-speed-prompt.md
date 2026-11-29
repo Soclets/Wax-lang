@@ -38,14 +38,16 @@ once your results are in. Until then, Luau's interpreter is the yardstick to rep
 Read these before changing any code, and read a file before making any claim about it:
 1. `IMPLEMENTATION.md`, in full.
 2. `PROGRESS.md`, `test-status.json`, `bench/RESULTS.md` and `git log`.
-3. `DECISIONS.md` D57, D58, D17 and D65 to D66, and anything that fixes how text, `Dict`s, calls or loading behave.
+3. `DECISIONS.md` D57, D58, D17, D50 and D65 to D66, and anything that fixes how text, `Dict`s, calls or loading behave.
 4. `standard/06-types.md` on text and `Dict`s, so any faster path gives exactly the results the standard requires.
 </sources>
 
 <the_central_rule>
 Speed work changes how Ngin1 does things, never what a script sees. Every result, failure, message and limit stays
 exactly as the decisions and the standard say: D17's checks on floats stay, text keeps counting graphemes where the
-standard says it does, and the step and memory limits still count the same. If a gain would need the language to
+standard says it does, and the step and memory limits still count the same. D50's promise holds too: the same results
+on every machine, bit for bit, so no fused multiply-add, no fast-math, and no reordering of float sums, nothing that
+changes how a float rounds. If a gain would need the language to
 behave differently, don't build it: write it up in `PROGRESS.md`, send it to the design session as a proposal with the
 numbers it would buy, and carry on with something else.
 </the_central_rule>
