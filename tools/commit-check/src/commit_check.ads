@@ -277,19 +277,19 @@ package Commit_Check with SPARK_Mode is
                        (if R /= Q then not Is_Anthropic (T, Trailers_Start (T, Limit, Strip), Limit, R)))))
    with Ghost, Pre => Fits (T) and then Fits (Names) and then Valid_Limit (T, Limit);
 
-   --  Section 5's guard: every trailer-shaped line after the first, outside comments, that names Claude or Anthropic
-   --  is an approved line, wherever it is in the message.
-   function Is_Loose (T, Names : String; Q : Positive) return Boolean is
-     (Q >= 2
-      and then Is_Line_Start (T, Q)
-      and then not Is_Comment (T, Q)
-      and then Is_Trailer_Shaped (T, Q)
-      and then Is_Suspect (T, Q)
-      and then not Is_Approved (T, Names, Q))
-   with Pre => Fits (T) and then Fits (Names) and then Q in T'Range;
+   --  Section 5's guard: a trailer-shaped line, outside comments, that names Claude or Anthropic.
+   function Is_Guarded (T : String; Q : Positive) return Boolean is
+     (Is_Line_Start (T, Q) and then not Is_Comment (T, Q) and then Is_Trailer_Shaped (T, Q) and then Is_Suspect (T, Q))
+   with Pre => Fits (T) and then Q in T'Range;
 
-   function Loose_Lines_Pass (T, Names : String) return Boolean is (for all Q in T'Range => not Is_Loose (T, Names, Q))
-   with Pre => Fits (T) and then Fits (Names);
+   --  Section 5's guard over the whole message, which holds every line of every version: each guarded line is an
+   --  allowed line, and there's one at most.
+   function Guard_Passes (T, Names : String) return Boolean is
+     ((for all Q in T'Range => (if Is_Guarded (T, Q) then Is_Approved (T, Names, Q)))
+      and then
+        (for all Q in T'Range =>
+           (for all R in T'Range => (if Is_Guarded (T, Q) and then Is_Guarded (T, R) then Q = R))))
+   with Ghost, Pre => Fits (T) and then Fits (Names);
 
    --  Section 1: a name doesn't start or end with a space or tab, and holds no `<`, `>` or control character.
    function Valid_Name (N : String; A, Z : Positive) return Boolean is
@@ -319,6 +319,16 @@ package Commit_Check with SPARK_Mode is
 
    subtype Line_Refusal is Outcome range Loose_Line .. Continued_Line;
 
+   --  Section 5's guard.
+   procedure Check_Guard (T, Names : String; Result : out Outcome; Line : out Natural)
+   with
+     Pre  => Fits (T) and then Fits (Names),
+     Post =>
+       Result in Accepted | Loose_Line | Second_Line
+       and then (Result = Accepted) = Guard_Passes (T, Names)
+       and then (if Result /= Accepted then Line in T'Range and then Is_Line_Start (T, Line)
+                 and then Is_Suspect (T, Line));
+
    --  One version of section 4.
    procedure Check_Version
      (T, Names : String; Limit : Natural; Strip : Boolean; Result : out Outcome; Line : out Natural)
@@ -338,7 +348,7 @@ package Commit_Check with SPARK_Mode is
        (Result = Accepted)
        = (No_Nul (Message)
           and then Valid_Names (Names)
-          and then Loose_Lines_Pass (Message, Names)
+          and then Guard_Passes (Message, Names)
           and then Version_Passes (Message, Names, Cut_Limit (Message), False)
           and then Version_Passes (Message, Names, Cut_Limit (Message), True)
           and then Version_Passes (Message, Names, Message'Last, True))

@@ -3,6 +3,7 @@
 --  (a missing file, a file too big) refuses the commit too.
 
 with Ada.Command_Line;
+with Ada.Directories;
 with Ada.Exceptions;
 with Ada.Streams.Stream_IO;
 with Ada.Text_IO;
@@ -74,6 +75,12 @@ begin
       Set_Exit_Status (Failure);
       return;
    end if;
+   if not Ada.Directories.Exists (Argument (2)) then
+      Say ("commit refused: the names file " & Argument (2) & " is missing, so every commit is refused until it's");
+      Say ("back, listing this repository's sessions one per line (tools/commit-check/SPECIFICATION.md).");
+      Set_Exit_Status (Failure);
+      return;
+   end if;
    declare
       Message : constant Text_Access := Read (Argument (1), Max_Message);
       Names   : constant Text_Access := Read (Argument (2), Max_Names);
@@ -100,7 +107,7 @@ begin
             Say ("  " & Message (Line .. Line_Last (Message.all, Line)));
             Say ((case Line_Refusal (Result) is
                     when Loose_Line => "and it looks like a trailer but isn't exactly one of the allowed lines below.",
-                    when Second_Line => "and so does an earlier trailer; a commit carries one such trailer at most.",
+                    when Second_Line => "and so does an earlier line like it; a commit carries one such line at most.",
                     when Wrong_Line => "and it's a trailer that isn't exactly one of the allowed lines below.",
                     when Continued_Line => "and the line after it starts with a space or tab, so git joins the two "
                                            & "into one trailer."));

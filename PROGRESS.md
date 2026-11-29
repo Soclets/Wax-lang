@@ -688,17 +688,19 @@ prove and test it, with the GNAT 16.1, gprbuild 26.0.1 and gnatprove 16.1 alread
   now name the commits they became (`design/commit-ids-before-2026-11-29.md`).
 - [x] **C46. The specification** (3db3384, widened in ec6573a): trailers found as git 2.54's `trailer.c` finds them,
   on each of the three versions git could store (comments kept; cut at the scissors line and comments removed;
-  comments removed); a line there naming `claude` or `anthropic` must be the one allowed line; and, beyond git, any
-  trailer-shaped line after the subject naming them must be allowed too, in case GitHub reads trailers differently.
+  comments removed); a line there naming `claude` or `anthropic` must be the one allowed line; and, beyond git (the
+  design session's change, Tankun: "Yea"), every trailer-shaped line anywhere naming them must be an allowed line, one
+  at most in the whole message, in case GitHub reads co-authors differently. A missing names file refuses everything.
 - [x] **C47. The checker, proved at Platinum** (ec6573a): `src/commit_check.ads` states the specification as contracts
   (git's upward scan as the ghost recursive function `Block_Start`), `commit_check.adb` carries it out in loops.
-  gnatprove 16.1, `--mode=all --level=2`, cvc5, z3 and alt-ergo: **492 checks, 492 proved, 0 justified, 0 unproved,
-  0 `pragma Assume`**: 185 run-time checks, 47 assertions, 197 functional contracts, 56 termination, 7 initialisation.
+  gnatprove 16.1, `--mode=all --level=2`, cvc5, z3 and alt-ergo: **517 checks, 517 proved, 0 justified, 0 unproved,
+  0 `pragma Assume`**: 197 run-time checks, 52 assertions, 204 functional contracts, 55 termination, 9 initialisation.
   Outside the proof only `commit_check_main.adb`: reads the two files (refusing over 1 MiB and 64 KiB), calls
   `Check`, prints the verdict.
-- [x] **C48. Tests:** `./run-tests.sh`: 11 messages to accept, 28 to refuse (today's model-name, old-name and
-  wrong-key mistakes among them), and 1,000 random messages compared with git itself (`tests/compare-with-git.py`):
-  every one the checker accepts has, by `git interpret-trailers`, no wrong trailer in any version. 40 of 40 pass.
+- [x] **C48. Tests:** `./run-tests.sh`: 12 messages to accept, 31 to refuse (today's model-name, old-name and
+  wrong-key mistakes among them), a missing names file, and 1,000 random messages compared with git itself
+  (`tests/compare-with-git.py`): every one the checker accepts has, by `git interpret-trailers`, no wrong trailer in
+  any version. 45 of 45 pass.
 - [x] **C49. In use in Wax:** `.githooks/commit-msg` and `.githooks/session-names` (`Wax Design Claude`, `Wax Ngin1
   Claude`), `git config core.hooksPath .githooks`; a commit with `Claude Opus 5.5` is refused, and this one went
   through it. `git commit --no-verify` still skips any hook; that's git's, not the checker's.

@@ -231,21 +231,33 @@ package body Commit_Check with SPARK_Mode is
       return 1;
    end Find_Bad_Name;
 
-   --  The first line that breaks section 5's guard, when one does.
-   function Find_Loose (T, Names : String) return Positive
-   with
-     Pre  => Fits (T) and then Fits (Names) and then not Loose_Lines_Pass (T, Names),
-     Post => Find_Loose'Result in T'Range and then Is_Loose (T, Names, Find_Loose'Result)
-   is
+   procedure Check_Guard (T, Names : String; Result : out Outcome; Line : out Natural) is
+      Found : Natural := 0;
    begin
+      Result := Accepted;
+      Line := 0;
       for Q in T'Range loop
-         if Is_Loose (T, Names, Q) then
-            return Q;
+         if Is_Guarded (T, Q) then
+            if not Is_Approved (T, Names, Q) then
+               Result := Loose_Line;
+               Line := Q;
+               return;
+            end if;
+            if Found /= 0 then
+               --  Two guarded lines, so the message holds more than one.
+               pragma Assert (Is_Guarded (T, Found) and then Found /= Q);
+               Result := Second_Line;
+               Line := Q;
+               return;
+            end if;
+            Found := Q;
          end if;
-         pragma Loop_Invariant (for all J in T'First .. Q => not Is_Loose (T, Names, J));
+         pragma Loop_Invariant
+           (for all J in T'First .. Q => (if Is_Guarded (T, J) then Is_Approved (T, Names, J)));
+         pragma Loop_Invariant (Found = 0 or else (Found <= Q and then Is_Guarded (T, Found)));
+         pragma Loop_Invariant (for all J in T'First .. Q => (if Is_Guarded (T, J) then J = Found));
       end loop;
-      return 1;
-   end Find_Loose;
+   end Check_Guard;
 
    procedure Check (Message, Names : String; Result : out Outcome; Line : out Natural) is
       Cut : constant Natural := Cut_Limit (Message);
@@ -260,9 +272,8 @@ package body Commit_Check with SPARK_Mode is
          Line := Find_Bad_Name (Names);
          return;
       end if;
-      if not Loose_Lines_Pass (Message, Names) then
-         Result := Loose_Line;
-         Line := Find_Loose (Message, Names);
+      Check_Guard (Message, Names, Result, Line);
+      if Result /= Accepted then
          return;
       end if;
       Check_Version (Message, Names, Cut, False, Result, Line);

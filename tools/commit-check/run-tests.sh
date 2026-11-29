@@ -17,6 +17,13 @@ for kind in accept refuse; do
     fi
   done
 done
+# A missing names file refuses every message.
+if ./bin/commit_check tests/accept/no-trailers.msg tests/no-such-names-file 2> /dev/null; then
+  failed=$((failed + 1))
+  echo "FAIL a missing names file let a message through"
+else
+  passed=$((passed + 1))
+fi
 if python3 -I tests/compare-with-git.py bin/commit_check tests/session-names 1000 1; then
   passed=$((passed + 1))
 else

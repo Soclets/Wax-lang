@@ -15,7 +15,8 @@ wrong thing, so it's written to be checked by a person.
   lines starting with `#` (notes for people) are skipped. Every other line is a name, exactly as written, upper and
   lower case counting. A name must not start or end with a space or tab, and must not hold `<`, `>`, or a control
   character (bytes 0 to 31, and 127). If any line breaks these rules, or the file is over 64 KiB, every message is
-  refused until the file is fixed, naming the line. A missing or unreadable file refuses every message too.
+  refused until the file is fixed, naming the line. A missing names file refuses every message too, naming the file,
+  and so does one that can't be read.
 
 ## 2. Lines
 
@@ -89,12 +90,13 @@ with a wrong address, such as `Co-Authored-By: Wax Ngin1 Claude <claude@anthropi
   with the wrong key (`Co-authored-by`, `Co-Authored-by`) or a wrong address, extra spaces anywhere in the line, or the
   right line with a continuation line joined onto it.
 
-**A guard beyond git's rules.** GitHub may not read trailers exactly as git does, so one more rule holds over the
-whole message, whatever its paragraphs: every trailer-shaped line after the first line, outside comment lines, that
-names Claude or Anthropic must be an allowed line, exactly. So `Co-Authored-By: Claude Opus 5.5
-<noreply@anthropic.com>` is refused even in a paragraph git wouldn't read as trailers, or in the title's paragraph.
-The first line, the subject, isn't held to it. Prose is free to name Claude and the address, as long as the line doesn't
-start with a key and a colon.
+**A guard beyond git's rules** (the design session's change, Tankun: "Yea"). GitHub reads co-authors its own way, and
+it can't be confirmed that it reads only git's trailer block, so one more rule holds over the whole message, the
+subject included, whatever its paragraphs: every trailer-shaped line, outside comment lines, that names Claude or
+Anthropic must be an allowed line, exactly, and the message holds one such line at most. The whole message holds
+every line of every version in section 4, so this covers them all. A line that isn't trailer-shaped, like a sentence
+naming Claude or the address, is still let through; a line starting with a key and a colon, like `Note: Claude did
+it`, isn't.
 
 When refusing, the checker names the line (its number in the message file) and its text, says what's wrong with it,
 and gives the exact line to use instead: one `Co-Authored-By: NAME <noreply@anthropic.com>` for each listed name.
