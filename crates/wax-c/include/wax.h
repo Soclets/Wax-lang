@@ -28,11 +28,11 @@ typedef enum {
 
 typedef enum {
     WAX_NOTHING = 0,
-    WAX_WHOLE = 1,
+    WAX_INT = 1,
     WAX_FLOAT = 2,
     WAX_BOOL = 3,
     WAX_TEXT = 4,
-    WAX_HUGE_WHOLE = 5,
+    WAX_HUGE_INT = 5,
     WAX_DECIMAL = 6,
     WAX_HUGE_DECIMAL = 7,
     WAX_LIST = 8,
@@ -47,7 +47,7 @@ typedef enum {
 typedef struct {
     wax_kind kind;
     union {
-        int64_t whole;
+        int64_t integer;
         double number;
         int truth;
         wax_value *value;
@@ -60,14 +60,14 @@ typedef struct {
 } wax_limits;
 
 /* A door: WAX_OK with its result written, WAX_PAUSED to pause the script (when it was opened able to), or
- * WAX_FAILED with result->as.whole the place of its failure in the list it was opened with, counting from 0. */
+ * WAX_FAILED with result->as.integer the place of its failure in the list it was opened with, counting from 0. */
 typedef wax_status (*wax_door_function)(void *host_data, const wax_arg *args, size_t count, wax_arg *result);
 
 /* ---- doors ---- */
 wax_doors *wax_doors_new(void);
 void wax_doors_free(wax_doors *doors);
-/* Types are written as a script writes them: "Whole", "Float", "Bool", "Text", "HugeWhole", "Decimal",
- * "HugeDecimal", "List<Whole>", "Maybe<Text>", "Dict<key: Text, value: Whole>", and "Nothing" for no result. */
+/* Types are written as a script writes them: "Int", "Float", "Bool", "Text", "HugeInt", "Decimal",
+ * "HugeDecimal", "List<Int>", "Maybe<Text>", "Dict<key: Text, value: Int>", and "Nothing" for no result. */
 wax_status wax_doors_add(wax_doors *doors, const char *name, const char *const *value_types, size_t count,
                            const char *result_type, const char *const *failures, size_t failure_count,
                            int can_pause, wax_door_function function, void *host_data);
@@ -120,7 +120,7 @@ uint32_t wax_message_width(size_t index);
 
 /* ---- values that aren't plain ---- */
 wax_value *wax_value_text(const char *text, size_t length); /* NULL, with a message, unless UTF-8 */
-wax_value *wax_value_number(wax_kind kind, const char *written); /* a HugeWhole, Decimal or HugeDecimal */
+wax_value *wax_value_number(wax_kind kind, const char *written); /* a HugeInt, Decimal or HugeDecimal */
 wax_value *wax_value_list(const wax_arg *items, size_t count);   /* takes the items' handles over */
 wax_value *wax_value_maybe(const wax_arg *inner);                /* NULL for none; takes its handle over */
 void wax_value_free(wax_value *value);

@@ -22,7 +22,7 @@ use tree::{
     Block, Expression, ExpressionKind, FailureId, Inside, MatchArm, PathStep, Procedure, ProcedureId, Program,
     Statement, StatementKind, Variable, VariableId, VariableKind,
 };
-use types::{BOOL, CaseType, ERROR, FLOAT, NOTHING, OneOfType, RecordType, TEXT, Type, TypeId, WHOLE};
+use types::{BOOL, CaseType, ERROR, FLOAT, INT, NOTHING, OneOfType, RecordType, TEXT, Type, TypeId};
 
 /// The words Wax provides itself (D11, D22, D107, D109, D114, D118). A script's own names can't take them.
 const BUILT_IN_WORDS: [&str; 17] = [
@@ -31,7 +31,7 @@ const BUILT_IN_WORDS: [&str; 17] = [
 ];
 
 /// The types Wax provides itself (D16, D32, D38).
-const BUILT_IN_TYPES: [&str; 8] = ["Whole", "Float", "Bool", "Text", "List", "Array", "Dict", "Maybe"];
+const BUILT_IN_TYPES: [&str; 8] = ["Int", "Float", "Bool", "Text", "List", "Array", "Dict", "Maybe"];
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum ProcedureState {
@@ -62,13 +62,13 @@ pub(super) const TOP_LEVEL: &str = "the top level runs once, when the script loa
 
 #[derive(Clone, Debug)]
 enum Requirement {
-    /// `Whole` or `Float`: maths and ordering.
+    /// `Int` or `Float`: maths and ordering.
     Number,
-    /// `Whole` or `Float`: `<`, `>`, `<=` and `>=`. Ordering two texts isn't decided (D64).
+    /// `Int` or `Float`: `<`, `>`, `<=` and `>=`. Ordering two texts isn't decided (D64).
     Ordered,
-    /// `Whole`, `Float`, `Bool` or `Text`: `eq` and `not_eq` (D64).
+    /// `Int`, `Float`, `Bool` or `Text`: `eq` and `not_eq` (D64).
     Comparable,
-    /// What `be.Text` converts: `Whole`, `Float` or `Bool`.
+    /// What `be.Text` converts: `Int`, `Float` or `Bool`.
     Textable,
     /// Has the field or fact `name`, of type `result` (D27, Unio D79).
     Member { name: String, result: TypeId },
@@ -290,7 +290,7 @@ pub fn check(
 
 /// The failures Wax's own operations give (D32, D73, D101, D126, Unio D95).
 pub(crate) const BUILT_IN_FAILURES: [&str; 6] =
-    ["missing", "not_a_whole", "full", "not_a_bool", "too_big", "not_a_number"];
+    ["missing", "not_an_int", "full", "not_a_bool", "too_big", "not_a_number"];
 
 /// How many failures' names are found by looking down their list, before a table is made for finding them.
 const FEW_FAILURES: usize = 32;
@@ -699,7 +699,7 @@ impl<'a> Checker<'a> {
         }
     }
 
-    /// `Whole[…]` or `Float[…]` with its limits, `min:` and `max:` stopping the script past them and `min.clamp:` and
+    /// `Int[…]` or `Float[…]` with its limits, `min:` and `max:` stopping the script past them and `min.clamp:` and
     /// `max.clamp:` pulling a value back, one of each kind per edge (D107).
     fn ranged_type(
         &mut self,
@@ -708,7 +708,7 @@ impl<'a> Checker<'a> {
         base: TypeId,
         float: bool,
     ) -> TypeId {
-        let huge = written.name.text == "HugeWhole";
+        let huge = written.name.text == "HugeInt";
         let mut limits = types::Limits { min: None, max: None, float, huge };
         for (path, value) in settings {
             let setting = path.iter().map(|word| word.text).collect::<Vec<_>>().join(".");
@@ -727,7 +727,7 @@ impl<'a> Checker<'a> {
                     return ERROR;
                 }
             };
-            // trace: D115. A `HugeWhole`'s edges may be past a `Whole`'s range.
+            // trace: D115. A `HugeInt`'s edges may be past an `Int`'s range.
             let edge = if huge {
                 let Some(value) = self.plain_huge(value) else { return ERROR };
                 self.program.types.huge_edge(&value, clamp)
@@ -768,7 +768,7 @@ impl<'a> Checker<'a> {
         self.program.types.intern(Type::Ranged { base, limits })
     }
 
-    /// A `HugeWhole`'s edge: a whole number of any size written there, `-` allowed, or a top-level name made from one
+    /// A `HugeInt`'s edge: an integer of any size written there, `-` allowed, or a top-level name made from one
     /// with no `mut` (D107, D115).
     fn plain_huge(&mut self, expression: &syntax::Expression<'a>) -> Option<crate::big::Big> {
         let written = match &expression.kind {
@@ -788,15 +788,15 @@ impl<'a> Checker<'a> {
             }
             _ => expression,
         };
-        let checked = self.expression(written, Some(types::HUGE_WHOLE));
+        let checked = self.expression(written, Some(types::HUGE_INT));
         match &checked.kind {
             ExpressionKind::Number(crate::decimal::Number::Huge(value)) => Some(value.clone()),
-            ExpressionKind::Whole(value) => Some(crate::big::Big::from_i64(*value)),
+            ExpressionKind::Int(value) => Some(crate::big::Big::from_i64(*value)),
             ExpressionKind::Error => None,
             _ => {
                 self.refuse_why(
                     expression.place,
-                    "this number's limit has to be a `HugeWhole`, written out",
+                    "this number's limit has to be a `HugeInt`, written out",
                     "a number's limits are known while loading, and are of its own type.",
                 );
                 None
@@ -805,7 +805,7 @@ impl<'a> Checker<'a> {
     }
 
     /// A ranged number's edge: a number written there, `-` allowed, or a top-level name made from one with no `mut`,
-    /// a `Whole` or a `Float` as the type is (D103, D107). Gives its bits.
+    /// an `Int` or a `Float` as the type is (D103, D107). Gives its bits.
     fn plain_number(&mut self, expression: &syntax::Expression<'a>, float: bool) -> Option<u64> {
         let written = match &expression.kind {
             syntax::ExpressionKind::Name(name) => {
@@ -824,13 +824,13 @@ impl<'a> Checker<'a> {
             }
             _ => expression,
         };
-        let checked = self.expression(written, Some(if float { FLOAT } else { WHOLE }));
+        let checked = self.expression(written, Some(if float { FLOAT } else { INT }));
         match (&checked.kind, float) {
-            (ExpressionKind::Whole(value), false) => Some(value.cast_unsigned()),
+            (ExpressionKind::Int(value), false) => Some(value.cast_unsigned()),
             (ExpressionKind::Float(value), true) => Some(value.to_bits()),
             (ExpressionKind::Error, _) => None,
             _ => {
-                let wanted = if float { "a `Float`" } else { "a `Whole`" };
+                let wanted = if float { "a `Float`" } else { "an `Int`" };
                 self.refuse_why(
                     expression.place,
                     format!("this number's limit has to be {wanted}, written out"),
@@ -868,12 +868,12 @@ impl<'a> Checker<'a> {
         Expression { kind: ExpressionKind::Land { value: Box::new(value), target }, type_id, place }
     }
 
-    /// A type's setting: a whole number written there, or a top-level name made from one with no `mut` (D103).
-    fn plain_whole(&mut self, expression: &syntax::Expression<'a>) -> Option<i64> {
+    /// A type's setting: an integer written there, or a top-level name made from one with no `mut` (D103).
+    fn plain_int(&mut self, expression: &syntax::Expression<'a>) -> Option<i64> {
         let written = match &expression.kind {
             syntax::ExpressionKind::Name(name) => {
                 let value = self.plain_names.get(name).copied();
-                if let Some(value) = value.filter(|value| matches!(value.kind, syntax::ExpressionKind::Whole(_))) {
+                if let Some(value) = value.filter(|value| matches!(value.kind, syntax::ExpressionKind::Int(_))) {
                     if let Some(&global) = self.globals.get(name) {
                         self.mark_read(global);
                     }
@@ -886,31 +886,31 @@ impl<'a> Checker<'a> {
                     let what = if self.changing_names.contains(name) {
                         format!("`{name}` is a mutable variable, so its value isn't known while loading")
                     } else {
-                        format!("`{name}` isn't an immutable top-level variable made from a whole number written out")
+                        format!("`{name}` isn't an immutable top-level variable made from an integer written out")
                     };
                     self.refuse_why(
                         expression.place,
                         what,
-                        "a type's setting is a whole number written there, or an immutable top-level variable made from one, as `max_items = 10`.",
+                        "a type's setting is an integer written there, or an immutable top-level variable made from one, as `max_items = 10`.",
                     );
                     return None;
                 }
             }
             _ => expression,
         };
-        if let syntax::ExpressionKind::Whole(digits) = &written.kind {
+        if let syntax::ExpressionKind::Int(digits) = &written.kind {
             if let Ok(value) = digits.parse::<i64>() {
                 Some(value)
             } else {
-                self.refuse(expression.place, format!("`{digits}` is too big for a `Whole`"));
+                self.refuse(expression.place, format!("`{digits}` is too big for an `Int`"));
                 None
             }
         } else {
             // trace: D103
             self.refuse_why(
                 expression.place,
-                "a type's setting is a whole number known while loading, never a calculation or a call",
-                "a type's setting is a whole number written there, or an immutable top-level variable made from one, as `max_items = 10`.",
+                "a type's setting is an integer known while loading, never a calculation or a call",
+                "a type's setting is an integer written there, or an immutable top-level variable made from one, as `max_items = 10`.",
             );
             None
         }
@@ -963,22 +963,22 @@ impl<'a> Checker<'a> {
             let what = match blank_count {
                 0 => format!("`{name}` has no `< >`"),
                 1 => format!("`{name}` takes one type in `< >`, as in `{name}<Text>`"),
-                _ => "`Dict` takes a key and a value, as in `Dict<key: Text, value: Whole>`".to_owned(),
+                _ => "`Dict` takes a key and a value, as in `Dict<key: Text, value: Int>`".to_owned(),
             };
             self.refuse(written.place, what);
             return ERROR;
         }
         if matches!(name, "Decimal" | "HugeDecimal") && !written.settings.is_empty() {
-            // D115 gives a `HugeWhole` units and limits; nothing says whether a decimal takes them.
+            // D115 gives a `HugeInt` units and limits; nothing says whether a decimal takes them.
             self.not_designed(written.place, format!("units and limits on a `{name}`"));
             return ERROR;
         }
-        // trace: D107, D112, D115. A `HugeWhole` takes units and limits as a `Whole` does.
-        if matches!(name, "Whole" | "Float" | "HugeWhole") && !written.settings.is_empty() {
+        // trace: D107, D112, D115. A `HugeInt` takes units and limits as an `Int` does.
+        if matches!(name, "Int" | "Float" | "HugeInt") && !written.settings.is_empty() {
             let plain = match name {
                 "Float" => FLOAT,
-                "HugeWhole" => types::HUGE_WHOLE,
-                _ => WHOLE,
+                "HugeInt" => types::HUGE_INT,
+                _ => INT,
             };
             // trace: D112. `unit:` gives the number a unit; its other settings are its limits (D107).
             let unit =
@@ -1010,7 +1010,7 @@ impl<'a> Checker<'a> {
                 self.refuse(place, format!("`{name}` has no setting `{setting}`"));
                 return ERROR;
             }
-            let Some(number) = self.plain_whole(value) else { return ERROR };
+            let Some(number) = self.plain_int(value) else { return ERROR };
             if number < 0 {
                 self.refuse(value.place, format!("`{setting}` can't be less than 0"));
                 return ERROR;
@@ -1021,11 +1021,11 @@ impl<'a> Checker<'a> {
             }
         }
         match name {
-            "Whole" => WHOLE,
+            "Int" => INT,
             "Float" => FLOAT,
             "Bool" => BOOL,
             "Text" => TEXT,
-            "HugeWhole" => types::HUGE_WHOLE,
+            "HugeInt" => types::HUGE_INT,
             "Decimal" => types::DECIMAL,
             "HugeDecimal" => types::HUGE_DECIMAL,
             "List" | "Array" | "Maybe" => {
@@ -1054,7 +1054,7 @@ impl<'a> Checker<'a> {
                             // trace: Unio D167
                             self.refuse_why(
                                 written.place,
-                                "an `Array` says how many items it holds, as in `Array<Whole>[len: 64]`",
+                                "an `Array` says how many items it holds, as in `Array<Int>[len: 64]`",
                                 "an array's length is part of its type.",
                             );
                             ERROR
@@ -1078,7 +1078,7 @@ impl<'a> Checker<'a> {
                             // trace: D31
                             self.refuse_why(
                                 inner.place,
-                                "a `Dict` labels the two types it holds, `key:` and `value:`, as `Dict<key: Text, value: Whole>`",
+                                "a `Dict` labels the two types it holds, `key:` and `value:`, as `Dict<key: Text, value: Int>`",
                                 "a type that holds more than one type labels each.",
                             );
                             return ERROR;
@@ -1107,7 +1107,7 @@ impl<'a> Checker<'a> {
     /// trace: D34
     fn check_key_type(&mut self, key: TypeId, place: Place) -> bool {
         match self.program.types.get(key) {
-            Type::Whole | Type::Text | Type::Bool | Type::Error | Type::Variable(_) => true,
+            Type::Int | Type::Text | Type::Bool | Type::Error | Type::Variable(_) => true,
             Type::Float => {
                 self.refuse_why(
                     place,
@@ -2293,7 +2293,7 @@ impl<'a> Checker<'a> {
         if !self.program.types.unify(checked.type_id, BOOL) {
             let found = self.describe(checked.type_id);
             let hint = match self.program.types.get(checked.type_id) {
-                Type::Whole => ", as in `not_eq 0`",
+                Type::Int => ", as in `not_eq 0`",
                 Type::Float => ", as in `not_eq 0.0`",
                 _ => "",
             };
@@ -2337,7 +2337,7 @@ impl<'a> Checker<'a> {
     fn peek_type(&mut self, expression: &syntax::Expression<'a>) -> Option<TypeId> {
         match &expression.kind {
             syntax::ExpressionKind::Float { .. } => Some(FLOAT),
-            syntax::ExpressionKind::Whole(_) => Some(WHOLE),
+            syntax::ExpressionKind::Int(_) => Some(INT),
             syntax::ExpressionKind::Group(inner) => self.peek_type(inner),
             syntax::ExpressionKind::Unary { operator: syntax::UnaryOperator::Negate, operand } => {
                 self.peek_type(operand)
@@ -2389,11 +2389,8 @@ impl<'a> Checker<'a> {
                 {
                     // trace: D82. What the value doesn't show must be written.
                     let kind = written.name.text;
-                    let example = if kind == "Dict" {
-                        "Dict<key: Text, value: Whole>".to_owned()
-                    } else {
-                        format!("{kind}<Text>")
-                    };
+                    let example =
+                        if kind == "Dict" { "Dict<key: Text, value: Int>".to_owned() } else { format!("{kind}<Text>") };
                     self.refuse_why(
                         written.place,
                         format!("`{kind}` leaves out what it holds, and the value doesn't show it"),
@@ -2414,7 +2411,7 @@ impl<'a> Checker<'a> {
             self.refuse_why(
                 value.place,
                 "`Maybe.none` can't say what the `Maybe` holds, so the variable's type has to be written",
-                "a type is written where the value can't say it, as in `name: Maybe<Whole> = Maybe.none`.",
+                "a type is written where the value can't say it, as in `name: Maybe<Int> = Maybe.none`.",
             );
             self.program.types.settle_as_error(checked.type_id);
             return None;
@@ -2632,8 +2629,8 @@ impl<'a> Checker<'a> {
                 let kind = self.open_item(kind, variable_type, label, target.place, name);
                 match (kind, label) {
                     (Type::List { item, .. } | Type::Array { item, .. }, Some(label @ ("pos" | "offset"))) => {
-                        let index = self.expression(&entry.value, Some(WHOLE));
-                        self.expect(&index, WHOLE, &format!("`{label}:`"));
+                        let index = self.expression(&entry.value, Some(INT));
+                        self.expect(&index, INT, &format!("`{label}:`"));
                         let index = self.worked_out_once(index, way.as_mut(), value);
                         let current = Expression {
                             kind: ExpressionKind::Item {
@@ -2847,7 +2844,7 @@ impl<'a> Checker<'a> {
         if matches!(
             value.kind,
             ExpressionKind::Error
-                | ExpressionKind::Whole(_)
+                | ExpressionKind::Int(_)
                 | ExpressionKind::Float(_)
                 | ExpressionKind::Bool(_)
                 | ExpressionKind::Text(_)
@@ -2939,8 +2936,8 @@ impl<'a> Checker<'a> {
                     let kind = self.open_item(kind, reached, label, place, "this");
                     match (kind, label) {
                         (Type::List { item, .. } | Type::Array { item, .. }, Some(label @ ("pos" | "offset"))) => {
-                            let index = self.expression(&entry.value, Some(WHOLE));
-                            self.expect(&index, WHOLE, &format!("`{label}:`"));
+                            let index = self.expression(&entry.value, Some(INT));
+                            self.expect(&index, INT, &format!("`{label}:`"));
                             let index = self.hoist(index, &mut way.lets);
                             way.steps.push(PathStep::Item { index, zero_based: label == "offset" });
                             reached = self.program.types.resolve(item);
@@ -3072,10 +3069,10 @@ impl<'a> Checker<'a> {
             // The loop is still checked, as counting, so nothing in it is refused only because of its first line.
             let (from, end, inclusive, step) = self.range_parts(entries, source.place)?;
             self.context.open_scope();
-            let item_id = self.make_local(item, WHOLE, VariableKind::LoopCounter);
+            let item_id = self.make_local(item, INT, VariableKind::LoopCounter);
             self.mark_unused(item_id, item_unused);
             if let Some((_, word)) = position {
-                let id = self.make_local(word, WHOLE, VariableKind::LoopPosition);
+                let id = self.make_local(word, INT, VariableKind::LoopPosition);
                 self.mark_unused(id, true);
             }
             self.context.loop_depth += 1;
@@ -3096,7 +3093,7 @@ impl<'a> Checker<'a> {
         }
         let checked = self.expression(source, None);
         let item_type = self.program.types.fresh();
-        let mut position_type = WHOLE;
+        let mut position_type = INT;
         match (self.program.types.get(checked.type_id).clone(), position.map(|(kind, _)| *kind)) {
             (Type::Dict { key, value }, Some(syntax::PositionKind::Key) | None) => {
                 self.program.types.unify(item_type, value);
@@ -3168,8 +3165,8 @@ impl<'a> Checker<'a> {
         let mut step = None;
         for entry in entries {
             let label = entry.label.as_ref().map(|label| label.text);
-            let checked = self.expression(&entry.value, Some(WHOLE));
-            self.expect(&checked, WHOLE, "a `range`'s number");
+            let checked = self.expression(&entry.value, Some(INT));
+            self.expect(&checked, INT, "a `range`'s number");
             match label {
                 Some("from") if from.is_none() => from = Some(checked),
                 Some("to") if end.is_none() => end = Some((checked, true)),
@@ -3243,8 +3240,8 @@ impl<'a> Checker<'a> {
         body: &[syntax::Statement<'a>],
     ) -> StatementKind {
         let number = |checker: &mut Self, expression: &syntax::Expression<'a>, what: &str| {
-            let checked = checker.expression(expression, Some(WHOLE));
-            checker.expect(&checked, WHOLE, what);
+            let checked = checker.expression(expression, Some(INT));
+            checker.expect(&checked, INT, what);
             checked
         };
         let from = number(self, from, "a `for`'s first number");
@@ -3252,7 +3249,7 @@ impl<'a> Checker<'a> {
         let step = step.map(|step| number(self, step, "a `for`'s step"));
         self.refuse_plain_count(&from, &end, step.as_ref());
         self.context.open_scope();
-        let counter_id = self.make_local(counter, WHOLE, VariableKind::LoopCounter);
+        let counter_id = self.make_local(counter, INT, VariableKind::LoopCounter);
         self.mark_unused(counter_id, counter_unused);
         self.context.loop_depth += 1;
         let body = self.block(body);
@@ -3275,7 +3272,7 @@ impl<'a> Checker<'a> {
     /// refused; one it can't see stops with a failed check when it starts.
     fn refuse_plain_count(&mut self, from: &Expression, end: &Expression, step: Option<&Expression>) {
         let plain = |expression: &Expression| match expression.kind {
-            ExpressionKind::Whole(value) => Some(value),
+            ExpressionKind::Int(value) => Some(value),
             _ => None,
         };
         let step_value = match step {
@@ -3320,7 +3317,7 @@ impl<'a> Checker<'a> {
         place: Place,
     ) {
         let plain = |expression: &Expression| match expression.kind {
-            ExpressionKind::Whole(value) => Some(value),
+            ExpressionKind::Int(value) => Some(value),
             _ => None,
         };
         let step_value = match step {
@@ -3443,11 +3440,11 @@ impl<'a> Checker<'a> {
     fn host_type(&mut self, host: &'a HostType) -> TypeId {
         match host {
             HostType::Nothing => NOTHING,
-            HostType::Whole => WHOLE,
+            HostType::Int => INT,
             HostType::Float => FLOAT,
             HostType::Bool => BOOL,
             HostType::Text => TEXT,
-            HostType::HugeWhole => types::HUGE_WHOLE,
+            HostType::HugeInt => types::HUGE_INT,
             HostType::Decimal => types::DECIMAL,
             HostType::HugeDecimal => types::HUGE_DECIMAL,
             HostType::List(item) => {
@@ -3515,10 +3512,10 @@ impl<'a> Checker<'a> {
 fn is_plain(expression: &syntax::Expression, names: &Names<'_, &syntax::Expression>) -> bool {
     use syntax::ExpressionKind as Kind;
     match &expression.kind {
-        Kind::Whole(_) | Kind::Float { .. } | Kind::Bool(_) | Kind::EmptyDict => true,
+        Kind::Int(_) | Kind::Float { .. } | Kind::Bool(_) | Kind::EmptyDict => true,
         Kind::Text(text) => !text.replace("\\{", "").contains('{'),
         Kind::Unary { operator: syntax::UnaryOperator::Negate, operand } => {
-            matches!(operand.kind, Kind::Whole(_) | Kind::Float { .. })
+            matches!(operand.kind, Kind::Int(_) | Kind::Float { .. })
         }
         Kind::Name(name) => names.contains_key(name),
         Kind::List(items) => items.iter().all(|item| is_plain(item, names)),
@@ -3587,13 +3584,13 @@ fn statement_can_fail(statement: &syntax::Statement) -> bool {
 /// Whether a value written out is past a hard edge of a ranged number, Wax seeing it while loading (D128).
 fn edge_passed(types: &types::TypeTable, value: &ExpressionKind, edge: types::Edge, below: bool) -> bool {
     let order = match value {
-        ExpressionKind::Whole(number) if !edge.big => number.cmp(&edge.bits.cast_signed()),
-        ExpressionKind::Whole(number) => crate::big::Big::from_i64(*number).compare(&types.edge_value(edge)),
+        ExpressionKind::Int(number) if !edge.big => number.cmp(&edge.bits.cast_signed()),
+        ExpressionKind::Int(number) => crate::big::Big::from_i64(*number).compare(&types.edge_value(edge)),
         ExpressionKind::Float(number) => match number.partial_cmp(&f64::from_bits(edge.bits)) {
             Some(order) => order,
             None => return false,
         },
-        // trace: D115. A `HugeWhole` written out is seen too.
+        // trace: D115. A `HugeInt` written out is seen too.
         ExpressionKind::Number(crate::decimal::Number::Huge(number)) => number.compare(&types.edge_value(edge)),
         _ => return false,
     };
@@ -3643,7 +3640,7 @@ fn expression_can_fail(expression: &syntax::Expression) -> bool {
         Kind::MeasureTo { value, .. } => expression_can_fail(value),
         Kind::Measured { .. }
         | Kind::Unit(_)
-        | Kind::Whole(_)
+        | Kind::Int(_)
         | Kind::Float { .. }
         | Kind::Bool(_)
         | Kind::Text(_)
@@ -3695,8 +3692,8 @@ pub(crate) mod tests {
             door("show_msg", vec![(None, HostType::Text)], HostType::Nothing, false),
             door("show_msg.same_line", vec![(None, HostType::Text)], HostType::Nothing, false),
             door("ask", vec![(None, HostType::Text)], HostType::Text, false),
-            door("rand", vec![(Some("from"), HostType::Whole), (Some("to"), HostType::Whole)], HostType::Whole, false),
-            door("wait", vec![(Some("seconds"), HostType::Whole)], HostType::Nothing, true),
+            door("rand", vec![(Some("from"), HostType::Int), (Some("to"), HostType::Int)], HostType::Int, false),
+            door("wait", vec![(Some("seconds"), HostType::Int)], HostType::Nothing, true),
         ]
     }
 
@@ -3719,15 +3716,15 @@ pub(crate) mod tests {
     #[test]
     fn d61_unread_parameters_and_loop_names_take_unused() {
         assert_eq!(
-            whats("proc tick[amount: Whole]\n    show_msg(\"x\")\nend\n"),
+            whats("proc tick[amount: Int]\n    show_msg(\"x\")\nend\n"),
             vec!["refused: `amount` is never used"]
         );
-        assert!(whats("proc tick[unused amount: Whole]\n    show_msg(\"x\")\nend\n").is_empty());
+        assert!(whats("proc tick[unused amount: Int]\n    show_msg(\"x\")\nend\n").is_empty());
         assert!(whats("proc tick\n    show_msg(\"x\")\nend\ntick()\n").is_empty());
         assert_eq!(whats("for round from 1 to 3\n    show_msg(\"x\")\nend\n"), vec!["refused: `round` is never used"]);
         assert!(whats("for unused round from 1 to 3\n    show_msg(\"x\")\nend\n").is_empty());
         let event =
-            "one_of Event\n    healed[amount: Whole, by: Text]\nend\nevent = Event.healed[amount: 1, by: \"Mia\"]\n";
+            "one_of Event\n    healed[amount: Int, by: Text]\nend\nevent = Event.healed[amount: 1, by: \"Mia\"]\n";
         assert!(whats(&format!("{event}match event\n    case healed[by]\n        show_msg(by)\nend\n")).is_empty());
         assert_eq!(
             whats(&format!("{event}match event\n    case healed[amount, by]\n        show_msg(by)\nend\n")),
@@ -3749,49 +3746,49 @@ pub(crate) mod tests {
     // trace: D68, Unio D9, D57, D149
     #[test]
     fn d68_returns_and_ifs_that_leave() {
-        let guard = "proc pick[n: Whole] -> Whole\n    if n > 0\n        return 1\n    end\n    return 2\nend\n";
+        let guard = "proc pick[n: Int] -> Int\n    if n > 0\n        return 1\n    end\n    return 2\nend\n";
         assert_eq!(whats(guard), vec!["refused: this line follows an `if` that can leave"]);
-        let after = "proc pick[n: Whole] -> Whole\n    return n\n    show_msg(\"x\")\nend\n";
+        let after = "proc pick[n: Int] -> Int\n    return n\n    show_msg(\"x\")\nend\n";
         assert_eq!(whats(after), vec!["refused: this line can never run"]);
-        let bare = "proc tick[n: Whole]\n    show_msg(be.Text(n))\n    return\nend\n";
+        let bare = "proc tick[n: Int]\n    show_msg(be.Text(n))\n    return\nend\n";
         assert_eq!(
             whats(bare),
             vec!["refused: this `return` is the procedure's last line, where the procedure ends anyway"]
         );
-        let forever = "proc first_big[start: Whole] -> Whole\n    mut n = start\n    while true\n        if n > 100\n            return n\n        else\n            n = n + 1\n        end\n    end\nend\n";
+        let forever = "proc first_big[start: Int] -> Int\n    mut n = start\n    while true\n        if n > 100\n            return n\n        else\n            n = n + 1\n        end\n    end\nend\n";
         assert_eq!(
             whats(forever),
             vec!["refused: `first_big` gives a value, but it can reach its `end` without a `return`"]
         );
-        let fine = "proc first_big[start: Whole] -> Whole\n    mut n = start\n    while true\n        if n > 100\n            return n\n        else\n            n = n + 1\n        end\n    end\n    return n\nend\n";
+        let fine = "proc first_big[start: Int] -> Int\n    mut n = start\n    while true\n        if n > 100\n            return n\n        else\n            n = n + 1\n        end\n    end\n    return n\nend\n";
         assert!(whats(fine).is_empty(), "{:?}", whats(fine));
     }
 
     // trace: D69
     #[test]
     fn d69_a_for_each_over_a_top_level_name() {
-        let changes = "mut enemies = [1, 2]\nproc hurt[n: Whole]\n    enemies.add(n)\nend\nproc all\n    for_each e in enemies\n        hurt(e)\n    end\nend\n";
+        let changes = "mut enemies = [1, 2]\nproc hurt[n: Int]\n    enemies.add(n)\nend\nproc all\n    for_each e in enemies\n        hurt(e)\n    end\nend\n";
         assert_eq!(
             whats(changes),
             vec!["refused: `hurt` can change `enemies`, which this `for_each` is going through"]
         );
-        let copied = "mut enemies = [1, 2]\nproc hurt[n: Whole]\n    enemies.add(n)\nend\nproc all\n    now = enemies\n    for_each e in now\n        hurt(e)\n    end\nend\n";
+        let copied = "mut enemies = [1, 2]\nproc hurt[n: Int]\n    enemies.add(n)\nend\nproc all\n    now = enemies\n    for_each e in now\n        hurt(e)\n    end\nend\n";
         assert!(whats(copied).is_empty(), "{:?}", whats(copied));
     }
 
     // trace: D70, D71
     #[test]
     fn d70_dropped_values_and_d71_no_shadowing() {
-        let call = "proc two -> Whole\n    return 2\nend\ntwo()\n";
-        assert_eq!(whats(call), vec!["refused: this call gives `Whole`, but nothing uses it"]);
-        assert!(whats("proc two -> Whole\n    return 2\nend\nunused dropped = two()\n").is_empty());
-        assert_eq!(whats("score = 1\nscore + 1\n"), vec!["refused: this line works out `Whole`, but nothing uses it"]);
-        let parameter = "results = [3]\nproc best[results: List<Whole>] -> Whole\n    return results.len\nend\nshow_msg(be.Text(results.len))\n";
+        let call = "proc two -> Int\n    return 2\nend\ntwo()\n";
+        assert_eq!(whats(call), vec!["refused: this call gives `Int`, but nothing uses it"]);
+        assert!(whats("proc two -> Int\n    return 2\nend\nunused dropped = two()\n").is_empty());
+        assert_eq!(whats("score = 1\nscore + 1\n"), vec!["refused: this line works out `Int`, but nothing uses it"]);
+        let parameter = "results = [3]\nproc best[results: List<Int>] -> Int\n    return results.len\nend\nshow_msg(be.Text(results.len))\n";
         assert_eq!(
             whats(parameter),
             vec!["refused: `results` is already a top-level variable, so a parameter can't be named `results`"]
         );
-        let procedure = "proc roll -> Whole\n    return 4\nend\nroll = roll()\nshow_msg(be.Text(roll))\n";
+        let procedure = "proc roll -> Int\n    return 4\nend\nroll = roll()\nshow_msg(be.Text(roll))\n";
         assert_eq!(
             whats(procedure).first().map(String::as_str),
             Some("refused: `roll` is already a procedure, so nothing else can be named `roll`")
@@ -3808,13 +3805,13 @@ pub(crate) mod tests {
         let tree = "one_of Tree\n    leaf\n    node[left: Tree, right: Tree]\nend\n";
         assert!(whats(tree).is_empty(), "{:?}", whats(tree));
         let nested =
-            "record Stats\n    hp: Whole\nend\n\nrecord Enemy\n    stats: Stats\n    friends: List<Enemy>\nend\n";
+            "record Stats\n    hp: Int\nend\n\nrecord Enemy\n    stats: Stats\n    friends: List<Enemy>\nend\n";
         assert!(whats(nested).is_empty(), "{:?}", whats(nested));
         assert_eq!(
-            whats("record Node\n    value: Whole\n    next: Node\nend\n"),
+            whats("record Node\n    value: Int\n    next: Node\nend\n"),
             vec!["refused: `Node`'s field `next` holds `Node`, with no way for a value to end"]
         );
-        assert!(whats("record Node\n    value: Whole\n    next: Maybe<Node>\nend\n").is_empty());
+        assert!(whats("record Node\n    value: Int\n    next: Maybe<Node>\nend\n").is_empty());
         assert_eq!(
             whats("one_of Loop\n    again[more: Loop]\nend\n"),
             vec!["refused: every case of `Loop` holds more that can't end, so no value of it could end"]
@@ -3840,7 +3837,7 @@ pub(crate) mod tests {
                 .is_empty()
         );
         assert_eq!(
-            whats("few: List<Whole>[len.max: 2] = [1, 2, 3]\nshow_msg(be.Text(few.len))\n"),
+            whats("few: List<Int>[len.max: 2] = [1, 2, 3]\nshow_msg(be.Text(few.len))\n"),
             vec!["refused: this list has 3 items, but its `len.max` is 2"]
         );
         assert_eq!(
@@ -3880,25 +3877,21 @@ pub(crate) mod tests {
     #[test]
     fn d81_a_procedure_header_writes_its_types() {
         assert_eq!(
-            whats(
-                "mut score = 0\nproc on_hit[points: Whole]\n    score = score + points\nend\nshow_msg(\"{score}\")\n"
-            ),
+            whats("mut score = 0\nproc on_hit[points: Int]\n    score = score + points\nend\nshow_msg(\"{score}\")\n"),
             Vec::<String>::new()
         );
         assert_eq!(whats("proc add[a, b]\n    show_msg(\"x\")\nend\n"), vec!["refused: the parameter `a` has no type"]);
         assert_eq!(
-            whats("proc double[n: Whole]\n    return n * 2\nend\n"),
-            vec!["refused: this `return` gives back `Whole`, but the procedure's header has no `-> Type`"]
+            whats("proc double[n: Int]\n    return n * 2\nend\n"),
+            vec!["refused: this `return` gives back `Int`, but the procedure's header has no `-> Type`"]
         );
-        assert!(
-            whats("proc add[a, b : Whole] -> Whole\n    return a + b\nend\nshow_msg(\"{add(1, 2)}\")\n").len() == 1
-        );
+        assert!(whats("proc add[a, b : Int] -> Int\n    return a + b\nend\nshow_msg(\"{add(1, 2)}\")\n").len() == 1);
         assert_eq!(
-            whats("proc add[a, b: Whole] -> Whole\n    return a + b\nend\n"),
+            whats("proc add[a, b: Int] -> Int\n    return a + b\nend\n"),
             vec!["refused: this `:` gives a group of parameters their type, so it has a space on each side"]
         );
         assert!(
-            whats("proc add[a, b : Whole] -> Whole\n    return a + b\nend\nsum = add(1, 2)\nshow_msg(\"{sum}\")\n")
+            whats("proc add[a, b : Int] -> Int\n    return a + b\nend\nsum = add(1, 2)\nshow_msg(\"{sum}\")\n")
                 .is_empty()
         );
     }
@@ -3907,18 +3900,18 @@ pub(crate) mod tests {
     #[test]
     fn d06_every_return_must_agree() {
         let messages = whats(
-            "proc pick[n: Whole] -> Whole\n    if n > 0\n        return 1\n    else\n        return \"none\"\n    end\nend\n",
+            "proc pick[n: Int] -> Int\n    if n > 0\n        return 1\n    else\n        return \"none\"\n    end\nend\n",
         );
-        assert_eq!(messages, vec!["refused: this `return` gives `Text`, but the procedure gives `Whole`"]);
+        assert_eq!(messages, vec!["refused: this `return` gives `Text`, but the procedure gives `Int`"]);
     }
 
     // trace: D44, Unio D23
     #[test]
     fn d44_a_failure_must_be_dealt_with() {
-        let source = "proc risky[n: Whole] -> Whole ! [too_big]\n    if n > 1\n        fail too_big\n    else\n        return n\n    end\nend\nx = risky(2)\nshow_msg(\"{x}\")\n";
+        let source = "proc risky[n: Int] -> Int ! [too_big]\n    if n > 1\n        fail too_big\n    else\n        return n\n    end\nend\nx = risky(2)\nshow_msg(\"{x}\")\n";
         assert_eq!(whats(source), vec!["refused: this can fail with `too_big`, and nothing deals with the failure"]);
         // trace: D84. A procedure that can fail says so in its header.
-        let unwritten = "proc risky[n: Whole] -> Whole\n    if n > 1\n        fail too_big\n    else\n        return n\n    end\nend\nx = risky(2) ?? 0\nshow_msg(\"{x}\")\n";
+        let unwritten = "proc risky[n: Int] -> Int\n    if n > 1\n        fail too_big\n    else\n        return n\n    end\nend\nx = risky(2) ?? 0\nshow_msg(\"{x}\")\n";
         assert_eq!(whats(unwritten), vec!["refused: `risky` can fail with `too_big`, but its header doesn't say so"]);
     }
 }

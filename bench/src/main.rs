@@ -32,8 +32,8 @@ const SIGNED_FILES: usize = 200;
 /// Generous limits: the benchmarks measure speed, not the limits. Every check stays on (D17, D57).
 const LIMITS: Limits = Limits { steps: u64::MAX, memory: 1 << 30 };
 
-fn whole(value: i64) -> [Argument; 1] {
-    [Argument { label: None, value: Value::Whole(value) }]
+fn int(value: i64) -> [Argument; 1] {
+    [Argument { label: None, value: Value::Int(value) }]
 }
 
 /// A germ, as the host hands it to the pandemic simulator (D184): how catching it is, the days before symptoms, how
@@ -80,7 +80,7 @@ pub fn luau_germs() -> String {
 /// A result as every engine's driver prints it, so that results can be compared across engines.
 fn shown(value: &Value) -> String {
     match value {
-        Value::Whole(whole) => whole.to_string(),
+        Value::Int(whole) => whole.to_string(),
         Value::Float(float) => float.to_string(),
         Value::Text(text) => {
             let ending: String = text.chars().rev().take(12).collect::<Vec<_>>().into_iter().rev().collect();
@@ -128,7 +128,7 @@ fn timed(
     drop(again);
     let call = |script: &mut Script| -> Result<(Value, f64), String> {
         let started = Instant::now();
-        match script.call_values("run", &whole(argument)) {
+        match script.call_values("run", &int(argument)) {
             Ok(Called::Finished(value)) => Ok((value, started.elapsed().as_secs_f64())),
             Ok(Called::Paused(_)) => Err("the benchmark paused".to_owned()),
             Err(error) => Err(error.to_string()),
@@ -237,7 +237,7 @@ fn patrol(path: &str, count: usize, rounds: usize) -> Result<String, String> {
     let mut scripts: Vec<(Script, TaskId)> = Vec::with_capacity(count);
     for guard in 0..count {
         let mut script = Script::load(path, &source, &doors, limits).map_err(|error| error.to_string())?;
-        match script.call_values("patrol", &whole(i64::try_from(guard).unwrap_or(0))) {
+        match script.call_values("patrol", &int(i64::try_from(guard).unwrap_or(0))) {
             Ok(Called::Paused(task)) => scripts.push((script, task)),
             Ok(Called::Finished(_)) => return Err("a patrol ended".to_owned()),
             Err(error) => return Err(error.to_string()),
@@ -262,7 +262,7 @@ fn patrol(path: &str, count: usize, rounds: usize) -> Result<String, String> {
     let started = Instant::now();
     for _ in 0..rounds {
         for (guard, (script, _)) in scripts.iter_mut().enumerate() {
-            script.call_values("step", &whole(i64::try_from(guard).unwrap_or(0))).map_err(|error| error.to_string())?;
+            script.call_values("step", &int(i64::try_from(guard).unwrap_or(0))).map_err(|error| error.to_string())?;
         }
     }
     let called = started.elapsed().as_secs_f64();
@@ -293,7 +293,7 @@ pub fn big_script(lines: usize) -> String {
     for index in 0..lines / PER_PROCEDURE {
         let _ = write!(
             out,
-            "proc work_{index}[n: Whole, scale: Float] -> Whole
+            "proc work_{index}[n: Int, scale: Float] -> Int
     mut total = n
     mut items = [n, n + 1, n + {index}]
     for_each item at pos place in items
@@ -310,8 +310,8 @@ pub fn big_script(lines: usize) -> String {
         count = count + 1
     end
     label = \"work{{n}}:{{total}}\"
-    items.add(be.Whole.floor(level))
-    ret total + items.len + (be.Whole(label) ?? {index})
+    items.add(be.Int.floor(level))
+    ret total + items.len + (be.Int(label) ?? {index})
 end
 
 "
@@ -351,14 +351,14 @@ fn doors(count: usize) -> Result<String, String> {
             added.fetch_add(amount.wrapping_mul(times).cast_unsigned(), Ordering::Relaxed);
         })
         .map_err(|message| message.to_string())?;
-    let source = "proc run[n: Whole]\n    for round from 1 to n\n        damage(round, 2)\n    end\nend\n";
+    let source = "proc run[n: Int]\n    for round from 1 to n\n        damage(round, 2)\n    end\nend\n";
     let mut script = Script::load("doors.wax", source, &doors, LIMITS).map_err(|error| error.to_string())?;
     let count = i64::try_from(count).map_err(|_| "too many calls".to_owned())?;
     let mut best = f64::MAX;
     for _ in 0..7 {
         total.store(0, Ordering::Relaxed);
         let started = Instant::now();
-        script.call_values("run", &whole(count)).map_err(|error| error.to_string())?;
+        script.call_values("run", &int(count)).map_err(|error| error.to_string())?;
         best = best.min(started.elapsed().as_secs_f64());
     }
     #[allow(clippy::cast_precision_loss)] // a count of calls, far below 2^52

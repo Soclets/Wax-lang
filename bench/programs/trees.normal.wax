@@ -3,7 +3,7 @@ one_of Tree
     node[left: Tree, right: Tree]
 end
 
-proc build[depth: Whole] -> Tree
+proc build[depth: Int] -> Tree
     if depth eq 0
         return Tree.leaf
     else
@@ -11,7 +11,7 @@ proc build[depth: Whole] -> Tree
     end
 end
 
-proc count[tree: Tree] -> Whole
+proc count[tree: Tree] -> Int
     match tree
         case leaf
             return 1
@@ -20,7 +20,7 @@ proc count[tree: Tree] -> Whole
     end
 end
 
-proc run[max_depth: Whole] -> Whole
+proc run[max_depth: Int] -> Int
     stretch = build(max_depth + 1)
     mut total = count(stretch)
     long_lived = build(max_depth)

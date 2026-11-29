@@ -2,7 +2,7 @@
 //! failures.
 
 use super::tree::{Expression, ExpressionKind, HandleFallback};
-use super::types::{BOOL, ERROR, FLOAT, NOTHING, TEXT, Type, TypeId, WHOLE};
+use super::types::{BOOL, ERROR, FLOAT, INT, NOTHING, TEXT, Type, TypeId};
 use super::{Checker, Requirement};
 use crate::message::Place;
 use crate::number::read_float_literal;
@@ -58,19 +58,19 @@ impl<'a> Checker<'a> {
         use syntax::ExpressionKind as Kind;
         let place = expression.place;
         match &expression.kind {
-            Kind::Whole(_) | Kind::Float { .. }
+            Kind::Int(_) | Kind::Float { .. }
                 if let Some(number) = self.number_literal(&expression.kind, false, wanted, place) =>
             {
                 number
             }
-            Kind::Whole(digits) => {
+            Kind::Int(digits) => {
                 if let Ok(value) = digits.parse::<i64>() {
-                    Expression { kind: ExpressionKind::Whole(value), type_id: WHOLE, place }
+                    Expression { kind: ExpressionKind::Int(value), type_id: INT, place }
                 } else {
                     self.refuse_why(
                         place,
-                        format!("`{digits}` is too big for a `Whole`"),
-                        "a `Whole` goes up to 9223372036854775807.",
+                        format!("`{digits}` is too big for an `Int`"),
+                        "an `Int` goes up to 9223372036854775807.",
                     );
                     Self::error(place)
                 }
@@ -154,7 +154,7 @@ impl<'a> Checker<'a> {
                     }
                     return Expression {
                         kind: ExpressionKind::Member { receiver: Box::new(text), name: format!("len.{}", name.text) },
-                        type_id: WHOLE,
+                        type_id: INT,
                         place,
                     };
                 }
@@ -187,27 +187,27 @@ impl<'a> Checker<'a> {
                     self.refuse_why(
                     place,
                     "`[:]` can't say what the dictionary holds, so the variable's type has to be written",
-                    "a type is written where the value can't say it, as in `name: Dict<key: Text, value: Whole> = [:]`.",
+                    "a type is written where the value can't say it, as in `name: Dict<key: Text, value: Int> = [:]`.",
                 );
                     Self::error(place)
                 }
             }
             Kind::Unary { operator: UnaryOperator::Negate, operand }
-                if matches!(operand.kind, Kind::Whole(_) | Kind::Float { .. })
+                if matches!(operand.kind, Kind::Int(_) | Kind::Float { .. })
                     && let Some(number) = self.number_literal(&operand.kind, true, wanted, place) =>
             {
                 number
             }
             Kind::Unary { operator: UnaryOperator::Negate, operand } => match &operand.kind {
-                // A `-` right before a number makes the number negative, so the smallest `Whole` can be written.
-                Kind::Whole(digits) => {
+                // A `-` right before a number makes the number negative, so the smallest `Int` can be written.
+                Kind::Int(digits) => {
                     if let Ok(value) = format!("-{digits}").parse::<i64>() {
-                        Expression { kind: ExpressionKind::Whole(value), type_id: WHOLE, place }
+                        Expression { kind: ExpressionKind::Int(value), type_id: INT, place }
                     } else {
                         self.refuse_why(
                             place,
-                            format!("`-{digits}` is too small for a `Whole`"),
-                            "a `Whole` goes down to -9223372036854775808.",
+                            format!("`-{digits}` is too small for an `Int`"),
+                            "an `Int` goes down to -9223372036854775808.",
                         );
                         Self::error(place)
                     }
@@ -395,7 +395,7 @@ impl<'a> Checker<'a> {
                 let Ok(places) = places.parse::<u8>() else {
                     self.refuse_why(
                         place,
-                        format!("`places:` takes a whole number written out, but this is `{places}`"),
+                        format!("`places:` takes an integer written out, but this is `{places}`"),
                         "`places:` says how many digits a `Float` shows after its point, as `{speed, places: 2}`.",
                     );
                     return None;
@@ -625,11 +625,11 @@ impl<'a> Checker<'a> {
                 if self.big_number(left.type_id).is_some() || self.big_number(right.type_id).is_some() {
                     return self.number_binary(operator, left, right, operator_place, place);
                 }
-                self.expect_operand(&left, WHOLE, &quoted);
-                self.expect_operand(&right, WHOLE, &quoted);
+                self.expect_operand(&left, INT, &quoted);
+                self.expect_operand(&right, INT, &quoted);
                 Expression {
                     kind: ExpressionKind::Binary { operator, left: Box::new(left), right: Box::new(right) },
-                    type_id: WHOLE,
+                    type_id: INT,
                     place,
                 }
             }
@@ -668,12 +668,12 @@ impl<'a> Checker<'a> {
                 if !self.program.types.unify(left.type_id, right.type_id) {
                     let left_type = self.program.types.resolve(left.type_id);
                     let right_type = self.program.types.resolve(right.type_id);
-                    if (left_type == WHOLE && right_type == FLOAT) || (left_type == FLOAT && right_type == WHOLE) {
+                    if (left_type == INT && right_type == FLOAT) || (left_type == FLOAT && right_type == INT) {
                         // trace: D16, Unio D162, D180
                         self.refuse_why(
                             operator_place,
-                            format!("{quoted} can't mix a `Whole` and a `Float`"),
-                            "`Whole` and `Float` don't mix quietly: `be.Float(…)` turns a `Whole` into a `Float`, and a \
+                            format!("{quoted} can't mix an `Int` and a `Float`"),
+                            "`Int` and `Float` don't mix quietly: `be.Float(…)` turns an `Int` into a `Float`, and a \
                              number written with a point, as `2.0`, is a `Float`.",
                         );
                     } else {
@@ -717,15 +717,15 @@ impl<'a> Checker<'a> {
                     _ => (Requirement::Number, format!("{quoted} works on two numbers")),
                 };
                 self.require(left.type_id, requirement, left.place, &purpose);
-                // trace: D108. A negative power of a `Whole` isn't whole.
+                // trace: D108. A negative power of an `Int` isn't an integer.
                 if operator == BinaryOperator::Power
-                    && self.program.types.resolve(left.type_id) == WHOLE
-                    && matches!(right.kind, ExpressionKind::Whole(power) if power < 0)
+                    && self.program.types.resolve(left.type_id) == INT
+                    && matches!(right.kind, ExpressionKind::Int(power) if power < 0)
                 {
                     self.refuse_why(
                         right.place,
-                        "a `Whole` raised to a negative power isn't a whole number",
-                        "a `Whole`'s power is 0 or more; `be.Float(…)` gives `Float`s, whose powers can be negative.",
+                        "an `Int` raised to a negative power isn't an integer",
+                        "an `Int`'s power is 0 or more; `be.Float(…)` gives `Float`s, whose powers can be negative.",
                     );
                     return Self::error(place);
                 }
@@ -764,11 +764,11 @@ impl<'a> Checker<'a> {
         if matches!(&receiver.kind, syntax::ExpressionKind::Name(name) if *name == "range")
             && self.visible("range").is_none()
         {
-            // trace: D99. A `range` is a `List<Whole>`, usable anywhere a list is.
+            // trace: D99. A `range` is a `List<Int>`, usable anywhere a list is.
             let Some((from, end, inclusive, step)) = self.range_parts(entries, place) else {
                 return Self::error(place);
             };
-            let type_id = self.program.types.list(WHOLE);
+            let type_id = self.program.types.list(INT);
             return Expression {
                 kind: ExpressionKind::Range {
                     from: Box::new(from),
@@ -796,8 +796,8 @@ impl<'a> Checker<'a> {
         };
         match entry.label.as_ref().map(|label| label.text) {
             Some(label @ ("pos" | "offset")) => {
-                let index = self.expression(&entry.value, Some(WHOLE));
-                self.expect(&index, WHOLE, &format!("`{label}:`"));
+                let index = self.expression(&entry.value, Some(INT));
+                self.expect(&index, INT, &format!("`{label}:`"));
                 let item = self.program.types.fresh();
                 self.require(
                     checked.type_id,
@@ -1065,7 +1065,7 @@ impl<'a> Checker<'a> {
                 self.refuse_why(
                     place,
                     "`[all: value]` is only allowed where the length is known, as for an `Array`",
-                    "`[all: value]` takes its length from the type, as in `board: Array<Whole>[len: 64] = [all: 0]`.",
+                    "`[all: value]` takes its length from the type, as in `board: Array<Int>[len: 64] = [all: 0]`.",
                 );
                 return Self::error(place);
             };
@@ -1092,7 +1092,7 @@ impl<'a> Checker<'a> {
             self.expect(&checked_value, value_type, "the dictionary's value");
             let checked_value = self.land(checked_value, value_type);
             let plain = match &checked_key.kind {
-                ExpressionKind::Whole(number) => Some(number.to_string()),
+                ExpressionKind::Int(number) => Some(number.to_string()),
                 ExpressionKind::Text(text) => Some(format!("\"{text}\"")),
                 ExpressionKind::Bool(flag) => Some(flag.to_string()),
                 _ => None,
@@ -1130,7 +1130,7 @@ impl<'a> Checker<'a> {
             ExpressionKind::Convert { conversion, .. } => {
                 matches!(
                     conversion,
-                    super::tree::Conversion::TextToWhole
+                    super::tree::Conversion::TextToInt
                         | super::tree::Conversion::TextToBool
                         | super::tree::Conversion::ListToLimit(_)
                 ) || matches!(conversion, super::tree::Conversion::Number(number) if number.failure().is_some())

@@ -36,7 +36,7 @@ One pass over each procedure, quick next to reading and checking text, run on ev
   procedure number one the file has, every jump landing on an instruction of its own procedure, and every procedure's
   last instruction one that can't fall off its end.
 - **Every register's kind followed**, as WebAssembly's validator does: going through the instructions in order, and
-  meeting at jumps, each register is known as a `Whole`, a `Float`, a `Bool`, a text, a list, a record of a given
+  meeting at jumps, each register is known as an `Int`, a `Float`, a `Bool`, a text, a list, a record of a given
   layout, and so on, or as not yet given. Each instruction must find the kinds it works on, and a heap value must be
   held and freed as the compiler's rules have it. A register whose kind differs where two ways meet can't be read.
 - **Calls and doors agree with their declarations:** each call gives a procedure what its parameters take, and each

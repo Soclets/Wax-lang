@@ -2,7 +2,7 @@
 
 use super::expressions::{is_name_path, name_path};
 use super::tree::{Conversion, Expression, ExpressionKind, NumberType, ProcedureId, Rounding};
-use super::types::{BOOL, ERROR, FLOAT, NOTHING, TEXT, Type, TypeId, WHOLE};
+use super::types::{BOOL, ERROR, FLOAT, INT, NOTHING, TEXT, Type, TypeId};
 use super::{Checker, DeferredArgument, Requirement};
 use crate::message::Place;
 use crate::syntax::tree as syntax;
@@ -211,7 +211,7 @@ impl<'a> Checker<'a> {
         }
     }
 
-    /// The maths built-ins (D107, D109, D113, D114): `abs`, `min`, `max` and `clamp` on two `Whole`s or two `Float`s,
+    /// The maths built-ins (D107, D109, D113, D114): `abs`, `min`, `max` and `clamp` on two `Int`s or two `Float`s,
     /// never mixed, with units or without; `sin`, `cos` and `tan` on an angle in `rads`, `degs` or `turns`, or a
     /// plain `Float` in radians; `asin`, `acos` and `atan2` giving `rads`; `lerp` on two values of one unit group.
     #[allow(clippy::too_many_lines)] // one case per kind of built-in, each with its units
@@ -275,7 +275,7 @@ impl<'a> Checker<'a> {
                         self.refuse_why(
                             value.place,
                             format!("`{word}` takes values of one type, but this is {right} and the first is {left}"),
-                            "`Whole` and `Float` don't mix quietly: `be.Float(…)` turns a `Whole` into a `Float`.",
+                            "`Int` and `Float` don't mix quietly: `be.Float(…)` turns an `Int` into a `Float`.",
                         );
                         return Self::error(place);
                     }
@@ -285,7 +285,7 @@ impl<'a> Checker<'a> {
                     first_type,
                     Requirement::Number,
                     place,
-                    &format!("`{word}` works on a `Whole` or a `Float`"),
+                    &format!("`{word}` works on an `Int` or a `Float`"),
                 );
                 (checked, first_type)
             }
@@ -297,11 +297,11 @@ impl<'a> Checker<'a> {
                     Some(Ok(angle)) => {
                         unit = angle;
                         let base = self.program.types.measured(value.type_id).map_or(FLOAT, |(base, _)| base);
-                        if base == WHOLE {
+                        if base == INT {
                             let place = value.place;
                             Expression {
                                 kind: ExpressionKind::Convert {
-                                    conversion: Conversion::WholeToFloat,
+                                    conversion: Conversion::IntToFloat,
                                     value: Box::new(value),
                                 },
                                 type_id: FLOAT,
@@ -387,7 +387,7 @@ impl<'a> Checker<'a> {
             && let [_, low, high] = checked.as_slice()
         {
             let crossed = match (&low.kind, &high.kind) {
-                (ExpressionKind::Whole(low), ExpressionKind::Whole(high)) => low > high,
+                (ExpressionKind::Int(low), ExpressionKind::Int(high)) => low > high,
                 (ExpressionKind::Float(low), ExpressionKind::Float(high)) => low > high,
                 _ => false,
             };
@@ -724,39 +724,39 @@ impl<'a> Checker<'a> {
         Expression { kind: ExpressionKind::DoorCall { door, arguments: checked }, type_id: result, place }
     }
 
-    /// `be.Text`, `be.Whole` and its narrowings, and `be.Float` (D22, Unio D22, D153, D178).
+    /// `be.Text`, `be.Int` and its narrowings, and `be.Float` (D22, Unio D22, D153, D178).
     #[allow(clippy::too_many_lines)] // one case per conversion, each with its own refusals
     fn conversion(&mut self, path: &[&str], arguments: &[syntax::Entry<'a>], place: Place) -> Expression {
         let narrowing: Vec<&str> = path.iter().skip(1).copied().collect();
         let full = path.join(".");
         let rounding = match narrowing.as_slice() {
-            ["Text" | "Whole" | "Float" | "Bool"] => None,
-            ["Whole", "floor"] => Some(Rounding::Floor),
-            ["Whole", "trunc"] => Some(Rounding::Trunc),
-            ["Whole", "ceil"] => Some(Rounding::Ceil),
-            ["Whole", "nearest"] => Some(Rounding::Nearest),
-            ["Whole", "nearest", "even"] => Some(Rounding::NearestEven),
+            ["Text" | "Int" | "Float" | "Bool"] => None,
+            ["Int", "floor"] => Some(Rounding::Floor),
+            ["Int", "trunc"] => Some(Rounding::Trunc),
+            ["Int", "ceil"] => Some(Rounding::Ceil),
+            ["Int", "nearest"] => Some(Rounding::Nearest),
+            ["Int", "nearest", "even"] => Some(Rounding::NearestEven),
             [] => {
                 // trace: Unio D22
                 self.refuse_why(
                     place,
-                    "`be` is narrowed by the type the value becomes, as in `be.Whole`",
+                    "`be` is narrowed by the type the value becomes, as in `be.Int`",
                     "`be.Type(value)` converts a value to a type.",
                 );
                 return Self::error(place);
             }
-            [target, ..] if ["HugeWhole", "Decimal", "HugeDecimal"].contains(target) => {
+            [target, ..] if ["HugeInt", "Decimal", "HugeDecimal"].contains(target) => {
                 return self.convert_to_number(path, arguments, place);
             }
             [target, ..]
                 if target.starts_with(|first: char| first.is_ascii_uppercase())
-                    && !["Text", "Whole", "Float", "Bool"].contains(target) =>
+                    && !["Text", "Int", "Float", "Bool"].contains(target) =>
             {
                 // trace: D101. Only the conversions decided are in Wax.
                 self.refuse_why(
                     place,
                     format!("there's no conversion to `{target}`"),
-                    "`be` converts to `Text`, `Whole`, `Float`, `Bool`, `HugeWhole`, `Decimal` and `HugeDecimal`; other values are built as they're written.",
+                    "`be` converts to `Text`, `Int`, `Float`, `Bool`, `HugeInt`, `Decimal` and `HugeDecimal`; other values are built as they're written.",
                 );
                 return Self::error(place);
             }
@@ -764,9 +764,9 @@ impl<'a> Checker<'a> {
                 self.refuse_why(
                     place,
                     format!("there's no `{full}`"),
-                    "`be`'s narrowings are `be.Text`, `be.Float`, `be.Whole`, `be.Bool`, `be.HugeWhole`, `be.Decimal`, \
+                    "`be`'s narrowings are `be.Text`, `be.Float`, `be.Int`, `be.Bool`, `be.HugeInt`, `be.Decimal`, \
                      `be.HugeDecimal`, `be.Decimal.shown` and `be.Decimal.nearest`, and `.floor`, `.trunc`, `.ceil`, \
-                     `.nearest` and `.nearest.even` after `be.Whole` or `be.HugeWhole`.",
+                     `.nearest` and `.nearest.even` after `be.Int` or `be.HugeInt`.",
                 );
                 return Self::error(place);
             }
@@ -793,7 +793,7 @@ impl<'a> Checker<'a> {
                     );
                     return Self::error(place);
                 }
-                _ => NumberType::Whole,
+                _ => NumberType::Int,
             };
             return self.convert_from_number(value, from, &full, to, rounding, place);
         }
@@ -816,7 +816,7 @@ impl<'a> Checker<'a> {
                     value.type_id,
                     Requirement::Textable,
                     argument.place,
-                    "`be.Text` turns a `Whole`, a `Float` or a `Bool` into text",
+                    "`be.Text` turns an `Int`, a `Float` or a `Bool` into text",
                 );
                 (Conversion::ToText, TEXT)
             }
@@ -841,18 +841,18 @@ impl<'a> Checker<'a> {
                 if found == FLOAT {
                     return same_type(self, "Float");
                 }
-                if !self.program.types.is_open(found) && found != WHOLE && found != ERROR {
+                if !self.program.types.is_open(found) && found != INT && found != ERROR {
                     // trace: D101
                     let written = self.describe(found);
                     self.refuse_why(
                         argument.place,
                         format!("there's no conversion from {written} to a `Float`"),
-                        "`be.Float` turns a `Whole` into a `Float`.",
+                        "`be.Float` turns an `Int` into a `Float`.",
                     );
                     return Self::error(place);
                 }
-                self.program.types.unify(value.type_id, WHOLE);
-                (Conversion::WholeToFloat, FLOAT)
+                self.program.types.unify(value.type_id, INT);
+                (Conversion::IntToFloat, FLOAT)
             }
             (_, Some(rounding)) => {
                 if !self.program.types.unify(value.type_id, FLOAT) {
@@ -864,18 +864,18 @@ impl<'a> Checker<'a> {
                     );
                     return Self::error(place);
                 }
-                (Conversion::FloatToWhole(rounding), WHOLE)
+                (Conversion::FloatToInt(rounding), INT)
             }
             _ => {
-                if found == WHOLE {
-                    return same_type(self, "Whole");
+                if found == INT {
+                    return same_type(self, "Int");
                 }
                 if found == FLOAT {
                     // trace: Unio D178
                     self.refuse_why(
                         place,
-                        "`be.Whole` on a `Float` needs to say how the fraction goes",
-                        "the ways are `be.Whole.floor`, `be.Whole.trunc`, `be.Whole.ceil`, `be.Whole.nearest` and `be.Whole.nearest.even`.",
+                        "`be.Int` on a `Float` needs to say how the fraction goes",
+                        "the ways are `be.Int.floor`, `be.Int.trunc`, `be.Int.ceil`, `be.Int.nearest` and `be.Int.nearest.even`.",
                     );
                     return Self::error(place);
                 }
@@ -884,13 +884,13 @@ impl<'a> Checker<'a> {
                     let written = self.describe(found);
                     self.refuse_why(
                         argument.place,
-                        format!("there's no conversion from {written} to a `Whole`"),
-                        "`be.Whole` reads a `Whole` from text, and turns a `Float` into one with `.floor`, `.trunc`, `.ceil`, `.nearest` or `.nearest.even`.",
+                        format!("there's no conversion from {written} to an `Int`"),
+                        "`be.Int` reads an `Int` from text, and turns a `Float` into one with `.floor`, `.trunc`, `.ceil`, `.nearest` or `.nearest.even`.",
                     );
                     return Self::error(place);
                 }
                 self.program.types.unify(value.type_id, TEXT);
-                (Conversion::TextToWhole, WHOLE)
+                (Conversion::TextToInt, INT)
             }
         };
         Expression { kind: ExpressionKind::Convert { conversion, value: Box::new(value) }, type_id, place }
@@ -1128,8 +1128,8 @@ impl<'a> Checker<'a> {
                             value = Some(self.land(checked, item));
                         }
                         Some(label @ ("pos" | "offset")) if position.is_none() && value.is_some() => {
-                            let checked = self.expression(&entry.value, Some(WHOLE));
-                            self.expect(&checked, WHOLE, &format!("`{label}:`"));
+                            let checked = self.expression(&entry.value, Some(INT));
+                            self.expect(&checked, INT, &format!("`{label}:`"));
                             position = Some((Box::new(checked), label == "offset"));
                         }
                         _ => {
@@ -1160,8 +1160,8 @@ impl<'a> Checker<'a> {
                         return Self::error(place);
                     }
                 };
-                let checked = self.expression(&entry.value, Some(WHOLE));
-                self.expect(&checked, WHOLE, &format!("`{label}:`"));
+                let checked = self.expression(&entry.value, Some(INT));
+                self.expect(&checked, INT, &format!("`{label}:`"));
                 ExpressionKind::ListRemove { variable, position: Box::new(checked), zero_based: label == "offset" }
             }
             (Type::Dict { key, .. }, "remove") => {

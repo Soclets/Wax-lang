@@ -1,7 +1,7 @@
 //! Wax's bytecode: the instructions its register VM runs (D46).
 //!
-//! Every type is known before a script runs, so each instruction says what it works on, as `AddWhole` and
-//! `AddFloat`, and nothing checks a type while running. A register is a bare 64-bit slot holding a `Whole`, a
+//! Every type is known before a script runs, so each instruction says what it works on, as `AddInt` and
+//! `AddFloat`, and nothing checks a type while running. A register is a bare 64-bit slot holding an `Int`, a
 //! `Float`'s bits, a `Bool`, or the handle of a value on the heap.
 //!
 //! A step (D14) is one jump taken or one call, plus one per [`BULK_UNIT`] of bulk work.
@@ -30,12 +30,12 @@ pub enum Instruction {
         to: Register,
         from: Register,
     },
-    /// A small `Whole`, or a `Bool` as 0 or 1.
+    /// A small `Int`, or a `Bool` as 0 or 1.
     LoadSmall {
         to: Register,
         value: i32,
     },
-    /// A `Whole` or a `Float` from the constants.
+    /// An `Int` or a `Float` from the constants.
     LoadConstant {
         to: Register,
         constant: u32,
@@ -67,24 +67,24 @@ pub enum Instruction {
         register: Register,
     },
 
-    // ---- `Whole` maths, each checked for overflow (D17) ----
-    AddWhole {
+    // ---- `Int` maths, each checked for overflow (D17) ----
+    AddInt {
         to: Register,
         left: Register,
         right: Register,
     },
-    SubtractWhole {
+    SubtractInt {
         to: Register,
         left: Register,
         right: Register,
     },
-    MultiplyWhole {
+    MultiplyInt {
         to: Register,
         left: Register,
         right: Register,
     },
-    /// `/` on two `Whole`s divides exactly; a remainder is a failed check (Unio D70).
-    DivideWhole {
+    /// `/` on two `Int`s divides exactly; a remainder is a failed check (Unio D70).
+    DivideInt {
         to: Register,
         left: Register,
         right: Register,
@@ -109,19 +109,19 @@ pub enum Instruction {
         left: Register,
         right: Register,
     },
-    AddWholeSmall {
+    AddIntSmall {
         to: Register,
         left: Register,
         right: i16,
     },
     /// Maths with a number written in the script on the right, taken from the constants. The divisions' constant
     /// is never 0 or -1, so they have no check left to fail (D17).
-    AddWholeConstant {
+    AddIntConstant {
         to: Register,
         left: Register,
         constant: u16,
     },
-    MultiplyWholeConstant {
+    MultiplyIntConstant {
         to: Register,
         left: Register,
         constant: u16,
@@ -136,7 +136,7 @@ pub enum Instruction {
         left: Register,
         constant: u16,
     },
-    NegateWhole {
+    NegateInt {
         to: Register,
         from: Register,
     },
@@ -194,22 +194,22 @@ pub enum Instruction {
     },
 
     // ---- comparing, giving a `Bool` ----
-    EqualWhole {
+    EqualInt {
         to: Register,
         left: Register,
         right: Register,
     },
-    NotEqualWhole {
+    NotEqualInt {
         to: Register,
         left: Register,
         right: Register,
     },
-    LessWhole {
+    LessInt {
         to: Register,
         left: Register,
         right: Register,
     },
-    AtMostWhole {
+    AtMostInt {
         to: Register,
         left: Register,
         right: Register,
@@ -379,52 +379,52 @@ pub enum Instruction {
         register: Register,
         offset: i32,
     },
-    JumpIfEqualWhole {
+    JumpIfEqualInt {
         left: Register,
         right: Register,
         offset: i16,
     },
-    JumpIfNotEqualWhole {
+    JumpIfNotEqualInt {
         left: Register,
         right: Register,
         offset: i16,
     },
-    JumpIfLessWhole {
+    JumpIfLessInt {
         left: Register,
         right: Register,
         offset: i16,
     },
-    JumpIfAtMostWhole {
+    JumpIfAtMostInt {
         left: Register,
         right: Register,
         offset: i16,
     },
-    JumpIfEqualWholeSmall {
+    JumpIfEqualIntSmall {
         left: Register,
         right: i16,
         offset: i16,
     },
-    JumpIfNotEqualWholeSmall {
+    JumpIfNotEqualIntSmall {
         left: Register,
         right: i16,
         offset: i16,
     },
-    JumpIfLessWholeSmall {
+    JumpIfLessIntSmall {
         left: Register,
         right: i16,
         offset: i16,
     },
-    JumpIfAtMostWholeSmall {
+    JumpIfAtMostIntSmall {
         left: Register,
         right: i16,
         offset: i16,
     },
-    JumpIfGreaterWholeSmall {
+    JumpIfGreaterIntSmall {
         left: Register,
         right: i16,
         offset: i16,
     },
-    JumpIfAtLeastWholeSmall {
+    JumpIfAtLeastIntSmall {
         left: Register,
         right: i16,
         offset: i16,
@@ -457,7 +457,7 @@ pub enum Instruction {
         base: Register,
         procedure: u32,
     },
-    /// A call with one argument worked out as a `Whole` plus a small number, as `fib(n - 1)`: the argument goes in
+    /// A call with one argument worked out as an `Int` plus a small number, as `fib(n - 1)`: the argument goes in
     /// `base + 1`, then the call is made as [`Instruction::Call`] makes it. One instruction where there were two.
     CallAdding {
         base: Register,
@@ -470,14 +470,14 @@ pub enum Instruction {
     },
     /// `if left < right` with a small number, then `return from`, a name's plain value, as a base case's guard: returns
     /// when the comparison holds, and otherwise carries on, counting the step the jump past the `return` would have.
-    ReturnIfWholeSmall {
+    ReturnIfIntSmall {
         from: Register,
         left: Register,
         right: i16,
         compare: Compare,
     },
-    /// `return left + right` with two `Whole`s: the sum goes in the first register, then the procedure returns.
-    ReturnAddWhole {
+    /// `return left + right` with two `Int`s: the sum goes in the first register, then the procedure returns.
+    ReturnAddInt {
         left: Register,
         right: Register,
     },
@@ -518,8 +518,8 @@ pub enum Instruction {
         base: Register,
         inclusive: bool,
     },
-    /// `left ** right` on two `Whole`s: checked for overflow and for a negative power (D108).
-    PowerWhole {
+    /// `left ** right` on two `Int`s: checked for overflow and for a negative power (D108).
+    PowerInt {
         to: Register,
         left: Register,
         right: Register,
@@ -537,12 +537,12 @@ pub enum Instruction {
         base: Register,
         function: u8,
     },
-    /// A `HugeWhole`, `Decimal` or `HugeDecimal` written in the script: `numbers` at `site` (D115, D116).
+    /// A `HugeInt`, `Decimal` or `HugeDecimal` written in the script: `numbers` at `site` (D115, D116).
     LoadNumber {
         to: Register,
         site: u16,
     },
-    /// An operation on `HugeWhole`s, `Decimal`s or `HugeDecimal`s (D115, D116, D127): `operation` is the type
+    /// An operation on `HugeInt`s, `Decimal`s or `HugeDecimal`s (D115, D116, D127): `operation` is the type
     /// times 32 plus the operation, as [`number_operation`] numbers them. A built-in with more than two values
     /// takes them from `left` on.
     NumberOperation {
@@ -551,7 +551,7 @@ pub enum Instruction {
         right: Register,
         operation: u8,
     },
-    /// `target = target op right` on a `HugeWhole`, `Decimal` or `HugeDecimal`, with `operation` as
+    /// `target = target op right` on a `HugeInt`, `Decimal` or `HugeDecimal`, with `operation` as
     /// `NumberOperation` has it: changed where it is when nothing else holds it, or else made anew, the old one
     /// released (Building rule 5, D15).
     NumberUpdate {
@@ -594,23 +594,23 @@ pub enum Instruction {
         to: Register,
         site: u32,
     },
-    /// `be.Whole` on text, which can fail with `not_a_whole` (Unio D95, D156).
+    /// `be.Int` on text, which can fail with `not_an_int` (Unio D95, D156).
     /// `be.Bool` on text: `"true"` or `"false"`, or the failure numbered `failure`, `not_a_bool` (D101).
     TextToBool {
         to: Register,
         from: Register,
         failure: u16,
     },
-    TextToWhole {
+    TextToInt {
         to: Register,
         from: Register,
     },
-    WholeToFloat {
+    IntToFloat {
         to: Register,
         from: Register,
     },
-    /// `be.Whole.floor` and the rest; `rounding` counts through [`crate::check::tree::Rounding`]'s cases.
-    FloatToWhole {
+    /// `be.Int.floor` and the rest; `rounding` counts through [`crate::check::tree::Rounding`]'s cases.
+    FloatToInt {
         to: Register,
         from: Register,
         rounding: u16,
@@ -754,7 +754,7 @@ pub enum Instruction {
         key: Register,
     },
     /// `left div.floor 2ⁿ`, which is a shift, and `left rem.floor 2ⁿ`, which keeps the low bits: the same answers
-    /// as dividing, for every `Whole`, with nothing to check (D17).
+    /// as dividing, for every `Int`, with nothing to check (D17).
     DivideFloorByPowerOfTwo {
         to: Register,
         left: Register,
@@ -884,7 +884,7 @@ pub enum Instruction {
 pub enum JoinPiece {
     Constant(u32),
     Text(Register),
-    Whole(Register),
+    Int(Register),
     Bool(Register),
     Float(Register),
     /// A `Float` shown to so many digits after its point, with no `~` (D94, Unio D175).
@@ -907,11 +907,11 @@ pub struct Layout {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Crossing {
     Nothing,
-    Whole,
+    Int,
     Float,
     Bool,
     Text,
-    HugeWhole,
+    HugeInt,
     Decimal,
     HugeDecimal,
     List(Box<Crossing>),
@@ -949,7 +949,7 @@ impl Crossing {
     #[must_use]
     pub fn is_reference(&self) -> bool {
         match self {
-            Crossing::Nothing | Crossing::Whole | Crossing::Float | Crossing::Bool => false,
+            Crossing::Nothing | Crossing::Int | Crossing::Float | Crossing::Bool => false,
             Crossing::OneOf { cases, .. } => cases.iter().any(|case| !case.fields.is_empty()),
             _ => true,
         }
@@ -968,7 +968,7 @@ pub struct DoorSite {
     pub result: Crossing,
 }
 
-/// How `ReturnIfWholeSmall` compares.
+/// How `ReturnIfIntSmall` compares.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(u8)]
 pub enum Compare {
@@ -1304,11 +1304,11 @@ pub struct Compiled {
     pub joins: Vec<Vec<JoinPiece>>,
     /// The type each `EqualValues` compares, by its site (D95).
     pub compared_types: Vec<u32>,
-    /// Each `Scale`'s fraction, and whether the number it scales is a `Whole` (D120).
+    /// Each `Scale`'s fraction, and whether the number it scales is an `Int` (D120).
     pub scales: Vec<(crate::check::types::Size, bool)>,
     /// The limits each `CheckLimits` holds a value to, by its site (D107).
     pub limits: Vec<crate::check::types::Limits>,
-    /// The `HugeWhole`s, `Decimal`s and `HugeDecimal`s written in the script (D115, D116).
+    /// The `HugeInt`s, `Decimal`s and `HugeDecimal`s written in the script (D115, D116).
     pub numbers: Vec<crate::decimal::Number>,
     /// Each `ConvertNumber`'s conversion, and the number of the failure it gives, 0 when it gives none (D126).
     pub number_conversions: Vec<(crate::check::tree::NumberConversion, u16)>,
@@ -1321,7 +1321,7 @@ pub struct Compiled {
     /// owns there, to be freed if the task is cancelled (D54).
     pub pause_maps: PauseMaps,
     pub failure_names: Kept<std::borrow::Cow<'static, str>>,
-    /// The numbers of the built-in failures `missing`, `not_a_whole` and `full`, 0 for one the script never meets.
+    /// The numbers of the built-in failures `missing`, `not_an_int` and `full`, 0 for one the script never meets.
     pub built_in_failures: [u32; 3],
     /// Each procedure's name, by the place its instructions start, for messages.
     /// Shared: a script that adds no types holds Wax's own table, the same one for every such script (D171).
@@ -1431,7 +1431,7 @@ pub mod number_operation {
     pub const SUBTRACT: u8 = 1;
     pub const MULTIPLY: u8 = 2;
     pub const DIVIDE: u8 = 3;
-    /// To a `Whole` power, in `right`.
+    /// To an `Int` power, in `right`.
     pub const POWER: u8 = 4;
     pub const DIVIDE_FLOOR: u8 = 5;
     pub const DIVIDE_TRUNC: u8 = 6;
@@ -1450,9 +1450,9 @@ pub mod number_operation {
     pub const SQRT: u8 = 18;
     /// `a`, `to:` and `by:` in three registers from `left`.
     pub const LERP: u8 = 19;
-    /// What the type adds: a `HugeWhole` 0, a `Decimal` 1, a `HugeDecimal` 2, each times this.
+    /// What the type adds: a `HugeInt` 0, a `Decimal` 1, a `HugeDecimal` 2, each times this.
     pub const TYPE: u8 = 32;
-    /// Added when `right` holds a plain `Whole`, standing for the same number of the operation's type, so it's never
+    /// Added when `right` holds a plain `Int`, standing for the same number of the operation's type, so it's never
     /// made on the heap (Building rule 5).
-    pub const WHOLE_RIGHT: u8 = 128;
+    pub const INT_RIGHT: u8 = 128;
 }

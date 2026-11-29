@@ -1,4 +1,4 @@
-/* GMP as an outside reference for Wax's whole numbers of any size (D115), used by tests/gmp.rs only: it reads
+/* GMP as an outside reference for Wax's integers of any size (D115), used by tests/gmp.rs only: it reads
  * lines of "operation a b" in decimal and prints each answer in decimal, one line per case. Not part of Wax. */
 #include <gmp.h>
 #include <stdio.h>

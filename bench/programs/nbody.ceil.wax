@@ -54,7 +54,7 @@ proc advance[bodies: List<Body>, dt: Float] -> List<Body>
     return moved
 end
 
-proc run[steps: Whole] -> Float
+proc run[steps: Int] -> Float
     solar_mass = 4.0 * pi * pi
     days = ~365.24
     mut bodies = [

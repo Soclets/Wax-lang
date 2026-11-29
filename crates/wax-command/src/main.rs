@@ -105,12 +105,12 @@ fn test_doors(output: &Arc<Mutex<Output>>, random: Vec<i64>) -> Result<Doors, Me
 /// A plain value in a call written in `calls.txt`.
 fn plain_value(expression: &wax::syntax::tree::Expression) -> Option<Value> {
     match &expression.kind {
-        ExpressionKind::Whole(digits) => digits.parse().ok().map(Value::Whole),
+        ExpressionKind::Int(digits) => digits.parse().ok().map(Value::Int),
         ExpressionKind::Float { text, .. } => text.parse().ok().map(Value::Float),
         ExpressionKind::Bool(flag) => Some(Value::Bool(*flag)),
         ExpressionKind::Text(text) => Some(Value::Text((*text).to_owned())),
         ExpressionKind::Unary { operator: UnaryOperator::Negate, operand } => match &operand.kind {
-            ExpressionKind::Whole(digits) => format!("-{digits}").parse().ok().map(Value::Whole),
+            ExpressionKind::Int(digits) => format!("-{digits}").parse().ok().map(Value::Int),
             ExpressionKind::Float { text, .. } => format!("-{text}").parse().ok().map(Value::Float),
             _ => None,
         },

@@ -149,7 +149,7 @@ pub struct Script {
     stopped: Option<Message>,
     /// A finished task's room, kept for the next call to run in.
     spare_task: Option<Task>,
-    /// The numbers of the built-in failures `missing`, `not_a_whole` and `full`.
+    /// The numbers of the built-in failures `missing`, `not_an_int` and `full`.
     failures: [u32; 3],
     /// Loaded from a `.waxc` file (D141).
     from_file: bool,
@@ -190,11 +190,11 @@ fn same_name(known: &str, wanted: &str) -> bool {
 fn fits(host: &HostType, crossing: &Crossing) -> bool {
     match (host, crossing) {
         (HostType::Nothing, Crossing::Nothing)
-        | (HostType::Whole, Crossing::Whole)
+        | (HostType::Int, Crossing::Int)
         | (HostType::Float, Crossing::Float)
         | (HostType::Bool, Crossing::Bool)
         | (HostType::Text, Crossing::Text)
-        | (HostType::HugeWhole, Crossing::HugeWhole)
+        | (HostType::HugeInt, Crossing::HugeInt)
         | (HostType::Decimal, Crossing::Decimal)
         | (HostType::HugeDecimal, Crossing::HugeDecimal) => true,
         (HostType::Measured { base, .. }, crossing) => fits(base, crossing),

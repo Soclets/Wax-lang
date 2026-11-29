@@ -6,7 +6,7 @@
 //! the answer is the same on every machine (D50).
 // Splitting wide numbers keeps exactly the bits wanted, which is what these casts are for; and the maths reads best in
 // the formulas' own letters, x, y, m, e and k, as the comments write them. Comparing `Float`s exactly is what finding
-// exact answers needs, and the `Float`s made from whole numbers here only judge sizes, never answers.
+// exact answers needs, and the `Float`s made from integers here only judge sizes, never answers.
 #![allow(
     clippy::cast_possible_truncation,
     clippy::cast_sign_loss,
@@ -26,7 +26,7 @@ const FIRST_PRECISION: u64 = 128;
 /// The precision past which the answer must be exact or a tie, which every function deals with before it gets here.
 const LAST_PRECISION: u64 = 1 << 14;
 
-/// A `Float` as an exact whole number times a power of two: `(m, e)` for `m × 2^e`, with `m` odd or zero.
+/// A `Float` as an exact integer times a power of two: `(m, e)` for `m × 2^e`, with `m` odd or zero.
 fn decompose(value: f64) -> (Big, i64) {
     if value == 0.0 {
         return (Big::zero(), 0);
@@ -119,7 +119,7 @@ fn correctly_rounded(work: impl Fn(u64) -> Approximation) -> f64 {
     }
 }
 
-/// `value × 2^precision` as a whole number, truncated: a fixed-point number with `precision` bits after the point.
+/// `value × 2^precision` as an integer, truncated: a fixed-point number with `precision` bits after the point.
 fn fixed(m: &Big, e: i64, precision: u64) -> Big {
     let shift = e + precision as i64;
     if shift >= 0 { m.shift_left(shift as u64) } else { m.shift_right((-shift) as u64) }
@@ -504,7 +504,7 @@ fn exponential(t: &Big, precision: u64) -> Approximation {
     }
 }
 
-/// `x ** y` exactly as `m × 2^e`, when it's a `Float` or a tie between two: `y` a whole number, or `x` a perfect
+/// `x ** y` exactly as `m × 2^e`, when it's a `Float` or a tie between two: `y` an integer, or `x` a perfect
 /// power for `y`'s fraction, as `4.0 ** 0.5` (D108).
 fn exact_power(x: f64, y: f64) -> Option<(Big, i64)> {
     let (m, e) = decompose(x.abs());
@@ -520,7 +520,7 @@ fn exact_power(x: f64, y: f64) -> Option<(Big, i64)> {
         }
         return (m.compare(&Big::from_u64(1)) == Ordering::Equal).then(|| Some((m, e.checked_mul(n)?))).flatten();
     }
-    // y = a / 2^k: exact when x's whole number is a perfect 2^k-th power and its exponent divides by 2^k.
+    // y = a / 2^k: exact when x's integer is a perfect 2^k-th power and its exponent divides by 2^k.
     let k = (-ye) as u32;
     if k > 5 {
         return (m.compare(&Big::from_u64(1)) == Ordering::Equal && (e * ym.to_i64()?) % (1 << k) == 0)
@@ -597,7 +597,7 @@ pub fn lerp(a: f64, b: f64, t: f64) -> f64 {
     let (am, ae) = decompose(a);
     let (bm, be) = decompose(b);
     let (tm, te) = decompose(t);
-    // Every value as a whole number over a common power of two.
+    // Every value as an integer over a common power of two.
     let low = ae.min(be).min(ae.min(be) + te);
     let a_whole = fixed(&am, ae - low, 0);
     let difference = fixed(&bm, be - ae.min(be), 0).subtract(&fixed(&am, ae - ae.min(be), 0));
@@ -621,7 +621,7 @@ pub fn angle_function(which: u8, x: f64, per_turn: u64) -> f64 {
         return f64::NAN;
     }
     let (m, e) = decompose(x);
-    // Twelfths of a turn, when the angle is a whole number of them: m × 2^e × 12 / per_turn. m is odd, so m × 12 ×
+    // Twelfths of a turn, when the angle is an integer of them: m × 2^e × 12 / per_turn. m is odd, so m × 12 ×
     // 2^e is whole only when e is at least -2.
     let twelve_m = m.multiply(&Big::from_u64(12));
     let whole =
@@ -711,7 +711,7 @@ pub fn angle_function(which: u8, x: f64, per_turn: u64) -> f64 {
 
 /// `x × numerator / denominator × π^pi` for a whole `x`, correctly rounded: a unit conversion (D120).
 #[must_use]
-pub fn scale_whole(x: i64, numerator: u128, denominator: u128, pi: i8) -> f64 {
+pub fn scale_int(x: i64, numerator: u128, denominator: u128, pi: i8) -> f64 {
     scale(&Big::from_i64(x), 0, numerator, denominator, pi)
 }
 
@@ -838,11 +838,11 @@ mod tests {
         assert_eq!(angle_function(2, 90.0, 360), f64::INFINITY);
         assert_eq!(angle_function(0, 0.25, 1), 1.0);
         assert_eq!(angle_function(0, 1.0, 360), (1.0f64).to_radians().sin());
-        assert_eq!(scale_whole(2500, 1, 1000, 0), 2.5);
+        assert_eq!(scale_int(2500, 1, 1000, 0), 2.5);
         assert_eq!(scale_float(1.0, 1, 3, 0), 1.0 / 3.0);
         // A radian in degrees, and 90 degrees in radians, through an exact π.
         assert_eq!(scale_float(1.0, 180, 1, -1), 57.295_779_513_082_32);
-        assert_eq!(scale_whole(90, 1, 180, 1), std::f64::consts::FRAC_PI_2);
+        assert_eq!(scale_int(90, 1, 180, 1), std::f64::consts::FRAC_PI_2);
         assert_eq!(scale_float(-0.5, 2, 1, 1), -std::f64::consts::PI);
     }
 

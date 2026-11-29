@@ -201,7 +201,7 @@ fn compile_parts(program: &Program, doors: &[DoorSignature], shortcuts: Shortcut
         doors,
         out: {
             let mut out = Compiled::default();
-            out.built_in_failures = ["missing", "not_a_whole", "full"].map(|wanted| {
+            out.built_in_failures = ["missing", "not_an_int", "full"].map(|wanted| {
                 (1u32..).zip(&program.failure_names).find(|(_, known)| *known == wanted).map_or(0, |(number, _)| number)
             });
             // Room for a small script's instructions from the start, rather than growing to it, in the lists a
@@ -299,16 +299,16 @@ impl<'p> Compiler<'p> {
             | Instruction::JumpIfFalse { offset, .. }
             | Instruction::JumpUnlessFailed { offset }
             | Instruction::JumpUnlessFailureIs { offset, .. } => *offset = long,
-            Instruction::JumpIfEqualWhole { offset, .. }
-            | Instruction::JumpIfNotEqualWhole { offset, .. }
-            | Instruction::JumpIfLessWhole { offset, .. }
-            | Instruction::JumpIfAtMostWhole { offset, .. }
-            | Instruction::JumpIfEqualWholeSmall { offset, .. }
-            | Instruction::JumpIfNotEqualWholeSmall { offset, .. }
-            | Instruction::JumpIfLessWholeSmall { offset, .. }
-            | Instruction::JumpIfAtMostWholeSmall { offset, .. }
-            | Instruction::JumpIfGreaterWholeSmall { offset, .. }
-            | Instruction::JumpIfAtLeastWholeSmall { offset, .. }
+            Instruction::JumpIfEqualInt { offset, .. }
+            | Instruction::JumpIfNotEqualInt { offset, .. }
+            | Instruction::JumpIfLessInt { offset, .. }
+            | Instruction::JumpIfAtMostInt { offset, .. }
+            | Instruction::JumpIfEqualIntSmall { offset, .. }
+            | Instruction::JumpIfNotEqualIntSmall { offset, .. }
+            | Instruction::JumpIfLessIntSmall { offset, .. }
+            | Instruction::JumpIfAtMostIntSmall { offset, .. }
+            | Instruction::JumpIfGreaterIntSmall { offset, .. }
+            | Instruction::JumpIfAtLeastIntSmall { offset, .. }
             | Instruction::JumpIfEqualFloat { offset, .. }
             | Instruction::JumpIfNotEqualFloat { offset, .. }
             | Instruction::JumpIfLessFloat { offset, .. }
@@ -355,11 +355,11 @@ impl<'p> Compiler<'p> {
         }
     }
 
-    /// trace: D115, D116. Which of the number types on the heap a type is: 0 for `HugeWhole`, 1 for `Decimal`, 2
+    /// trace: D115, D116. Which of the number types on the heap a type is: 0 for `HugeInt`, 1 for `Decimal`, 2
     /// for `HugeDecimal`.
     fn number_kind(&self, type_id: TypeId) -> Option<u8> {
         match self.kind(type_id) {
-            Type::HugeWhole => Some(0),
+            Type::HugeInt => Some(0),
             Type::Decimal => Some(1),
             Type::HugeDecimal => Some(2),
             _ => None,
@@ -372,7 +372,7 @@ impl<'p> Compiler<'p> {
         self.emit(Instruction::NumberOperation { to, left, right, operation });
     }
 
-    /// trace: D115, D116, D127. Maths and comparisons on `HugeWhole`s, `Decimal`s and `HugeDecimal`s.
+    /// trace: D115, D116, D127. Maths and comparisons on `HugeInt`s, `Decimal`s and `HugeDecimal`s.
     fn number_binary(
         &mut self,
         operator: BinaryOperator,
@@ -382,17 +382,17 @@ impl<'p> Compiler<'p> {
         to: Register,
     ) {
         let type_id = left.type_id;
-        // A `Whole` on the right of maths that keeps its sides in order is read as it is (Building rule 5).
+        // An `Int` on the right of maths that keeps its sides in order is read as it is (Building rule 5).
         let keeps_order =
             !matches!(operator, BinaryOperator::Greater | BinaryOperator::AtLeast | BinaryOperator::Power);
         let left = self.value(left);
-        let whole_right = if keeps_order { self.whole_operand(right) } else { None };
-        let right = match whole_right {
+        let int_right = if keeps_order { self.int_operand(right) } else { None };
+        let right = match int_right {
             Some(register) => register,
             None => self.value(right),
         };
         self.place = whole.place;
-        if whole_right.is_some() {
+        if int_right.is_some() {
             let operation = match operator {
                 BinaryOperator::Add => number_operation::ADD,
                 BinaryOperator::Subtract => number_operation::SUBTRACT,
@@ -409,7 +409,7 @@ impl<'p> Compiler<'p> {
                 _ => return self.internal("an operator in the wrong place"),
             };
             let kind = self.number_kind(type_id).unwrap_or(0);
-            let operation = kind * number_operation::TYPE + operation + number_operation::WHOLE_RIGHT;
+            let operation = kind * number_operation::TYPE + operation + number_operation::INT_RIGHT;
             self.emit(Instruction::NumberOperation { to, left, right, operation });
             return;
         }
@@ -473,16 +473,16 @@ impl<'p> Compiler<'p> {
         Some(steps)
     }
 
-    /// trace: Building rule 5. A `Whole` standing exactly for a big number on the right of its maths: a `Whole`
-    /// converted to the number's type, or a whole number written out. Gives the register holding the plain `Whole`;
+    /// trace: Building rule 5. An `Int` standing exactly for a big number on the right of its maths: an `Int`
+    /// converted to the number's type, or an integer written out. Gives the register holding the plain `Int`;
     /// nothing for anything else, or when compiling plainly.
-    fn whole_operand(&mut self, expression: &Expression) -> Option<Register> {
+    fn int_operand(&mut self, expression: &Expression) -> Option<Register> {
         if self.plain {
             return None;
         }
         match &expression.kind {
             ExpressionKind::Convert {
-                conversion: Conversion::Number(NumberConversion { from: NumberType::Whole, how: NumberHow::Exact, .. }),
+                conversion: Conversion::Number(NumberConversion { from: NumberType::Int, how: NumberHow::Exact, .. }),
                 value,
             } => Some(self.value(value)),
             ExpressionKind::Number(number) => {
@@ -495,7 +495,7 @@ impl<'p> Compiler<'p> {
                     _ => None,
                 }?;
                 let register = self.allocate();
-                self.load_whole(register, whole);
+                self.load_int(register, whole);
                 Some(register)
             }
             _ => None,
@@ -586,11 +586,11 @@ impl<'p> Compiler<'p> {
 
     fn crossing_of(&mut self, type_id: TypeId) -> Crossing {
         match self.kind(type_id).clone() {
-            Type::Whole => Crossing::Whole,
+            Type::Int => Crossing::Int,
             Type::Float => Crossing::Float,
             Type::Bool => Crossing::Bool,
             Type::Text => Crossing::Text,
-            Type::HugeWhole => Crossing::HugeWhole,
+            Type::HugeInt => Crossing::HugeInt,
             Type::Decimal => Crossing::Decimal,
             Type::HugeDecimal => Crossing::HugeDecimal,
             Type::List { item, .. } | Type::Array { item, .. } => Crossing::List(Box::new(self.crossing(item))),
@@ -750,7 +750,7 @@ impl<'p> Compiler<'p> {
     /// A default written out plainly, as the host's value, for a call from the host that leaves it out (D42, D104).
     fn constant_value(&self, expression: &Expression) -> Option<Value> {
         Some(match &expression.kind {
-            ExpressionKind::Whole(value) => Value::Whole(*value),
+            ExpressionKind::Int(value) => Value::Int(*value),
             ExpressionKind::Float(value) => Value::Float(*value),
             ExpressionKind::Bool(value) => Value::Bool(*value),
             ExpressionKind::Text(value) => Value::Text(value.clone()),
@@ -1029,7 +1029,7 @@ impl<'p> Compiler<'p> {
                         &list.kind,
                         match &index.kind {
                             ExpressionKind::Variable(key) => Some(ViewKey::Name(*key)),
-                            ExpressionKind::Whole(number) => Some(ViewKey::Number(*number)),
+                            ExpressionKind::Int(number) => Some(ViewKey::Number(*number)),
                             _ => None,
                         },
                     ) else {
@@ -1154,11 +1154,11 @@ impl<'p> Compiler<'p> {
     /// The name a range starts just past, when it counts up from `name + n` with `n` at least 1 and the name can't
     /// change: every number the range gives is bigger than the name's.
     fn counts_up_from_past(&self, from: &Expression, step: Option<&Expression>) -> Option<VariableId> {
-        if !step.is_none_or(|step| matches!(step.kind, ExpressionKind::Whole(by) if by >= 1)) {
+        if !step.is_none_or(|step| matches!(step.kind, ExpressionKind::Int(by) if by >= 1)) {
             return None;
         }
         let ExpressionKind::Binary { operator: BinaryOperator::Add, left, right } = &from.kind else { return None };
-        let (ExpressionKind::Variable(name), ExpressionKind::Whole(more)) = (&left.kind, &right.kind) else {
+        let (ExpressionKind::Variable(name), ExpressionKind::Int(more)) = (&left.kind, &right.kind) else {
             return None;
         };
         let fixed = self.program.variable(*name).is_some_and(|variable| !variable.mutable);
@@ -1193,7 +1193,7 @@ impl<'p> Compiler<'p> {
             {
                 ViewKey::Name(*key)
             }
-            ExpressionKind::Whole(number) => ViewKey::Number(*number),
+            ExpressionKind::Int(number) => ViewKey::Number(*number),
             _ => return None,
         };
         let _ = zero_based;
@@ -1246,7 +1246,7 @@ impl<'p> Compiler<'p> {
             }
             ViewKey::Number(number) => {
                 let register = self.allocate();
-                self.load_whole(register, number);
+                self.load_int(register, number);
                 register
             }
         };
@@ -1312,7 +1312,7 @@ impl<'p> Compiler<'p> {
     /// fields of list items that can have views: no call, no jump, nothing that could see a list or change a name.
     fn is_plain_value(&mut self, expression: &Expression, hidden: &[VariableId]) -> bool {
         match &expression.kind {
-            ExpressionKind::Whole(_) | ExpressionKind::Float(_) | ExpressionKind::Bool(_) => true,
+            ExpressionKind::Int(_) | ExpressionKind::Float(_) | ExpressionKind::Bool(_) => true,
             ExpressionKind::Variable(name) => {
                 !self.is_reference(expression.type_id)
                     && (hidden.contains(name)
@@ -1327,7 +1327,7 @@ impl<'p> Compiler<'p> {
             ExpressionKind::Negate(inner) | ExpressionKind::Not(inner) | ExpressionKind::Sqrt(inner) => {
                 self.is_plain_value(inner, hidden)
             }
-            ExpressionKind::Convert { conversion: Conversion::WholeToFloat | Conversion::FloatToWhole(_), value } => {
+            ExpressionKind::Convert { conversion: Conversion::IntToFloat | Conversion::FloatToInt(_), value } => {
                 self.is_plain_value(value, hidden)
             }
             ExpressionKind::Member { receiver, .. } => match &receiver.kind {
@@ -1833,7 +1833,7 @@ impl<'p> Compiler<'p> {
                 let enter = self.emit(Instruction::Jump { offset: 0 });
                 let top = self.here();
                 if let Some(counter) = counter {
-                    self.emit(Instruction::AddWholeSmall { to: counter, left: counter, right: 1 });
+                    self.emit(Instruction::AddIntSmall { to: counter, left: counter, right: 1 });
                 }
                 self.function.loops.push(Loop { held_mark: self.function.held.len(), breaks: Vec::new() });
                 // A range counting up from past a name that can't change never reaches that name's number.
@@ -1871,7 +1871,7 @@ impl<'p> Compiler<'p> {
                         None
                     } else {
                         let case = i16::try_from(arm.case).unwrap_or(i16::MAX);
-                        Some(self.emit(Instruction::JumpIfNotEqualWholeSmall { left: number, right: case, offset: 0 }))
+                        Some(self.emit(Instruction::JumpIfNotEqualIntSmall { left: number, right: case, offset: 0 }))
                     };
                     let registers = self.function.next;
                     for &(field, variable) in &arm.values {
@@ -1919,13 +1919,13 @@ impl<'p> Compiler<'p> {
                 // value a procedure gives back goes, so it returns with nothing copied: `ReturnNothing` leaves that
                 // register as it is.
                 if !reference && !matches!(value.kind, ExpressionKind::Variable(_)) {
-                    // `return a + b` with two `Whole`s, neither written as a number, adds and returns in one
+                    // `return a + b` with two `Int`s, neither written as a number, adds and returns in one
                     // instruction.
                     if let ExpressionKind::Binary { operator: BinaryOperator::Add, left, right, .. } = &value.kind
-                        && matches!(self.kind(left.type_id), Type::Whole)
+                        && matches!(self.kind(left.type_id), Type::Int)
                         && self.number_kind(left.type_id).is_none()
-                        && !matches!(left.kind, ExpressionKind::Whole(_))
-                        && !matches!(right.kind, ExpressionKind::Whole(_))
+                        && !matches!(left.kind, ExpressionKind::Int(_))
+                        && !matches!(right.kind, ExpressionKind::Int(_))
                         && fold(value).is_none()
                     {
                         let (left, right) = (self.value(left), self.value(right));
@@ -1933,7 +1933,7 @@ impl<'p> Compiler<'p> {
                         self.place = statement.place;
                         let index = u32::try_from(self.here()).unwrap_or(u32::MAX);
                         self.out.fused_places.push((index, value.place));
-                        self.emit(Instruction::ReturnAddWhole { left, right });
+                        self.emit(Instruction::ReturnAddInt { left, right });
                         self.function.held.truncate(held_mark);
                         return;
                     }
@@ -2000,8 +2000,8 @@ impl<'p> Compiler<'p> {
             self.change_in_place(variable, |compiler, target| {
                 // Each step points at its own maths, as it would were it worked out on its own (D17).
                 for (operation, right, place) in steps {
-                    let (right, whole) = match compiler.whole_operand(right) {
-                        Some(register) => (register, number_operation::WHOLE_RIGHT),
+                    let (right, whole) = match compiler.int_operand(right) {
+                        Some(register) => (register, number_operation::INT_RIGHT),
                         None => (compiler.value(right), 0),
                     };
                     compiler.place = place;
@@ -2093,7 +2093,7 @@ impl<'p> Compiler<'p> {
                     JoinPiece::Value(register, self.program.types.resolve(piece_type).0)
                 }
                 Piece::Register(register, piece_type) => match self.kind(piece_type) {
-                    Type::Whole => JoinPiece::Whole(register),
+                    Type::Int => JoinPiece::Int(register),
                     Type::Bool => JoinPiece::Bool(register),
                     Type::Float => JoinPiece::Float(register),
                     Type::Text => JoinPiece::Text(register),
@@ -2148,7 +2148,7 @@ impl<'p> Compiler<'p> {
         let enter = self.emit(Instruction::Jump { offset: 0 });
         let top = self.here();
         if let Some(counter) = offset_counter {
-            self.emit(Instruction::AddWholeSmall { to: counter, left: base + 1, right: -1 });
+            self.emit(Instruction::AddIntSmall { to: counter, left: base + 1, right: -1 });
         }
         self.function.loops.push(Loop { held_mark: self.function.held.len(), breaks: Vec::new() });
         self.block(body);
@@ -2293,27 +2293,27 @@ impl<'p> Compiler<'p> {
                 _ => Instruction::JumpIfAtMostFloat { left: right, right: left, offset },
             };
         }
-        if let Some(small) = small_whole(right) {
+        if let Some(small) = small_int(right) {
             let left = self.value(left);
             let right = small;
             return match operator {
-                Equal => Instruction::JumpIfEqualWholeSmall { left, right, offset },
-                NotEqual => Instruction::JumpIfNotEqualWholeSmall { left, right, offset },
-                Less => Instruction::JumpIfLessWholeSmall { left, right, offset },
-                AtMost => Instruction::JumpIfAtMostWholeSmall { left, right, offset },
-                Greater => Instruction::JumpIfGreaterWholeSmall { left, right, offset },
-                _ => Instruction::JumpIfAtLeastWholeSmall { left, right, offset },
+                Equal => Instruction::JumpIfEqualIntSmall { left, right, offset },
+                NotEqual => Instruction::JumpIfNotEqualIntSmall { left, right, offset },
+                Less => Instruction::JumpIfLessIntSmall { left, right, offset },
+                AtMost => Instruction::JumpIfAtMostIntSmall { left, right, offset },
+                Greater => Instruction::JumpIfGreaterIntSmall { left, right, offset },
+                _ => Instruction::JumpIfAtLeastIntSmall { left, right, offset },
             };
         }
         let left = self.value(left);
         let right = self.value(right);
         match operator {
-            Equal => Instruction::JumpIfEqualWhole { left, right, offset },
-            NotEqual => Instruction::JumpIfNotEqualWhole { left, right, offset },
-            Less => Instruction::JumpIfLessWhole { left, right, offset },
-            AtMost => Instruction::JumpIfAtMostWhole { left, right, offset },
-            Greater => Instruction::JumpIfLessWhole { left: right, right: left, offset },
-            _ => Instruction::JumpIfAtMostWhole { left: right, right: left, offset },
+            Equal => Instruction::JumpIfEqualInt { left, right, offset },
+            NotEqual => Instruction::JumpIfNotEqualInt { left, right, offset },
+            Less => Instruction::JumpIfLessInt { left, right, offset },
+            AtMost => Instruction::JumpIfAtMostInt { left, right, offset },
+            Greater => Instruction::JumpIfLessInt { left: right, right: left, offset },
+            _ => Instruction::JumpIfAtMostInt { left: right, right: left, offset },
         }
     }
 
@@ -2368,7 +2368,7 @@ impl<'p> Compiler<'p> {
         }
     }
 
-    fn load_whole(&mut self, to: Register, value: i64) {
+    fn load_int(&mut self, to: Register, value: i64) {
         if let Ok(small) = i32::try_from(value) {
             self.emit(Instruction::LoadSmall { to, value: small })
         } else {
@@ -2389,8 +2389,8 @@ impl<'p> Compiler<'p> {
                 self.internal("a refused expression");
                 false
             }
-            ExpressionKind::Whole(value) => {
-                self.load_whole(to, *value);
+            ExpressionKind::Int(value) => {
+                self.load_int(to, *value);
                 false
             }
             ExpressionKind::Float(value) => {
@@ -2672,24 +2672,24 @@ impl<'p> Compiler<'p> {
                         self.emit(Instruction::JoinPieces { to, site });
                         true
                     }
-                    Conversion::WholeToFloat => {
-                        self.emit(Instruction::WholeToFloat { to, from });
+                    Conversion::IntToFloat => {
+                        self.emit(Instruction::IntToFloat { to, from });
                         false
                     }
-                    // trace: D120, D122. Into another unit: an exact whole multiple stays a `Whole` multiplication,
+                    // trace: D120, D122. Into another unit: an exact whole multiple stays an `Int` multiplication,
                     // checked for overflow; anything else is scaled once, rounded once.
-                    Conversion::Scale { size, from_whole, to_float } => {
-                        if *from_whole && !*to_float && size.is_whole() && i64::try_from(size.numerator).is_ok() {
+                    Conversion::Scale { size, from_int, to_float } => {
+                        if *from_int && !*to_float && size.is_int() && i64::try_from(size.numerator).is_ok() {
                             let factor = self.allocate();
-                            self.load_whole(factor, i64::try_from(size.numerator).unwrap_or(1));
+                            self.load_int(factor, i64::try_from(size.numerator).unwrap_or(1));
                             self.place = expression.place;
-                            self.emit(Instruction::MultiplyWhole { to, left: from, right: factor });
+                            self.emit(Instruction::MultiplyInt { to, left: from, right: factor });
                         } else {
                             let site = u16::try_from(self.out.scales.len()).unwrap_or(u16::MAX);
                             if site == u16::MAX {
                                 self.too_big("unit conversions");
                             }
-                            self.out.scales.push((*size, *from_whole));
+                            self.out.scales.push((*size, *from_int));
                             self.emit(Instruction::Scale { to, from, site });
                         }
                         false
@@ -2702,19 +2702,19 @@ impl<'p> Compiler<'p> {
                         self.emit(Instruction::TextToBool { to, from, failure });
                         false
                     }
-                    Conversion::TextToWhole => {
-                        self.emit(Instruction::TextToWhole { to, from });
+                    Conversion::TextToInt => {
+                        self.emit(Instruction::TextToInt { to, from });
                         false
                     }
                     // trace: D73
                     Conversion::ListToLimit(limit) => {
                         let limit_register = self.allocate();
-                        self.load_whole(limit_register, *limit);
+                        self.load_int(limit_register, *limit);
                         self.place = expression.place;
                         self.emit(Instruction::FitList { to, from, limit: limit_register });
                         true
                     }
-                    Conversion::FloatToWhole(rounding) => {
+                    Conversion::FloatToInt(rounding) => {
                         let rounding = match rounding {
                             Rounding::Floor => 0,
                             Rounding::Trunc => 1,
@@ -2722,7 +2722,7 @@ impl<'p> Compiler<'p> {
                             Rounding::Nearest => 3,
                             Rounding::NearestEven => 4,
                         };
-                        self.emit(Instruction::FloatToWhole { to, from, rounding });
+                        self.emit(Instruction::FloatToInt { to, from, rounding });
                         false
                     }
                     // trace: D115, D116, D126
@@ -2797,7 +2797,7 @@ impl<'p> Compiler<'p> {
                 self.emit(if matches!(self.kind(expression.type_id), Type::Float) {
                     Instruction::NegateFloat { to, from }
                 } else {
-                    Instruction::NegateWhole { to, from }
+                    Instruction::NegateInt { to, from }
                 });
                 false
             }
@@ -2808,7 +2808,7 @@ impl<'p> Compiler<'p> {
             }
             ExpressionKind::Binary { operator, left, right } => {
                 self.binary(*operator, left, right, expression, to);
-                // Maths on `HugeWhole`s and decimals makes a new number, which is the caller's to let go of.
+                // Maths on `HugeInt`s and decimals makes a new number, which is the caller's to let go of.
                 self.number_kind(expression.type_id).is_some()
             }
             ExpressionKind::ShowPlaces { value, places } => {
@@ -2890,7 +2890,7 @@ impl<'p> Compiler<'p> {
                 let references = self.is_reference(value.type_id);
                 let value = self.value(value);
                 let count_register = self.allocate();
-                self.load_whole(count_register, *count);
+                self.load_int(count_register, *count);
                 self.place = expression.place;
                 self.emit(if references {
                     Instruction::RepeatReferenceList { to, value, count: count_register }
@@ -2937,7 +2937,7 @@ impl<'p> Compiler<'p> {
                     && matches!(call.kind, ExpressionKind::Lookup { .. })
                     && matches!(
                         fallback.kind,
-                        ExpressionKind::Whole(_) | ExpressionKind::Float(_) | ExpressionKind::Bool(_)
+                        ExpressionKind::Int(_) | ExpressionKind::Float(_) | ExpressionKind::Bool(_)
                     ) =>
             {
                 // A plain fallback goes in first, and the key's value replaces it when the key is there: no failure
@@ -3018,7 +3018,7 @@ impl<'p> Compiler<'p> {
                     Some(step) => {
                         self.value_into(step, base.wrapping_add(2));
                     }
-                    None => self.load_whole(base.wrapping_add(2), 1),
+                    None => self.load_int(base.wrapping_add(2), 1),
                 }
                 self.place = expression.place;
                 self.emit(Instruction::MakeRange { to, base, inclusive: *inclusive });
@@ -3053,7 +3053,7 @@ impl<'p> Compiler<'p> {
             // trace: D107, D128. The value is checked, or pulled back, as it lands.
             ExpressionKind::Land { value, target } => {
                 let mut held = self.value_into(value, to);
-                // A `HugeWhole` pulled back to its edge is a new number in place of the old, which only an owner
+                // A `HugeInt` pulled back to its edge is a new number in place of the old, which only an owner
                 // can let go of (D115).
                 if !held && self.program.types.limits(*target).is_some_and(|limits| limits.huge) {
                     self.emit(Instruction::Retain { register: to });
@@ -3079,7 +3079,7 @@ impl<'p> Compiler<'p> {
                 let number = self.allocate();
                 self.place = expression.place;
                 self.emit(Instruction::CaseNumber { to: number, from: maybe });
-                let none = self.emit(Instruction::JumpIfEqualWholeSmall { left: number, right: 0, offset: 0 });
+                let none = self.emit(Instruction::JumpIfEqualIntSmall { left: number, right: 0, offset: 0 });
                 self.emit(Instruction::GetCaseValue { to, case: maybe, field: 0 });
                 if reference {
                     self.emit(Instruction::Retain { register: to });
@@ -3122,7 +3122,7 @@ impl<'p> Compiler<'p> {
                         // The item stays held here until the list is known to have room for it (Unio D168).
                         let value = self.value(value);
                         let limit_register = self.allocate();
-                        self.load_whole(limit_register, limit);
+                        self.load_int(limit_register, limit);
                         self.place = place;
                         self.change_in_place(*variable, |compiler, list| {
                             compiler.emit(Instruction::CheckRoom { list, limit: limit_register });
@@ -3287,8 +3287,8 @@ impl<'p> Compiler<'p> {
         (size(body) <= 48).then_some(body)
     }
 
-    /// `if name < 2` and the like, a `Whole` against a small number, with a body that's only `return` of a name's plain
-    /// value, nothing held to free: emitted as one `ReturnIfWholeSmall`, and true. False, emitting nothing, for any
+    /// `if name < 2` and the like, an `Int` against a small number, with a body that's only `return` of a name's plain
+    /// value, nothing held to free: emitted as one `ReturnIfIntSmall`, and true. False, emitting nothing, for any
     /// other `if`.
     fn guard_return(&mut self, branches: &[(Expression, Block)]) -> bool {
         use BinaryOperator::{AtLeast, AtMost, Equal, Greater, Less, NotEqual};
@@ -3305,9 +3305,9 @@ impl<'p> Compiler<'p> {
             AtLeast => Compare::AtLeast,
             _ => return false,
         };
-        let Some(small) = small_whole(right) else { return false };
-        let plain_whole = matches!(self.kind(left.type_id), Type::Whole) && self.number_kind(left.type_id).is_none();
-        if !plain_whole
+        let Some(small) = small_int(right) else { return false };
+        let plain_int = matches!(self.kind(left.type_id), Type::Int) && self.number_kind(left.type_id).is_none();
+        if !plain_int
             || self.is_reference(value.type_id)
             || !self.function.held.is_empty()
             || self.function.moved_register.is_some()
@@ -3321,12 +3321,12 @@ impl<'p> Compiler<'p> {
         // comparison's jump had, where a step that runs out is shown.
         let left = self.value(left);
         let from = self.value(value);
-        self.emit(Instruction::ReturnIfWholeSmall { from, left, right: small, compare });
+        self.emit(Instruction::ReturnIfIntSmall { from, left, right: small, compare });
         true
     }
 
-    /// A call's one argument written as a `Whole` plus or minus a small number, as `fib(n - 1)`: the procedure's
-    /// number, the register the `Whole` is in, worked out here, the small number, and the maths' place. Nothing
+    /// A call's one argument written as an `Int` plus or minus a small number, as `fib(n - 1)`: the procedure's
+    /// number, the register the `Int` is in, worked out here, the small number, and the maths' place. Nothing
     /// when the call isn't of that shape, so it's made as usual.
     fn call_adding(
         &mut self,
@@ -3336,11 +3336,11 @@ impl<'p> Compiler<'p> {
         let [argument] = arguments else { return None };
         let number = u16::try_from(procedure.0).ok()?;
         let ExpressionKind::Binary { operator, left, right, .. } = &argument.kind else { return None };
-        let plain_whole = matches!(self.kind(left.type_id), Type::Whole) && self.number_kind(left.type_id).is_none();
-        if !plain_whole || fold(argument).is_some() {
+        let plain_int = matches!(self.kind(left.type_id), Type::Int) && self.number_kind(left.type_id).is_none();
+        if !plain_int || fold(argument).is_some() {
             return None;
         }
-        let small = small_whole(right)?;
+        let small = small_int(right)?;
         let add = match operator {
             BinaryOperator::Add => i8::try_from(small).ok()?,
             BinaryOperator::Subtract => i8::try_from(small.checked_neg()?).ok()?,
@@ -3452,25 +3452,25 @@ impl<'p> Compiler<'p> {
             };
         }
         let number = |expression: &Expression| match expression.kind {
-            ExpressionKind::Whole(value) => Some(value),
+            ExpressionKind::Int(value) => Some(value),
             _ => None,
         };
         match (operator, number(left), number(right)) {
             (Add, None, Some(value)) => {
                 let constant = constant(self, value.cast_unsigned())?;
-                Some(Instruction::AddWholeConstant { to, left: self.value(left), constant })
+                Some(Instruction::AddIntConstant { to, left: self.value(left), constant })
             }
             (Add, Some(value), None) => {
                 let constant = constant(self, value.cast_unsigned())?;
-                Some(Instruction::AddWholeConstant { to, left: self.value(right), constant })
+                Some(Instruction::AddIntConstant { to, left: self.value(right), constant })
             }
             (Multiply, None, Some(value)) => {
                 let constant = constant(self, value.cast_unsigned())?;
-                Some(Instruction::MultiplyWholeConstant { to, left: self.value(left), constant })
+                Some(Instruction::MultiplyIntConstant { to, left: self.value(left), constant })
             }
             (Multiply, Some(value), None) => {
                 let constant = constant(self, value.cast_unsigned())?;
-                Some(Instruction::MultiplyWholeConstant { to, left: self.value(right), constant })
+                Some(Instruction::MultiplyIntConstant { to, left: self.value(right), constant })
             }
             // Dividing by a plain number that's neither 0 nor -1 has no check left that can fail (D17).
             // A power of two divides by shifting, and leaves what the low bits hold.
@@ -3555,7 +3555,7 @@ impl<'p> Compiler<'p> {
     ) {
         if let Some(folded) = fold(whole) {
             match folded {
-                Folded::Whole(value) => self.load_whole(to, value),
+                Folded::Int(value) => self.load_int(to, value),
                 Folded::Float(value) => {
                     let constant = self.constant(value.to_bits());
                     self.emit(Instruction::LoadConstant { to, constant });
@@ -3583,12 +3583,12 @@ impl<'p> Compiler<'p> {
         let is_float = matches!(self.kind(left.type_id), Type::Float);
         if !is_float
             && matches!(operator, BinaryOperator::Add | BinaryOperator::Subtract)
-            && let Some(small) = small_whole(right)
+            && let Some(small) = small_int(right)
             && let Some(small) = if operator == BinaryOperator::Add { Some(small) } else { small.checked_neg() }
         {
             let left = self.value(left);
             self.place = whole.place;
-            self.emit(Instruction::AddWholeSmall { to, left, right: small });
+            self.emit(Instruction::AddIntSmall { to, left, right: small });
             return;
         }
         if let Some(instruction) = self.constant_maths(operator, left, right, is_float, to) {
@@ -3616,26 +3616,26 @@ impl<'p> Compiler<'p> {
             return;
         }
         let instruction = match (operator, is_float) {
-            (BinaryOperator::Add, false) => Instruction::AddWhole { to, left, right },
-            (BinaryOperator::Subtract, false) => Instruction::SubtractWhole { to, left, right },
-            (BinaryOperator::Multiply, false) => Instruction::MultiplyWhole { to, left, right },
-            (BinaryOperator::Divide, false) => Instruction::DivideWhole { to, left, right },
+            (BinaryOperator::Add, false) => Instruction::AddInt { to, left, right },
+            (BinaryOperator::Subtract, false) => Instruction::SubtractInt { to, left, right },
+            (BinaryOperator::Multiply, false) => Instruction::MultiplyInt { to, left, right },
+            (BinaryOperator::Divide, false) => Instruction::DivideInt { to, left, right },
             (BinaryOperator::Add, true) => Instruction::AddFloat { to, left, right },
             (BinaryOperator::Subtract, true) => Instruction::SubtractFloat { to, left, right },
             (BinaryOperator::Multiply, true) => Instruction::MultiplyFloat { to, left, right },
             (BinaryOperator::Divide, true) => Instruction::DivideFloat { to, left, right },
-            (BinaryOperator::Power, false) => Instruction::PowerWhole { to, left, right },
+            (BinaryOperator::Power, false) => Instruction::PowerInt { to, left, right },
             (BinaryOperator::Power, true) => Instruction::PowerFloat { to, left, right },
             (BinaryOperator::DivFloor, _) => Instruction::DivideFloor { to, left, right },
             (BinaryOperator::DivTrunc, _) => Instruction::DivideTrunc { to, left, right },
             (BinaryOperator::RemFloor, _) => Instruction::RemainderFloor { to, left, right },
             (BinaryOperator::RemTrunc, _) => Instruction::RemainderTrunc { to, left, right },
-            (BinaryOperator::Equal, false) => Instruction::EqualWhole { to, left, right },
-            (BinaryOperator::NotEqual, false) => Instruction::NotEqualWhole { to, left, right },
-            (BinaryOperator::Less, false) => Instruction::LessWhole { to, left, right },
-            (BinaryOperator::AtMost, false) => Instruction::AtMostWhole { to, left, right },
-            (BinaryOperator::Greater, false) => Instruction::LessWhole { to, left: right, right: left },
-            (BinaryOperator::AtLeast, false) => Instruction::AtMostWhole { to, left: right, right: left },
+            (BinaryOperator::Equal, false) => Instruction::EqualInt { to, left, right },
+            (BinaryOperator::NotEqual, false) => Instruction::NotEqualInt { to, left, right },
+            (BinaryOperator::Less, false) => Instruction::LessInt { to, left, right },
+            (BinaryOperator::AtMost, false) => Instruction::AtMostInt { to, left, right },
+            (BinaryOperator::Greater, false) => Instruction::LessInt { to, left: right, right: left },
+            (BinaryOperator::AtLeast, false) => Instruction::AtMostInt { to, left: right, right: left },
             (BinaryOperator::Equal, true) => Instruction::EqualFloat { to, left, right },
             (BinaryOperator::NotEqual, true) => Instruction::NotEqualFloat { to, left, right },
             (BinaryOperator::Less, true) => Instruction::LessFloat { to, left, right },
@@ -3692,7 +3692,7 @@ fn expression_uses(expression: &Expression, variable: VariableId) -> bool {
         ExpressionKind::Inside { path, change } => inside_uses(path, variable) || uses(change),
         ExpressionKind::Variable(read) => *read == variable,
         ExpressionKind::Error
-        | ExpressionKind::Whole(_)
+        | ExpressionKind::Int(_)
         | ExpressionKind::Float(_)
         | ExpressionKind::Bool(_)
         | ExpressionKind::Number(_)
@@ -3908,7 +3908,7 @@ fn size(expression: &Expression) -> usize {
                 add(argument);
             }
         }
-        ExpressionKind::Whole(_)
+        ExpressionKind::Int(_)
         | ExpressionKind::Float(_)
         | ExpressionKind::Bool(_)
         | ExpressionKind::Text(_)
@@ -3919,10 +3919,10 @@ fn size(expression: &Expression) -> usize {
     total
 }
 
-/// A plain whole number small enough to sit inside an instruction.
-fn small_whole(expression: &Expression) -> Option<i16> {
+/// A plain integer small enough to sit inside an instruction.
+fn small_int(expression: &Expression) -> Option<i16> {
     match expression.kind {
-        ExpressionKind::Whole(value) => i16::try_from(value).ok().filter(|small| *small != FAR),
+        ExpressionKind::Int(value) => i16::try_from(value).ok().filter(|small| *small != FAR),
         _ => None,
     }
 }
@@ -3934,7 +3934,7 @@ fn mentions(expression: &Expression, variable: VariableId) -> bool {
     match &expression.kind {
         ExpressionKind::Variable(read) => return *read == variable,
         ExpressionKind::Error
-        | ExpressionKind::Whole(_)
+        | ExpressionKind::Int(_)
         | ExpressionKind::Float(_)
         | ExpressionKind::Bool(_)
         | ExpressionKind::Number(_)
@@ -3975,7 +3975,7 @@ fn mentions(expression: &Expression, variable: VariableId) -> bool {
 }
 
 enum Folded {
-    Whole(i64),
+    Int(i64),
     Float(f64),
     Bool(bool),
 }
@@ -3984,14 +3984,14 @@ enum Folded {
 /// check is left to fail while running, at its line.
 fn fold(expression: &Expression) -> Option<Folded> {
     match &expression.kind {
-        ExpressionKind::Whole(value) => Some(Folded::Whole(*value)),
+        ExpressionKind::Int(value) => Some(Folded::Int(*value)),
         ExpressionKind::Float(value) => Some(Folded::Float(*value)),
         ExpressionKind::Bool(value) => Some(Folded::Bool(*value)),
         ExpressionKind::Binary { operator, left, right } => match (fold(left)?, fold(right)?) {
-            (Folded::Whole(left), Folded::Whole(right)) => Some(match operator {
-                BinaryOperator::Add => Folded::Whole(left.checked_add(right)?),
-                BinaryOperator::Subtract => Folded::Whole(left.checked_sub(right)?),
-                BinaryOperator::Multiply => Folded::Whole(left.checked_mul(right)?),
+            (Folded::Int(left), Folded::Int(right)) => Some(match operator {
+                BinaryOperator::Add => Folded::Int(left.checked_add(right)?),
+                BinaryOperator::Subtract => Folded::Int(left.checked_sub(right)?),
+                BinaryOperator::Multiply => Folded::Int(left.checked_mul(right)?),
                 BinaryOperator::Equal => Folded::Bool(left == right),
                 BinaryOperator::NotEqual => Folded::Bool(left != right),
                 BinaryOperator::Less => Folded::Bool(left < right),

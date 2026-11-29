@@ -1,4 +1,4 @@
-// Purpose: shuffling a list in place. A list of 16 whole numbers is reversed `rounds` times, item by item.
+// Purpose: shuffling a list in place. A list of 16 integers is reversed `rounds` times, item by item.
 static long run(long rounds) {
     int[] items = new int[16];
     for (int i = 0; i < 16; i++) {

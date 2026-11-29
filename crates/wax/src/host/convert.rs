@@ -1,4 +1,4 @@
-//! Rust types standing for Wax's at the doors (D16, D27, D35, D38, D48): `i64` for `Whole`, `f64` for `Float`,
+//! Rust types standing for Wax's at the doors (D16, D27, D35, D38, D48): `i64` for `Int`, `f64` for `Float`,
 //! `bool` for `Bool`, `String` for `Text`, `Vec` for a list, `HashMap` for a `Dict`, `Option` for a `Maybe`, and
 //! structs and enums with `#[derive(Wax)]` for records and `one_of`s.
 
@@ -107,11 +107,11 @@ macro_rules! plain {
     };
 }
 
-plain!(i64, Whole, Whole, |whole| whole.cast_unsigned(), |bits| bits.cast_signed());
+plain!(i64, Int, Int, |whole| whole.cast_unsigned(), |bits| bits.cast_signed());
 plain!(f64, Float, Float, |float| float.to_bits(), f64::from_bits);
 plain!(bool, Bool, Bool, |flag| u64::from(*flag), |bits| bits != 0);
 plain!(String, Text, Text);
-plain!(crate::big::Big, HugeWhole, HugeWhole);
+plain!(crate::big::Big, HugeInt, HugeInt);
 plain!(crate::decimal::Decimal, Decimal, Decimal);
 plain!(crate::decimal::HugeDecimal, HugeDecimal, HugeDecimal);
 
@@ -214,7 +214,7 @@ impl<K: WaxType, V: WaxType, S> WaxType for HashMap<K, V, S> {
 /// `Dict` keeps one (D32), so the keys go in sorted, the same on every machine (D50).
 fn key_order(left: &Value, right: &Value) -> std::cmp::Ordering {
     match (left, right) {
-        (Value::Whole(left), Value::Whole(right)) => left.cmp(right),
+        (Value::Int(left), Value::Int(right)) => left.cmp(right),
         (Value::Text(left), Value::Text(right)) => left.cmp(right),
         (Value::Bool(left), Value::Bool(right)) => left.cmp(right),
         _ => std::cmp::Ordering::Equal,

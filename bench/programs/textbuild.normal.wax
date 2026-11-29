@@ -1,4 +1,4 @@
-proc run[count: Whole] -> Text
+proc run[count: Int] -> Text
     mut text = ""
     mut number = 0
     while number < count

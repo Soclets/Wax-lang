@@ -462,7 +462,7 @@ pub struct SlideStep<'a> {
 #[derive(Clone, Debug)]
 pub enum ExpressionKind<'a> {
     /// A number with no point, as its digits (Unio D180).
-    Whole(&'a str),
+    Int(&'a str),
     /// A number with a point: its text, and whether `~` was written (Unio D155).
     Float {
         text: &'a str,

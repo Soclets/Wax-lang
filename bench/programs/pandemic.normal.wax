@@ -5,17 +5,17 @@
 
 one_of State
     healthy
-    infected[days: Whole]
-    recovered[days_left: Whole]
+    infected[days: Int]
+    recovered[days_left: Int]
     dead
 end
 
 record Person
     health: Float
     immunity: Float
-    age: Whole
-    x: Whole
-    y: Whole
+    age: Int
+    x: Int
+    y: Int
     state: State
 end
 
@@ -26,13 +26,13 @@ side = 100
 // Park and Miller, whose numbers stay below 2^47.
 mut seed = 1
 
-proc random_whole -> Whole
+proc random_int -> Int
     seed = seed * 48271 rem.floor 2147483647
     return seed
 end
 
 proc random_float -> Float
-    return be.Float(random_whole()) / 2147483647.0
+    return be.Float(random_int()) / 2147483647.0
 end
 
 proc make_town -> List<Person>
@@ -40,9 +40,9 @@ proc make_town -> List<Person>
     for unused i from 1 to people_count
         health = 0.5 + 0.5 * random_float()
         immunity = random_float()
-        age = random_whole() rem.floor 90
-        x = random_whole() rem.floor side
-        y = random_whole() rem.floor side
+        age = random_int() rem.floor 90
+        x = random_int() rem.floor side
+        y = random_int() rem.floor side
         people.add(Person[health: health, immunity: immunity, age: age, x: x, y: y, state: State.healthy])
     end
     for i from 1 to 10
@@ -55,7 +55,7 @@ proc move[people: List<Person>] -> List<Person>
     mut town = people
     for i from 1 to town.len
         if town[pos: i].state not_eq State.dead
-            way = random_whole() rem.floor 5
+            way = random_int() rem.floor 5
             if way eq 1 and town[pos: i].x > 0
                 town[pos: i].x = town[pos: i].x - 1
             elif way eq 2 and town[pos: i].x < side - 1
@@ -70,8 +70,8 @@ proc move[people: List<Person>] -> List<Person>
     return town
 end
 
-proc place_on_grid[people: List<Person>] -> List<List<Whole>>
-    mut cells: List<List<Whole>> = []
+proc place_on_grid[people: List<Person>] -> List<List<Int>>
+    mut cells: List<List<Int>> = []
     for unused cell from 1 to side * side
         cells.add([])
     end
@@ -83,7 +83,7 @@ proc place_on_grid[people: List<Person>] -> List<List<Whole>>
     return cells
 end
 
-proc spread[people: List<Person>, cells: List<List<Whole>>, germ: Germ] -> List<Person>
+proc spread[people: List<Person>, cells: List<List<Int>>, germ: Germ] -> List<Person>
     mut town = people
     for i from 1 to town.len
         person = town[pos: i]
@@ -143,7 +143,7 @@ proc progress[people: List<Person>, germ: Germ] -> List<Person>
     return town
 end
 
-proc run[day_count: Whole] -> Text
+proc run[day_count: Int] -> Text
     mut answer = ""
     for_each germ in germs()
         seed = 20261129

@@ -547,7 +547,7 @@ impl Doors {
                 if !fits {
                     return Err(door_refusal(
                         name,
-                        format!("`{unit}`'s size, `{size}`, isn't a whole number above 0"),
+                        format!("`{unit}`'s size, `{size}`, isn't an integer above 0"),
                         why,
                     ));
                 }
@@ -817,7 +817,7 @@ impl DoorOptions<'_> {
 
 /// A door's `i64` or `f64` with a unit (D111), the unit's spelling checked here and its name when a script loads.
 fn measured(door: &str, base: HostType, unit: &str) -> Result<HostType, Message> {
-    if !matches!(base, HostType::Whole | HostType::Float) {
+    if !matches!(base, HostType::Int | HostType::Float) {
         return Err(door_refusal(
             door,
             format!("only an `i64` or an `f64` has a unit, but `{door}` is given `{unit}` for another type"),

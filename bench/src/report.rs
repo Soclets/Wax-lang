@@ -61,10 +61,10 @@ const BENCHMARKS: [Benchmark; 7] = [
     Benchmark {
         name: "fannkuch",
         title: "fannkuch-redux, 9",
-        tests: "array shuffling, `Whole` maths",
+        tests: "array shuffling, `Int` maths",
         argument: 9,
         expected: "862930",
-        purpose: "reversing a list of 16 whole numbers in place, 1,000,000 times",
+        purpose: "reversing a list of 16 integers in place, 1,000,000 times",
         purpose_argument: 1_000_000,
     },
     Benchmark {
@@ -121,7 +121,7 @@ struct NumberBenchmark {
 const NUMBER_BENCHMARKS: [NumberBenchmark; 7] = [
     NumberBenchmark {
         name: "factorial.normal",
-        title: "`HugeWhole`: 3000 factorial, 9,131 digits",
+        title: "`HugeInt`: 3000 factorial, 9,131 digits",
         argument: 3000,
         expected: "9131",
         python: true,
@@ -129,7 +129,7 @@ const NUMBER_BENCHMARKS: [NumberBenchmark; 7] = [
     },
     NumberBenchmark {
         name: "idle.normal",
-        title: "`HugeWhole`: an idle game's gold over 20,000 ticks, upgrades doubling it, 604 digits",
+        title: "`HugeInt`: an idle game's gold over 20,000 ticks, upgrades doubling it, 604 digits",
         argument: 20_000,
         expected: "604",
         python: true,
@@ -901,7 +901,7 @@ impl Report {
         let _ = writeln!(self.out, "\n## Door calls through C (D136, D152), Purpose\n");
         let _ = writeln!(
             self.out,
-            "A loop calling a host door {} times, each call handing it two whole numbers it multiplies and adds \
+            "A loop calling a host door {} times, each call handing it two integers it multiplies and adds \
              to a total; the time is the best of seven runs, divided by the calls. Wax's door is written in C, through \
              Wax's C API (`crates/wax-c/tests/api_test.c`), and in Rust, which the C API aims to match. `LuaJIT`'s is \
              a C function registered with its C API, reading its numbers with `luaL_checkinteger`, as Wax's door checks \
@@ -967,9 +967,9 @@ impl Report {
         let _ = writeln!(self.out, "\n## The big number types against Python (D155, D159), Normal\n");
         let _ = writeln!(
             self.out,
-            "Python's built-ins are the bar: `int` for `HugeWhole`, and `decimal` for `Decimal` (set to decimal128's \
+            "Python's built-ins are the bar: `int` for `HugeInt`, and `decimal` for `Decimal` (set to decimal128's \
              rules) and `HugeDecimal` (with room for every digit, so it's exact). `gmpy2`, Python's binding to GMP, is \
-             shown for reference, with no target; it has no decimal type, so it runs the `HugeWhole` programs only. \
+             shown for reference, with no target; it has no decimal type, so it runs the `HugeInt` programs only. \
              The `Float` row shows what exactness costs.\n"
         );
         let _ = writeln!(

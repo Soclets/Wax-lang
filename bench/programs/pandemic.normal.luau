@@ -10,13 +10,13 @@ local SIDE = 100
 -- Park and Miller, whose numbers stay below 2^47 and so are exact in a double.
 local seed = 1
 
-local function randomWhole()
+local function randomInt()
     seed = seed * 48271 % 2147483647
     return seed
 end
 
 local function randomFloat()
-    return randomWhole() / 2147483647.0
+    return randomInt() / 2147483647.0
 end
 
 local function makeTown()
@@ -24,9 +24,9 @@ local function makeTown()
     for i = 1, PEOPLE do
         local health = 0.5 + 0.5 * randomFloat()
         local immunity = randomFloat()
-        local age = randomWhole() % 90
-        local x = randomWhole() % SIDE
-        local y = randomWhole() % SIDE
+        local age = randomInt() % 90
+        local x = randomInt() % SIDE
+        local y = randomInt() % SIDE
         people[i] = { health = health, immunity = immunity, age = age, x = x, y = y, state = "healthy", days = 0 }
     end
     for i = 1, 10 do
@@ -39,7 +39,7 @@ end
 local function move(people)
     for _, person in ipairs(people) do
         if person.state ~= "dead" then
-            local way = randomWhole() % 5
+            local way = randomInt() % 5
             if way == 1 and person.x > 0 then
                 person.x = person.x - 1
             elseif way == 2 and person.x < SIDE - 1 then

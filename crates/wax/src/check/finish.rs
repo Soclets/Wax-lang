@@ -7,7 +7,7 @@ use super::tree::{
     Conversion, Expression, ExpressionKind, FailureId, HandleFallback, Inside, PathStep, ProcedureId, Program,
     Statement, StatementKind, VariableId,
 };
-use super::types::{ERROR, FLOAT, TEXT, Type, TypeId, WHOLE};
+use super::types::{ERROR, FLOAT, INT, TEXT, Type, TypeId};
 use super::{Checker, Pending, Requirement};
 use crate::message::{Message, Place};
 use crate::signature::DoorSignature;
@@ -159,7 +159,7 @@ fn walk_expression<V: Visitor + ?Sized>(expression: &Expression, handled: bool, 
     let mut plain = |child: &Expression| walk_expression(child, false, visitor);
     match &expression.kind {
         ExpressionKind::Error
-        | ExpressionKind::Whole(_)
+        | ExpressionKind::Int(_)
         | ExpressionKind::Float(_)
         | ExpressionKind::Bool(_)
         | ExpressionKind::Text(_)
@@ -263,7 +263,7 @@ impl Facts<'_> {
                 .map(|door| door.failures.iter().filter_map(|name| self.known_failure(name)).collect())
                 .unwrap_or_default(),
             ExpressionKind::Lookup { .. } | ExpressionKind::DictRemove { .. } => named("missing"),
-            ExpressionKind::Convert { conversion: Conversion::TextToWhole, .. } => named("not_a_whole"),
+            ExpressionKind::Convert { conversion: Conversion::TextToInt, .. } => named("not_an_int"),
             ExpressionKind::Convert { conversion: Conversion::TextToBool, .. } => named("not_a_bool"),
             ExpressionKind::Convert { conversion: Conversion::ListToLimit(_), .. } => named("full"),
             ExpressionKind::Convert { conversion: Conversion::Number(conversion), .. } => {
@@ -650,13 +650,13 @@ impl Checker<'_> {
             Requirement::Number => {
                 if !matches!(
                     kind,
-                    Type::Whole | Type::Float | Type::Measured { .. } | Type::HugeWhole | Type::Decimal | Type::HugeDecimal
+                    Type::Int | Type::Float | Type::Measured { .. } | Type::HugeInt | Type::Decimal | Type::HugeDecimal
                 ) {
                     self.refuse(place, format!("{purpose}, but this is {found}"));
                 }
             }
             Requirement::Ordered => match kind {
-                Type::Whole | Type::Float | Type::HugeWhole | Type::Decimal | Type::HugeDecimal => {}
+                Type::Int | Type::Float | Type::HugeInt | Type::Decimal | Type::HugeDecimal => {}
                 // trace: D96
                 Type::Text => self.refuse_why(
                     place,
@@ -687,7 +687,7 @@ impl Checker<'_> {
                         .map(|(_, field_type)| *field_type),
                     // trace: D65, D66. A text's `.len` counts graphemes; `.len.ucp` and `.len.bytes` are narrowings.
                     Type::List { .. } | Type::Array { .. } | Type::Dict { .. } | Type::Text if name == "len" => {
-                        Some(WHOLE)
+                        Some(INT)
                     }
                     _ => None,
                 };
@@ -793,7 +793,7 @@ impl Checker<'_> {
     /// The types that would satisfy a requirement, when they can be listed.
     fn candidates(&mut self, requirement: &Requirement) -> Option<Vec<TypeId>> {
         match requirement {
-            Requirement::Number | Requirement::Ordered => Some(vec![WHOLE, FLOAT]),
+            Requirement::Number | Requirement::Ordered => Some(vec![INT, FLOAT]),
             Requirement::Member { name, .. } => {
                 if name == "len" {
                     return None;

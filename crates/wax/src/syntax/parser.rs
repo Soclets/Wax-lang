@@ -480,7 +480,7 @@ impl<'a> Parser<'a> {
         while self.in_body(&opener)? {
             if self.first_keyword() != Some(Keyword::Proc) {
                 return Err(Message::refused(self.here(), "a requirement holds only methods' first lines")
-                    .with_why("a requirement lists the methods a type meeting it has, as `proc score[item: ?Self] -> Whole`, each with no body."));
+                    .with_why("a requirement lists the methods a type meeting it has, as `proc score[item: ?Self] -> Int`, each with no body."));
             }
             methods.push(self.procedure_written(false, true)?);
         }
@@ -646,7 +646,7 @@ impl<'a> Parser<'a> {
                         };
                         return Err(Message::refused(colon, what)
                             .with_fix(fixed.into_iter().collect::<String>())
-                            .with_why("parameters sharing a type are grouped as `[hp, amount : Whole]`, with a space on each side of the group's `:`; a single name's type is written `amount: Whole`."));
+                            .with_why("parameters sharing a type are grouped as `[hp, amount : Int]`, with a space on each side of the group's `:`; a single name's type is written `amount: Int`."));
                     }
                     for mut waiting_parameter in waiting.drain(..) {
                         waiting_parameter.written_type = Some(written_type.clone());
@@ -670,7 +670,7 @@ impl<'a> Parser<'a> {
             if let Some(untyped) = waiting.first() {
                 // trace: D81. Every parameter writes its type.
                 return Err(Message::refused(untyped.name.place, format!("the parameter `{}` has no type", untyped.name.text))
-                    .with_why("a procedure's header writes each parameter's type, as `amount: Whole`, or a group's, as `[hp, amount : Whole]`."));
+                    .with_why("a procedure's header writes each parameter's type, as `amount: Int`, or a group's, as `[hp, amount : Int]`."));
             }
             self.expect_symbol(Symbol::CloseSquare)?;
         }
@@ -763,7 +763,7 @@ impl<'a> Parser<'a> {
             self.advance();
             self.expect_symbol(Symbol::OpenSquare)?;
             loop {
-                // trace: D129. A built-in, as `be.Whole`, can be named too.
+                // trace: D129. A built-in, as `be.Int`, can be named too.
                 if self.at_keyword(Keyword::Be) {
                     let be = self.advance_place();
                     let mut path = vec![Word { text: "be", place: be }];
@@ -2061,7 +2061,7 @@ impl<'a> Parser<'a> {
         };
         let place = token.place;
         let kind = match token.kind {
-            TokenKind::Whole(_) | TokenKind::Float { .. }
+            TokenKind::Int(_) | TokenKind::Float { .. }
                 if matches!(self.peek(), Some(Token { kind: TokenKind::Name(_), gap: Gap::Spaces(_), .. }))
                     // trace: D172. On a `for` line, a number's `to`, `before` or `step_by` is the loop's word.
                     && !(self.to_ends_at.is_some()
@@ -2069,9 +2069,9 @@ impl<'a> Parser<'a> {
             {
                 // trace: D112. A unit stands right after its number, as `2 secs`.
                 let number = match token.kind {
-                    TokenKind::Whole(digits) => ExpressionKind::Whole(digits),
+                    TokenKind::Int(digits) => ExpressionKind::Int(digits),
                     TokenKind::Float { text, approximate } => ExpressionKind::Float { text, approximate },
-                    _ => ExpressionKind::Whole(""),
+                    _ => ExpressionKind::Int(""),
                 };
                 let number = self.expression(number, place);
                 let unit = self.unit_written()?;
@@ -2080,7 +2080,7 @@ impl<'a> Parser<'a> {
                     self.expression(ExpressionKind::Measured { number: Box::new(number), unit: Box::new(unit) }, whole)
                 );
             }
-            TokenKind::Whole(digits) => ExpressionKind::Whole(digits),
+            TokenKind::Int(digits) => ExpressionKind::Int(digits),
             TokenKind::Float { text, approximate } => ExpressionKind::Float { text, approximate },
             TokenKind::Text(text) => ExpressionKind::Text(text),
             TokenKind::Keyword(Keyword::True) => ExpressionKind::Bool(true),
@@ -2188,7 +2188,7 @@ mod tests {
 
     #[test]
     fn d60_a_procedure_that_takes_nothing_has_no_brackets() {
-        let script = parse("proc tick\nend\nproc count -> Whole\n    return 1\nend\ntick()\n");
+        let script = parse("proc tick\nend\nproc count -> Int\n    return 1\nend\ntick()\n");
         assert!(script.is_ok(), "{:?}", script.err());
         let kind = parse("proc tick[]\nend\n").err().map(|message| message.kind);
         assert_eq!(kind, Some(MessageKind::Refused));

@@ -232,7 +232,7 @@ pub enum TokenKind<'a> {
     /// A capitalised word: a capital always means a type (D24).
     TypeName(&'a str),
     /// A number with no point: its digits (Unio D180).
-    Whole(&'a str),
+    Int(&'a str),
     /// A number with a point: its text without the `~`, and whether `~` was written (Unio D155, D180).
     Float {
         text: &'a str,
@@ -254,7 +254,7 @@ impl TokenKind<'_> {
         match self {
             TokenKind::Name(name) | TokenKind::TypeName(name) => format!("`{name}`"),
             TokenKind::Keyword(keyword) => format!("`{}`", keyword.word()),
-            TokenKind::Whole(digits) => format!("`{digits}`"),
+            TokenKind::Int(digits) => format!("`{digits}`"),
             TokenKind::Float { text, approximate } => {
                 if *approximate {
                     format!("`~{text}`")
@@ -781,7 +781,7 @@ impl<'a> Lexer<'a> {
                 TokenKind::Name(_)
                     | TokenKind::Underscore
                     | TokenKind::TypeName(_)
-                    | TokenKind::Whole(_)
+                    | TokenKind::Int(_)
                     | TokenKind::Float { .. }
                     | TokenKind::Text(_)
                     | TokenKind::Keyword(Keyword::True | Keyword::False)
@@ -1230,7 +1230,7 @@ fn number_token<'a>(
         Err(Message::refused(place, "`~` goes in front of a number with a point, as in `~0.1`")
             .with_why("only a `Float` can be inexact."))
     } else {
-        Ok((TokenKind::Whole(text), length))
+        Ok((TokenKind::Int(text), length))
     }
 }
 
@@ -1436,13 +1436,13 @@ mod tests {
     #[test]
     fn d24_names_and_types() {
         assert_eq!(
-            kinds("hp_max: Whole = 3"),
+            kinds("hp_max: Int = 3"),
             vec![
                 TokenKind::Name("hp_max"),
                 TokenKind::Symbol(Symbol::Colon),
-                TokenKind::TypeName("Whole"),
+                TokenKind::TypeName("Int"),
                 TokenKind::Symbol(Symbol::Equals),
-                TokenKind::Whole("3"),
+                TokenKind::Int("3"),
             ]
         );
         assert!(lex("getService = 3").is_err());
@@ -1457,7 +1457,7 @@ mod tests {
                 TokenKind::Name("a"),
                 TokenKind::Symbol(Symbol::Minus),
                 TokenKind::Symbol(Symbol::Negate),
-                TokenKind::Whole("1"),
+                TokenKind::Int("1"),
             ]
         );
     }

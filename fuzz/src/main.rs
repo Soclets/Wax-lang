@@ -205,7 +205,7 @@ fn load(source: &str, doors: &Doors, how: Loading) -> Result<Script, Error> {
     }
 }
 
-/// Loads a script and calls each of its procedures that takes only whole numbers, as a host would.
+/// Loads a script and calls each of its procedures that takes only integers, as a host would.
 fn run_here(source: &str, call_procedures: bool, strict_memory: bool, how: Loading) -> Run {
     let output = Arc::new(Mutex::new(String::new()));
     let finish = |ending: String, messages: String, broken: Option<String>| Run {
@@ -246,8 +246,8 @@ fn run_here(source: &str, call_procedures: bool, strict_memory: bool, how: Loadi
         if call_procedures { script.procedures().iter().map(|name| (*name).to_owned()).collect() } else { Vec::new() };
     for name in names {
         let before = script.memory_in_use();
-        // Most procedures take other things than one whole number; those calls are refused, which must be safe too.
-        let mut called = script.call_values(&name, &[wax::Argument { label: None, value: Value::Whole(5) }]);
+        // Most procedures take other things than one integer; those calls are refused, which must be safe too.
+        let mut called = script.call_values(&name, &[wax::Argument { label: None, value: Value::Int(5) }]);
         if matches!(called, Err(wax::Error::Refused(_))) {
             // A procedure that takes nothing is called with nothing (D60).
             called = script.call_values(&name, &[]);

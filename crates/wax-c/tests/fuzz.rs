@@ -61,11 +61,11 @@ unsafe extern "C" fn wild_door(
 }
 
 const SCRIPTS: [&str; 5] = [
-    "proc run[n: Whole] -> Whole\n    mut total = 0\n    for i from 1 to n\n        total = total + poke(i, 2)\n    end\n    return total\nend\n",
+    "proc run[n: Int] -> Int\n    mut total = 0\n    for i from 1 to n\n        total = total + poke(i, 2)\n    end\n    return total\nend\n",
     "proc greet[name: Text] -> Text\n    return shout(\"hi {name}\")\nend\n",
     "proc nap\n    rest(1)\nend\n",
     "proc list -> List<Text>\n    return [\"a\", shout(\"b\")]\nend\n",
-    "proc spin -> Whole\n    mut n = 0\n    while true\n        n = n + 1\n    end\n    return n\nend\n",
+    "proc spin -> Int\n    mut n = 0\n    while true\n        n = n + 1\n    end\n    return n\nend\n",
 ];
 
 // trace: D136, Building rule 6
@@ -79,13 +79,13 @@ fn d136_random_calls_through_the_c_api_never_harm_the_host() {
     let mut values: Vec<u64> = Vec::new();
     let mut tasks: Vec<u64> = Vec::new();
     let types = [
-        "Whole",
+        "Int",
         "Float",
         "Bool",
         "Text",
         "List<Text>",
-        "Maybe<Whole>",
-        "Dict<key: Text, value: Whole>",
+        "Maybe<Int>",
+        "Dict<key: Text, value: Int>",
         "Nothing",
         "Record",
         "List<",

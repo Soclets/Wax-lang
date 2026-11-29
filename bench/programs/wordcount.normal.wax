@@ -1,5 +1,5 @@
-proc run[words: Whole] -> Whole
-    mut counts: Dict<key: Text, value: Whole> = [:]
+proc run[words: Int] -> Int
+    mut counts: Dict<key: Text, value: Int> = [:]
     mut seed = 42
     mut made = 0
     while made < words

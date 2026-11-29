@@ -30,8 +30,8 @@ typedef struct {
 
 static wax_status damage(void *data, const wax_arg *args, size_t count, wax_arg *result) {
     game *the_game = data;
-    if (count != 2 || args[0].kind != WAX_WHOLE || args[1].kind != WAX_WHOLE) return WAX_HOST_MISTAKE;
-    the_game->hurt_total += args[0].as.whole * args[1].as.whole;
+    if (count != 2 || args[0].kind != WAX_INT || args[1].kind != WAX_INT) return WAX_HOST_MISTAKE;
+    the_game->hurt_total += args[0].as.integer * args[1].as.integer;
     the_game->calls++;
     result->kind = WAX_NOTHING;
     return WAX_OK;
@@ -58,12 +58,12 @@ static wax_status shout(void *data, const wax_arg *args, size_t count, wax_arg *
 static wax_status pick(void *data, const wax_arg *args, size_t count, wax_arg *result) {
     (void)data;
     if (count != 1) return WAX_HOST_MISTAKE;
-    if (args[0].as.whole > 10) {
-        result->as.whole = 0;
+    if (args[0].as.integer > 10) {
+        result->as.integer = 0;
         return WAX_FAILED;
     }
-    result->kind = WAX_WHOLE;
-    result->as.whole = args[0].as.whole * 2;
+    result->kind = WAX_INT;
+    result->as.integer = args[0].as.integer * 2;
     return WAX_OK;
 }
 
@@ -77,21 +77,21 @@ static wax_status wait_door(void *data, const wax_arg *args, size_t count, wax_a
 
 static wax_doors *make_doors(game *the_game) {
     wax_doors *doors = wax_doors_new();
-    const char *two_wholes[] = {"Whole", "Whole"};
+    const char *two_ints[] = {"Int", "Int"};
     const char *one_text[] = {"Text"};
-    const char *one_whole[] = {"Whole"};
+    const char *one_int[] = {"Int"};
     const char *pick_failures[] = {"too_high"};
-    CHECK(wax_doors_add(doors, "damage", two_wholes, 2, "Nothing", NULL, 0, 0, damage, the_game) == WAX_OK);
+    CHECK(wax_doors_add(doors, "damage", two_ints, 2, "Nothing", NULL, 0, 0, damage, the_game) == WAX_OK);
     CHECK(wax_doors_add(doors, "shout", one_text, 1, "Text", NULL, 0, 0, shout, the_game) == WAX_OK);
-    CHECK(wax_doors_add(doors, "pick", one_whole, 1, "Whole", pick_failures, 1, 0, pick, the_game) == WAX_OK);
-    CHECK(wax_doors_add(doors, "wait", one_whole, 1, "Nothing", NULL, 0, 1, wait_door, the_game) == WAX_OK);
+    CHECK(wax_doors_add(doors, "pick", one_int, 1, "Int", pick_failures, 1, 0, pick, the_game) == WAX_OK);
+    CHECK(wax_doors_add(doors, "wait", one_int, 1, "Nothing", NULL, 0, 1, wait_door, the_game) == WAX_OK);
     const char *labels[] = {"seconds"};
     CHECK(wax_doors_labels(doors, "wait", labels, 1) == WAX_OK);
     return doors;
 }
 
 static const char *SCRIPT =
-    "proc fight[rounds: Whole] -> Whole\n"
+    "proc fight[rounds: Int] -> Int\n"
     "    mut total = 0\n"
     "    for round from 1 to rounds\n"
     "        damage(round, 3)\n"
@@ -104,7 +104,7 @@ static const char *SCRIPT =
     "    return shout(\"hi {name}\")\n"
     "end\n"
     "\n"
-    "proc doubled[n: Whole] -> Whole ! [too_high]\n"
+    "proc doubled[n: Int] -> Int ! [too_high]\n"
     "    return pick(n)?\n"
     "end\n"
     "\n"
@@ -123,11 +123,11 @@ static void test_calls(void) {
     wax_script *script = NULL;
     CHECK(wax_script_load("game.wax", SCRIPT, strlen(SCRIPT), doors, LIMITS, &script) == WAX_OK);
 
-    wax_arg four = {WAX_WHOLE, {.whole = 4}};
+    wax_arg four = {WAX_INT, {.integer = 4}};
     wax_arg result;
     wax_task task = 0;
     CHECK(wax_script_call(script, "fight", NULL, &four, 1, &result, &task) == WAX_OK);
-    CHECK(result.kind == WAX_WHOLE && result.as.whole == 10);
+    CHECK(result.kind == WAX_INT && result.as.integer == 10);
     CHECK(the_game.hurt_total == 30 && the_game.calls == 4);
 
     /* Text through a door both ways. */
@@ -156,13 +156,13 @@ static void test_calls(void) {
     CHECK(strcmp(wax_message_what(0), "`wax_script_call`: `args[0]` is a value handle that's freed, or was never one") == 0);
 
     /* A failure on purpose: the script carries on. */
-    wax_arg twelve = {WAX_WHOLE, {.whole = 12}};
+    wax_arg twelve = {WAX_INT, {.integer = 12}};
     CHECK(wax_script_call(script, "doubled", NULL, &twelve, 1, &result, &task) == WAX_FAILED);
     CHECK(wax_message_count() == 1 && wax_message_kind_of(0) == WAX_FAILURE);
     CHECK(wax_message_what(0) != NULL && strcmp(wax_message_what(0), "too_high") == 0);
-    wax_arg three = {WAX_WHOLE, {.whole = 3}};
+    wax_arg three = {WAX_INT, {.integer = 3}};
     CHECK(wax_script_call(script, "doubled", NULL, &three, 1, &result, &task) == WAX_OK);
-    CHECK(result.as.whole == 6);
+    CHECK(result.as.integer == 6);
 
     /* A pause, resumed, then another, cancelled. */
     CHECK(wax_script_call(script, "patrol", NULL, NULL, 0, &result, &task) == WAX_PAUSED);
@@ -191,7 +191,7 @@ static void test_calls(void) {
     CHECK(wax_build(doors, names, sources, 1, &bytes, &size) == WAX_OK && size > 0);
     wax_script *compiled = NULL;
     CHECK(wax_script_load_compiled(bytes, size, "game.wax", doors, LIMITS, &compiled) == WAX_OK);
-    CHECK(wax_script_call(compiled, "fight", NULL, &four, 1, &result, &task) == WAX_OK && result.as.whole == 10);
+    CHECK(wax_script_call(compiled, "fight", NULL, &four, 1, &result, &task) == WAX_OK && result.as.integer == 10);
     wax_script_free(compiled);
     /* D169: doors that require a signature refuse a key of the wrong size, and then any file not signed with it. */
     static const uint8_t short_key[10] = {0};
@@ -226,7 +226,7 @@ static void test_messages(void) {
     CHECK(wax_message_line(0) == 1 && wax_message_column(0) == 1 && wax_message_width(0) == 1);
     CHECK(wax_message_what(99) == NULL && wax_message_line(99) == 0);
     /* A script that stops: a failed check, with its place. */
-    const char *stops = "proc boom -> Whole\n    return 9223372036854775807 + 1\nend\n";
+    const char *stops = "proc boom -> Int\n    return 9223372036854775807 + 1\nend\n";
     CHECK(wax_script_load("stops.wax", stops, strlen(stops), doors, LIMITS, &script) == WAX_OK);
     wax_arg result;
     wax_task task;
@@ -275,15 +275,15 @@ static double seconds(void) {
     return (double)now.tv_sec + (double)now.tv_nsec / 1e9;
 }
 
-/* The door-call row: a script calling a door that takes two whole numbers, `count` times. */
+/* The door-call row: a script calling a door that takes two integers, `count` times. */
 static int bench(long count) {
     game the_game = {0};
     wax_doors *doors = make_doors(&the_game);
-    const char *source = "proc run[n: Whole]\n    for round from 1 to n\n        damage(round, 2)\n    end\nend\n";
+    const char *source = "proc run[n: Int]\n    for round from 1 to n\n        damage(round, 2)\n    end\nend\n";
     wax_script *script = NULL;
     wax_limits limits = {UINT64_MAX, 1 << 24};
     if (wax_script_load("bench.wax", source, strlen(source), doors, limits, &script) != WAX_OK) return 1;
-    wax_arg n = {WAX_WHOLE, {.whole = count}};
+    wax_arg n = {WAX_INT, {.integer = count}};
     wax_arg result;
     wax_task task;
     double best = 1e9;

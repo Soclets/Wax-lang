@@ -14,7 +14,7 @@ use crate::compile::bytecode::{
 };
 use crate::host::Value;
 use crate::maths;
-use crate::number::{float_to_text, float_to_whole, float_with_places, text_to_whole};
+use crate::number::{float_to_int, float_to_text, float_with_places, text_to_int};
 use crate::text::{grapheme_at, grapheme_count, graphemes};
 
 /// What a stack slot costs against the memory cap: the slot itself, and its share of the record of calls.
@@ -147,14 +147,13 @@ fn check_failed(what: &str, when: String, why: &str, pc: usize) -> Stopped {
 /// check costs (D58): a script never runs without it (D17).
 const FLOAT_CHECKS: bool = !cfg!(wax_measure_without_float_checks);
 
-const WHOLE_RANGE: &str =
-    "a `Whole` goes from -9223372036854775808 up to 9223372036854775807; a `HugeWhole` has no limit.";
+const INT_RANGE: &str = "an `Int` goes from -9223372036854775808 up to 9223372036854775807; a `HugeInt` has no limit.";
 const FLOAT_RANGE: &str = "a `Float` stops at its largest value, and never holds infinity or \"not a number\".";
 
 #[cold]
 fn overflow(left: i64, operator: &str, right: i64, pc: usize) -> Stopped {
     // trace: D16, Unio D46, D92
-    check_failed("the result is too big for a `Whole`", format!("`{left} {operator} {right}`"), WHOLE_RANGE, pc)
+    check_failed("the result is too big for an `Int`", format!("`{left} {operator} {right}`"), INT_RANGE, pc)
 }
 
 #[cold]
@@ -257,7 +256,7 @@ fn join_pieces(
         extra = extra.saturating_add(match *piece {
             JoinPiece::Constant(text) => compiled.texts.get(text as usize).map_or(0, String::len),
             JoinPiece::Text(register) => heap.text(get(registers, register)?)?.len(),
-            JoinPiece::Whole(register) => {
+            JoinPiece::Int(register) => {
                 let value = get(registers, register)?.cast_signed();
                 value.unsigned_abs().checked_ilog10().map_or(1, |digits| digits as usize + 1) + usize::from(value < 0)
             }
@@ -372,8 +371,8 @@ fn rare_instruction(
                 equal_values(get(registers, left)?, get(registers, right)?, site, heap, compiled).map_err(stop)?;
             set(registers, to, u64::from(same))?;
         }
-        Instruction::PowerWhole { to, left, right } => {
-            let value = power_whole(get(registers, left)?.cast_signed(), get(registers, right)?.cast_signed(), pc)?;
+        Instruction::PowerInt { to, left, right } => {
+            let value = power_int(get(registers, left)?.cast_signed(), get(registers, right)?.cast_signed(), pc)?;
             set(registers, to, value.cast_unsigned())?;
         }
         Instruction::PowerFloat { to, left, right } => {
@@ -409,12 +408,12 @@ fn rare_instruction(
             }
         }
         Instruction::Scale { to, from, site } => {
-            let Some(&(size, from_whole)) = compiled.scales.get(usize::from(site)) else {
+            let Some(&(size, from_int)) = compiled.scales.get(usize::from(site)) else {
                 return Err(broken("a unit conversion that isn't there", pc));
             };
             let bits = get(registers, from)?;
-            let value = if from_whole {
-                maths::scale_whole(bits.cast_signed(), size.numerator, size.denominator, size.pi)
+            let value = if from_int {
+                maths::scale_int(bits.cast_signed(), size.numerator, size.denominator, size.pi)
             } else {
                 maths::scale_float(f64::from_bits(bits), size.numerator, size.denominator, size.pi)
             };
@@ -542,15 +541,15 @@ fn land(bits: u64, limits: &Limits, pc: usize) -> Result<u64, Stopped> {
 /// How many arguments each of the maths built-ins takes, by its number in [`maths_function`].
 const MATHS_ARGUMENTS: [u8; 21] = [1, 1, 2, 2, 2, 2, 3, 3, 1, 1, 1, 1, 1, 2, 3, 1, 1, 1, 1, 1, 1];
 
-/// `left ** right` on two `Whole`s (D108). Kept out of [`run`]'s loop.
+/// `left ** right` on two `Int`s (D108). Kept out of [`run`]'s loop.
 #[inline(never)]
-fn power_whole(left: i64, right: i64, pc: usize) -> Result<i64, Stopped> {
+fn power_int(left: i64, right: i64, pc: usize) -> Result<i64, Stopped> {
     if right < 0 {
-        // trace: D108. A negative power of a `Whole` isn't whole; one written out is refused while loading.
+        // trace: D108. A negative power of an `Int` isn't an integer; one written out is refused while loading.
         return Err(check_failed(
-            "this raises a `Whole` to a negative power",
+            "this raises an `Int` to a negative power",
             format!("`{left} ** {right}`"),
-            "a `Whole`'s power is 0 or more, since a negative one isn't a whole number; `be.Float(…)` gives `Float`s.",
+            "an `Int`'s power is 0 or more, since a negative one isn't an integer; `be.Float(…)` gives `Float`s.",
             pc,
         ));
     }
@@ -564,13 +563,13 @@ fn power_whole(left: i64, right: i64, pc: usize) -> Result<i64, Stopped> {
     }
 }
 
-/// One of the maths built-ins on its arguments' bits, by its number: `abs`, `min`, `max` and `clamp` on `Whole`s
+/// One of the maths built-ins on its arguments' bits, by its number: `abs`, `min`, `max` and `clamp` on `Int`s
 /// (0, 2, 4, 6) and `Float`s (1, 3, 5, 7), then `sin`, `cos`, `tan`, `asin`, `acos`, `atan2` and `lerp` (8 to 14),
 /// and `sin`, `cos` and `tan` in `degs` (15 to 17) and `turns` (18 to 20) (D107, D109, D113, D114). Kept out of
 /// [`run`]'s loop.
 #[inline(never)]
 fn maths_function(function: u8, arguments: &[u64], pc: usize) -> Result<u64, Stopped> {
-    let whole = |index: usize| arguments.get(index).copied().unwrap_or(0).cast_signed();
+    let int = |index: usize| arguments.get(index).copied().unwrap_or(0).cast_signed();
     let float = |index: usize| f64::from_bits(arguments.get(index).copied().unwrap_or(0));
     let floats = |value: f64| Ok(value.to_bits());
     let not_real = |text: String, value: f64| {
@@ -582,23 +581,20 @@ fn maths_function(function: u8, arguments: &[u64], pc: usize) -> Result<u64, Sto
     };
     let crossed = || (Stop::NotDesigned("a `clamp` whose `low:` is more than its `high:`".to_owned()), pc);
     match function {
-        0 => match whole(0).checked_abs() {
+        0 => match int(0).checked_abs() {
             Some(value) => Ok(value.cast_unsigned()),
-            None => Err(check_failed(
-                "the result is too big for a `Whole`",
-                format!("`abs({})`", whole(0)),
-                WHOLE_RANGE,
-                pc,
-            )),
+            None => {
+                Err(check_failed("the result is too big for an `Int`", format!("`abs({})`", int(0)), INT_RANGE, pc))
+            }
         },
         1 => floats(float(0).abs()),
-        2 => Ok(whole(0).min(whole(1)).cast_unsigned()),
+        2 => Ok(int(0).min(int(1)).cast_unsigned()),
         // Two equal `Float`s, as 0.0 and -0.0, give the first, so the answer is the same everywhere (D50).
         3 => floats(if float(1) < float(0) { float(1) } else { float(0) }),
-        4 => Ok(whole(0).max(whole(1)).cast_unsigned()),
+        4 => Ok(int(0).max(int(1)).cast_unsigned()),
         5 => floats(if float(1) > float(0) { float(1) } else { float(0) }),
         6 => {
-            let (value, low, high) = (whole(0), whole(1), whole(2));
+            let (value, low, high) = (int(0), int(1), int(2));
             if low > high {
                 return Err(crossed());
             }
@@ -692,7 +688,7 @@ fn write_pieces(
                     _ => built.push_str(heap.text(source)?),
                 }
             }
-            JoinPiece::Whole(register) => append_whole(built, get(register)?.cast_signed()),
+            JoinPiece::Int(register) => append_int(built, get(register)?.cast_signed()),
             JoinPiece::Bool(register) => built.push_str(if get(register)? == 0 { "false" } else { "true" }),
             JoinPiece::Float(register) => built.push_str(&float_to_text(f64::from_bits(get(register)?))),
             JoinPiece::Places(register, places) => {
@@ -717,7 +713,7 @@ fn item_place(index: i64, zero_based: bool, length: usize) -> Option<usize> {
     usize::try_from(offset).ok().filter(|&offset| offset < length)
 }
 
-fn append_whole(text: &mut String, value: i64) {
+fn append_int(text: &mut String, value: i64) {
     let mut digits = [0u8; 20];
     let mut place = digits.len();
     let mut left = value.unsigned_abs();
@@ -868,7 +864,7 @@ fn outside_instruction(
     pc: usize,
     steps_left: &mut u64,
 ) -> Result<Option<u32>, Stopped> {
-    let [missing, not_a_whole, full] = failures;
+    let [missing, not_an_int, full] = failures;
     let mut failure: u32 = 0;
     macro_rules! get {
         ($register:expr) => {
@@ -908,7 +904,7 @@ fn outside_instruction(
             }
         };
     }
-    macro_rules! whole {
+    macro_rules! int {
         ($register:expr) => {
             get!($register).cast_signed()
         };
@@ -1003,14 +999,14 @@ fn outside_instruction(
             count_work!();
             set!(to, u64::from(same == matches!(instruction, Instruction::EqualText { .. })));
         }
-        Instruction::TextToWhole { to, from } => match text_to_whole(heap_try!(heap.text(get!(from)))) {
+        Instruction::TextToInt { to, from } => match text_to_int(heap_try!(heap.text(get!(from)))) {
             Some(value) => set!(to, value.cast_unsigned()),
-            None => failure = not_a_whole,
+            None => failure = not_an_int,
         },
         Instruction::RepeatList { to, value, count } | Instruction::RepeatReferenceList { to, value, count } => {
             let references = matches!(instruction, Instruction::RepeatReferenceList { .. });
             let value = get!(value);
-            let Ok(count) = usize::try_from(whole!(count)) else {
+            let Ok(count) = usize::try_from(int!(count)) else {
                 return Err(broken("an array with a length below zero", pc));
             };
             let size = count.saturating_mul(SLOT_COST);
@@ -1031,7 +1027,7 @@ fn outside_instruction(
         Instruction::FitList { to, from, limit } => {
             let handle = get!(from);
             let length = items!(handle).len();
-            if i64::try_from(length).unwrap_or(i64::MAX) > whole!(limit) {
+            if i64::try_from(length).unwrap_or(i64::MAX) > int!(limit) {
                 failure = full;
             } else {
                 heap.retain(handle);
@@ -1039,7 +1035,7 @@ fn outside_instruction(
             }
         }
         Instruction::CheckRoom { list, limit } => {
-            let limit = whole!(limit);
+            let limit = int!(limit);
             let length = items!(get!(list)).len();
             if i64::try_from(length).unwrap_or(i64::MAX) >= limit {
                 failure = full;
@@ -1047,7 +1043,7 @@ fn outside_instruction(
         }
         Instruction::RemoveItemAtPosition { list, index } | Instruction::RemoveItemAtOffset { list, index } => {
             let zero_based = matches!(instruction, Instruction::RemoveItemAtOffset { .. });
-            let index = whole!(index);
+            let index = int!(index);
             let handle = own!(list);
             let removed = match heap.get_mut(handle) {
                 Ok(Object::List { items, references }) => {
@@ -1084,7 +1080,7 @@ fn outside_instruction(
         }
         Instruction::GraphemeAtPosition { to, text, index } | Instruction::GraphemeAtOffset { to, text, index } => {
             let zero_based = matches!(instruction, Instruction::GraphemeAtOffset { .. });
-            let index = whole!(index);
+            let index = int!(index);
             let written = heap_try!(heap.text(get!(text)));
             let offset = if zero_based { Some(index) } else { index.checked_sub(1) };
             let found =
@@ -1235,7 +1231,7 @@ fn call_door(
     match doors.call_door(door_site.door, bits, door_arguments) {
         DoorAnswer::Plain(bits) => {
             let fits = match door_site.result {
-                Crossing::Nothing | Crossing::Whole | Crossing::Bool => true,
+                Crossing::Nothing | Crossing::Int | Crossing::Bool => true,
                 Crossing::Float => f64::from_bits(bits).is_finite(),
                 _ => false,
             };
@@ -1394,7 +1390,7 @@ pub fn run(
             pc = pc.wrapping_add_signed(offset);
         }};
     }
-    macro_rules! whole {
+    macro_rules! int {
         ($register:expr) => {
             get!($register).cast_signed()
         };
@@ -1404,9 +1400,9 @@ pub fn run(
             f64::from_bits(get!($register))
         };
     }
-    macro_rules! whole_maths {
+    macro_rules! int_maths {
         ($to:expr, $left:expr, $right:expr, $method:ident, $operator:expr) => {{
-            let (left, right) = (whole!($left), whole!($right));
+            let (left, right) = (int!($left), int!($right));
             match left.$method(right) {
                 Some(result) => set!($to, result.cast_unsigned()),
                 None => return Err(overflow(left, $operator, right, pc)),
@@ -1548,24 +1544,24 @@ pub fn run(
                 count_work!();
             }
 
-            Instruction::AddWhole { to, left, right } => whole_maths!(to, left, right, checked_add, "+"),
-            Instruction::SubtractWhole { to, left, right } => whole_maths!(to, left, right, checked_sub, "-"),
-            Instruction::MultiplyWhole { to, left, right } => whole_maths!(to, left, right, checked_mul, "*"),
-            Instruction::AddWholeSmall { to, left, right } => {
-                let left = whole!(left);
+            Instruction::AddInt { to, left, right } => int_maths!(to, left, right, checked_add, "+"),
+            Instruction::SubtractInt { to, left, right } => int_maths!(to, left, right, checked_sub, "-"),
+            Instruction::MultiplyInt { to, left, right } => int_maths!(to, left, right, checked_mul, "*"),
+            Instruction::AddIntSmall { to, left, right } => {
+                let left = int!(left);
                 match left.checked_add(i64::from(right)) {
                     Some(result) => set!(to, result.cast_unsigned()),
                     None if right < 0 => return Err(overflow(left, "-", -i64::from(right), pc)),
                     None => return Err(overflow(left, "+", i64::from(right), pc)),
                 }
             }
-            Instruction::AddWholeConstant { to, left, constant }
-            | Instruction::MultiplyWholeConstant { to, left, constant } => {
+            Instruction::AddIntConstant { to, left, constant }
+            | Instruction::MultiplyIntConstant { to, left, constant } => {
                 let Some(right) = compiled.constants.get(usize::from(constant)).map(|bits| bits.cast_signed()) else {
                     return Err(broken("a constant that isn't there", pc));
                 };
-                let left = whole!(left);
-                let adding = matches!(instruction, Instruction::AddWholeConstant { .. });
+                let left = int!(left);
+                let adding = matches!(instruction, Instruction::AddIntConstant { .. });
                 match if adding { left.checked_add(right) } else { left.checked_mul(right) } {
                     Some(result) => set!(to, result.cast_unsigned()),
                     None => return Err(overflow(left, if adding { "+" } else { "*" }, right, pc)),
@@ -1576,7 +1572,7 @@ pub fn run(
                 let Some(right) = compiled.constants.get(usize::from(constant)).map(|bits| bits.cast_signed()) else {
                     return Err(broken("a constant that isn't there", pc));
                 };
-                let left = whole!(left);
+                let left = int!(left);
                 // The compiler only uses these for a constant that's neither 0 nor -1, so nothing here can fail.
                 let remainder = left.wrapping_rem(right);
                 let uneven = remainder != 0 && ((remainder < 0) != (right < 0));
@@ -1592,28 +1588,28 @@ pub fn run(
                 set!(to, result.cast_unsigned());
             }
             Instruction::DivideFloorByPowerOfTwo { to, left, shift } => {
-                set!(to, whole!(left).wrapping_shr(u32::from(shift)).cast_unsigned());
+                set!(to, int!(left).wrapping_shr(u32::from(shift)).cast_unsigned());
             }
             Instruction::RemainderFloorByPowerOfTwo { to, left, bits } => {
                 let mask = 1u64.wrapping_shl(u32::from(bits)).wrapping_sub(1);
                 set!(to, get!(left) & mask);
             }
-            Instruction::NegateWhole { to, from } => {
-                let value = whole!(from);
+            Instruction::NegateInt { to, from } => {
+                let value = int!(from);
                 match value.checked_neg() {
                     Some(result) => set!(to, result.cast_unsigned()),
                     None => {
                         return Err(check_failed(
-                            "the result is too big for a `Whole`",
+                            "the result is too big for an `Int`",
                             format!("`-({value})`"),
-                            WHOLE_RANGE,
+                            INT_RANGE,
                             pc,
                         ));
                     }
                 }
             }
-            Instruction::DivideWhole { to, left, right } => {
-                let (left, right) = (whole!(left), whole!(right));
+            Instruction::DivideInt { to, left, right } => {
+                let (left, right) = (int!(left), int!(right));
                 if right == 0 {
                     return Err(divided_by_zero(&left.to_string(), "/", pc));
                 }
@@ -1622,7 +1618,7 @@ pub fn run(
                     return Err(check_failed(
                         "this division leaves a remainder",
                         format!("`{left} / {right}`"),
-                        "`/` on two `Whole`s divides exactly; `div.floor` and `div.trunc` say how a fraction goes.",
+                        "`/` on two `Int`s divides exactly; `div.floor` and `div.trunc` say how a fraction goes.",
                         pc,
                     ));
                 }
@@ -1634,7 +1630,7 @@ pub fn run(
             Instruction::DivideFloor { to, left, right } | Instruction::DivideTrunc { to, left, right } => {
                 let floor = matches!(instruction, Instruction::DivideFloor { .. });
                 let name = if floor { "div.floor" } else { "div.trunc" };
-                let (left, right) = (whole!(left), whole!(right));
+                let (left, right) = (int!(left), int!(right));
                 if right == 0 {
                     return Err(divided_by_zero(&left.to_string(), name, pc));
                 }
@@ -1648,7 +1644,7 @@ pub fn run(
             }
             Instruction::RemainderFloor { to, left, right } | Instruction::RemainderTrunc { to, left, right } => {
                 let floor = matches!(instruction, Instruction::RemainderFloor { .. });
-                let (left, right) = (whole!(left), whole!(right));
+                let (left, right) = (int!(left), int!(right));
                 if right == 0 {
                     return Err(divided_by_zero(&left.to_string(), if floor { "rem.floor" } else { "rem.trunc" }, pc));
                 }
@@ -1791,10 +1787,10 @@ pub fn run(
                 set!(to, value.sqrt().to_bits());
             }
 
-            Instruction::EqualWhole { to, left, right } => set!(to, u64::from(get!(left) == get!(right))),
-            Instruction::NotEqualWhole { to, left, right } => set!(to, u64::from(get!(left) != get!(right))),
-            Instruction::LessWhole { to, left, right } => set!(to, u64::from(whole!(left) < whole!(right))),
-            Instruction::AtMostWhole { to, left, right } => set!(to, u64::from(whole!(left) <= whole!(right))),
+            Instruction::EqualInt { to, left, right } => set!(to, u64::from(get!(left) == get!(right))),
+            Instruction::NotEqualInt { to, left, right } => set!(to, u64::from(get!(left) != get!(right))),
+            Instruction::LessInt { to, left, right } => set!(to, u64::from(int!(left) < int!(right))),
+            Instruction::AtMostInt { to, left, right } => set!(to, u64::from(int!(left) <= int!(right))),
             Instruction::EqualFloat { to, left, right } => set!(to, u64::from(float!(left) == float!(right))),
             Instruction::NotEqualFloat { to, left, right } => set!(to, u64::from(float!(left) != float!(right))),
             Instruction::LessFloat { to, left, right } => set!(to, u64::from(float!(left) < float!(right))),
@@ -1812,33 +1808,33 @@ pub fn run(
                     jump!(offset);
                 }
             }
-            Instruction::JumpIfEqualWhole { left, right, offset } => compare_jump!(get!(left), get!(right), ==, offset),
-            Instruction::JumpIfNotEqualWhole { left, right, offset } => {
+            Instruction::JumpIfEqualInt { left, right, offset } => compare_jump!(get!(left), get!(right), ==, offset),
+            Instruction::JumpIfNotEqualInt { left, right, offset } => {
                 compare_jump!(get!(left), get!(right), !=, offset);
             }
-            Instruction::JumpIfLessWhole { left, right, offset } => {
-                compare_jump!(whole!(left), whole!(right), <, offset);
+            Instruction::JumpIfLessInt { left, right, offset } => {
+                compare_jump!(int!(left), int!(right), <, offset);
             }
-            Instruction::JumpIfAtMostWhole { left, right, offset } => {
-                compare_jump!(whole!(left), whole!(right), <=, offset);
+            Instruction::JumpIfAtMostInt { left, right, offset } => {
+                compare_jump!(int!(left), int!(right), <=, offset);
             }
-            Instruction::JumpIfEqualWholeSmall { left, right, offset } => {
-                compare_jump!(whole!(left), i64::from(right), ==, offset);
+            Instruction::JumpIfEqualIntSmall { left, right, offset } => {
+                compare_jump!(int!(left), i64::from(right), ==, offset);
             }
-            Instruction::JumpIfNotEqualWholeSmall { left, right, offset } => {
-                compare_jump!(whole!(left), i64::from(right), !=, offset);
+            Instruction::JumpIfNotEqualIntSmall { left, right, offset } => {
+                compare_jump!(int!(left), i64::from(right), !=, offset);
             }
-            Instruction::JumpIfLessWholeSmall { left, right, offset } => {
-                compare_jump!(whole!(left), i64::from(right), <, offset);
+            Instruction::JumpIfLessIntSmall { left, right, offset } => {
+                compare_jump!(int!(left), i64::from(right), <, offset);
             }
-            Instruction::JumpIfAtMostWholeSmall { left, right, offset } => {
-                compare_jump!(whole!(left), i64::from(right), <=, offset);
+            Instruction::JumpIfAtMostIntSmall { left, right, offset } => {
+                compare_jump!(int!(left), i64::from(right), <=, offset);
             }
-            Instruction::JumpIfGreaterWholeSmall { left, right, offset } => {
-                compare_jump!(whole!(left), i64::from(right), >, offset);
+            Instruction::JumpIfGreaterIntSmall { left, right, offset } => {
+                compare_jump!(int!(left), i64::from(right), >, offset);
             }
-            Instruction::JumpIfAtLeastWholeSmall { left, right, offset } => {
-                compare_jump!(whole!(left), i64::from(right), >=, offset);
+            Instruction::JumpIfAtLeastIntSmall { left, right, offset } => {
+                compare_jump!(int!(left), i64::from(right), >=, offset);
             }
             Instruction::JumpIfEqualFloat { left, right, offset } => {
                 compare_jump!(float!(left), float!(right), ==, offset);
@@ -1870,7 +1866,7 @@ pub fn run(
             }
             Instruction::CallAdding { base: call_base, procedure, from, add } => {
                 // The argument's maths first, as when it was an instruction of its own.
-                let left = whole!(from);
+                let left = int!(from);
                 let argument = match left.checked_add(i64::from(add)) {
                     Some(argument) => argument,
                     None if add < 0 => return Err(overflow(left, "-", -i64::from(add), pc)),
@@ -1891,8 +1887,8 @@ pub fn run(
                 pc = callee.entry as usize;
                 reframe!();
             }
-            Instruction::ReturnIfWholeSmall { from, left, right, compare } => {
-                if compare.holds(whole!(left), i64::from(right)) {
+            Instruction::ReturnIfIntSmall { from, left, right, compare } => {
+                if compare.holds(int!(left), i64::from(right)) {
                     let value = get!(from);
                     set!(0u16, value);
                     if let Some(frame) = frames.pop() {
@@ -1909,8 +1905,8 @@ pub fn run(
                     step!();
                 }
             }
-            Instruction::ReturnAddWhole { left, right } => {
-                let (left, right) = (whole!(left), whole!(right));
+            Instruction::ReturnAddInt { left, right } => {
+                let (left, right) = (int!(left), int!(right));
                 match left.checked_add(right) {
                     Some(sum) => set!(0u16, sum.cast_unsigned()),
                     None => return Err(overflow(left, "+", right, pc)),
@@ -2000,7 +1996,7 @@ pub fn run(
             Instruction::MakeRange { .. }
             | Instruction::EqualValues { .. }
             | Instruction::EqualCase { .. }
-            | Instruction::PowerWhole { .. }
+            | Instruction::PowerInt { .. }
             | Instruction::PowerFloat { .. }
             | Instruction::Maths { .. }
             | Instruction::CheckLimits { .. }
@@ -2034,13 +2030,13 @@ pub fn run(
                 }
                 count_work!();
             }
-            Instruction::WholeToFloat { to, from } => {
-                // A `Whole` too long for a `Float`'s digits goes to the nearest `Float`, as every float step does.
+            Instruction::IntToFloat { to, from } => {
+                // An `Int` too long for a `Float`'s digits goes to the nearest `Float`, as every float step does.
                 #[allow(clippy::cast_precision_loss)]
-                let value = whole!(from) as f64;
+                let value = int!(from) as f64;
                 set!(to, value.to_bits());
             }
-            Instruction::FloatToWhole { to, from, rounding } => {
+            Instruction::FloatToInt { to, from, rounding } => {
                 let value = float!(from);
                 let (rounding, name) = match rounding {
                     0 => (Rounding::Floor, "floor"),
@@ -2049,14 +2045,14 @@ pub fn run(
                     3 => (Rounding::Nearest, "nearest"),
                     _ => (Rounding::NearestEven, "nearest.even"),
                 };
-                match float_to_whole(value, rounding) {
+                match float_to_int(value, rounding) {
                     Some(result) => set!(to, result.cast_unsigned()),
                     None => {
                         // trace: Unio D178
                         return Err(check_failed(
-                            "the result is too big for a `Whole`",
-                            format!("`be.Whole.{name}({})`", float_to_text(value)),
-                            WHOLE_RANGE,
+                            "the result is too big for an `Int`",
+                            format!("`be.Int.{name}({})`", float_to_text(value)),
+                            INT_RANGE,
                             pc,
                         ));
                     }
@@ -2080,7 +2076,7 @@ pub fn run(
             }
             Instruction::ItemAtPosition { to, list, index } | Instruction::ItemAtOffset { to, list, index } => {
                 let zero_based = matches!(instruction, Instruction::ItemAtOffset { .. });
-                let index = whole!(index);
+                let index = int!(index);
                 let items = items!(get!(list));
                 match item_place(index, zero_based, items.len()).and_then(|place| items.get(place)) {
                     Some(item) => set!(to, *item),
@@ -2092,7 +2088,7 @@ pub fn run(
             Instruction::SetItemAtPosition { list, index, value }
             | Instruction::SetItemAtOffset { list, index, value } => {
                 let zero_based = matches!(instruction, Instruction::SetItemAtOffset { .. });
-                let index = whole!(index);
+                let index = int!(index);
                 let value = get!(value);
                 let handle = own!(list);
                 count_work!();
@@ -2128,7 +2124,7 @@ pub fn run(
                 // Where the item goes: the end, or a place from the first to one past the last (Unio D80).
                 let place = match instruction {
                     Instruction::InsertItemAtPosition { index, .. } => {
-                        let index = whole!(index);
+                        let index = int!(index);
                         match index
                             .checked_sub(1)
                             .and_then(|offset| usize::try_from(offset).ok())
@@ -2139,7 +2135,7 @@ pub fn run(
                         }
                     }
                     Instruction::InsertItemAtOffset { index, .. } => {
-                        let index = whole!(index);
+                        let index = int!(index);
                         match usize::try_from(index).ok().filter(|&offset| offset <= length) {
                             Some(place) => place,
                             None => return Err(bad_position("offset", index, length + 1, pc)),
@@ -2161,7 +2157,7 @@ pub fn run(
             Instruction::ItemFieldAtPosition { to, list, index, field }
             | Instruction::ItemFieldAtOffset { to, list, index, field } => {
                 let zero_based = matches!(instruction, Instruction::ItemFieldAtOffset { .. });
-                let index = whole!(index);
+                let index = int!(index);
                 let items = items!(get!(list));
                 let Some(&item) = item_place(index, zero_based, items.len()).and_then(|place| items.get(place)) else {
                     return Err(bad_position(if zero_based { "offset" } else { "pos" }, index, items.len(), pc));
@@ -2179,7 +2175,7 @@ pub fn run(
             Instruction::SetItemFieldAtPosition { list, index, field, value }
             | Instruction::SetItemFieldAtOffset { list, index, field, value } => {
                 let zero_based = matches!(instruction, Instruction::SetItemFieldAtOffset { .. });
-                let index = whole!(index);
+                let index = int!(index);
                 let value = get!(value);
                 let parent = own!(list);
                 let items = items!(parent);
@@ -2239,7 +2235,7 @@ pub fn run(
             }
             Instruction::OwnItemAtPosition { to, list, index } | Instruction::OwnItemAtOffset { to, list, index } => {
                 let zero_based = matches!(instruction, Instruction::OwnItemAtOffset { .. });
-                let index = whole!(index);
+                let index = int!(index);
                 let parent = get!(list);
                 let items = items!(parent);
                 let length = items.len();
@@ -2284,7 +2280,7 @@ pub fn run(
 
             Instruction::PrepareRangeTo { base: range } | Instruction::PrepareRangeBefore { base: range } => {
                 let inclusive = matches!(instruction, Instruction::PrepareRangeTo { .. });
-                let (from, end, step) = (whole!(range), whole!(range + 1), whole!(range + 2));
+                let (from, end, step) = (int!(range), int!(range + 1), int!(range + 2));
                 // trace: D172, Unio D172. A `for` that counts by 0, or away from its end, fails its check as it starts.
                 let label = if inclusive { "to" } else { "before" };
                 let when = || format!("`for` from {from} {label} {end}, `step_by` {step}");
@@ -2486,7 +2482,7 @@ pub fn run(
             Instruction::UnpackItemAtPosition { base: first, list, index }
             | Instruction::UnpackItemAtOffset { base: first, list, index } => {
                 let zero_based = matches!(instruction, Instruction::UnpackItemAtOffset { .. });
-                let index = whole!(index);
+                let index = int!(index);
                 let items = items!(get!(list));
                 let Some(&item) = item_place(index, zero_based, items.len()).and_then(|place| items.get(place)) else {
                     return Err(bad_position(if zero_based { "offset" } else { "pos" }, index, items.len(), pc));
@@ -2505,7 +2501,7 @@ pub fn run(
             Instruction::PackIntoItemAtPosition { list, index, base: first }
             | Instruction::PackIntoItemAtOffset { list, index, base: first } => {
                 let zero_based = matches!(instruction, Instruction::PackIntoItemAtOffset { .. });
-                let index = whole!(index);
+                let index = int!(index);
                 // The usual case first: the list alone holds the record, so its fields are written where they are.
                 let start = usize::from(first);
                 let list_handle = get!(list);
@@ -2594,7 +2590,7 @@ pub fn run(
             | Instruction::SplitTextNoEmpty { .. }
             | Instruction::SumItems { .. }
             | Instruction::TextLength { .. }
-            | Instruction::TextToWhole { .. } => {
+            | Instruction::TextToInt { .. } => {
                 match outside_instruction(
                     instruction,
                     registers,

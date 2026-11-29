@@ -1,10 +1,10 @@
 //! Numbers as text and back, by Unio's rules, which Wax takes (D16): how a `Float` is shown (Unio D155, D181 to
-//! D183), whether a `Float` literal is exact (Unio D155), which text `be.Whole` reads (Unio D95, D143), and how
-//! `be.Whole` takes a `Float`'s fraction (Unio D178).
+//! D183), whether a `Float` literal is exact (Unio D155), which text `be.Int` reads (Unio D95, D143), and how
+//! `be.Int` takes a `Float`'s fraction (Unio D178).
 
 use crate::check::tree::Rounding;
 
-/// An unsigned whole number of any size, in base 2³², least significant part first. Just enough arithmetic to tell
+/// An unsigned integer of any size, in base 2³², least significant part first. Just enough arithmetic to tell
 /// whether a decimal number and a `Float` are exactly equal.
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct Big(Vec<u32>);
@@ -74,7 +74,7 @@ impl Big {
     }
 }
 
-/// Splits a finite `Float` into a whole number and a power of two: the value is `mantissa × 2^exponent` exactly.
+/// Splits a finite `Float` into an integer and a power of two: the value is `mantissa × 2^exponent` exactly.
 fn decompose(value: f64) -> (u64, i32) {
     let bits = value.to_bits();
     let exponent_bits = i32::try_from((bits >> 52) & 0x7FF).unwrap_or(0);
@@ -88,7 +88,7 @@ fn decimal_equals_float(digits: &str, scale: u32, value: f64) -> bool {
         return false;
     }
     let (mantissa, exponent) = decompose(value.abs());
-    // digits × 10^-scale == mantissa × 2^exponent, with both sides multiplied up to whole numbers.
+    // digits × 10^-scale == mantissa × 2^exponent, with both sides multiplied up to integers.
     let mut decimal = Big::from_digits(digits);
     let mut binary = Big::from_u64(mantissa).times_power_of_ten(scale);
     if exponent >= 0 {
@@ -187,10 +187,10 @@ pub fn float_with_places(value: f64, places: u8) -> String {
     text
 }
 
-/// The whole number `be.Whole` reads from text (Unio D95, D143): spaces and tabs around it are ignored, a `+` or
+/// The integer `be.Int` reads from text (Unio D95, D143): spaces and tabs around it are ignored, a `+` or
 /// `-` in front and leading zeros are fine, and anything else, or a number that doesn't fit, fails.
 #[must_use]
-pub fn text_to_whole(text: &str) -> Option<i64> {
+pub fn text_to_int(text: &str) -> Option<i64> {
     let trimmed = text.trim_matches(|character| character == ' ' || character == '\t');
     let (negative, digits) = match trimmed.as_bytes().first() {
         Some(b'-') => (true, trimmed.get(1..)?),
@@ -200,7 +200,7 @@ pub fn text_to_whole(text: &str) -> Option<i64> {
     if digits.is_empty() || !digits.bytes().all(|digit| digit.is_ascii_digit()) {
         return None;
     }
-    // Built as a negative number, so that the smallest `Whole` reads too.
+    // Built as a negative number, so that the smallest `Int` reads too.
     let mut value: i64 = 0;
     for digit in digits.bytes() {
         value = value.checked_mul(10)?.checked_sub(i64::from(digit - b'0'))?;
@@ -208,10 +208,10 @@ pub fn text_to_whole(text: &str) -> Option<i64> {
     if negative { Some(value) } else { value.checked_neg() }
 }
 
-/// `be.Whole.floor` and the rest on a `Float` (Unio D178). Gives nothing when the result is too big for a `Whole`.
+/// `be.Int.floor` and the rest on a `Float` (Unio D178). Gives nothing when the result is too big for an `Int`.
 #[must_use]
-pub fn float_to_whole(value: f64, rounding: Rounding) -> Option<i64> {
-    // 2⁶³ is exactly a `Float`; anything from it up, or below -2⁶³, doesn't fit a `Whole`.
+pub fn float_to_int(value: f64, rounding: Rounding) -> Option<i64> {
+    // 2⁶³ is exactly a `Float`; anything from it up, or below -2⁶³, doesn't fit an `Int`.
     const LIMIT: f64 = 9_223_372_036_854_775_808.0;
     let rounded = match rounding {
         Rounding::Floor => value.floor(),
@@ -222,7 +222,7 @@ pub fn float_to_whole(value: f64, rounding: Rounding) -> Option<i64> {
         Rounding::NearestEven => value.round_ties_even(),
     };
     if (-LIMIT..LIMIT).contains(&rounded) {
-        // The check above makes this cast exact: `rounded` is a whole number inside a `Whole`'s range.
+        // The check above makes this cast exact: `rounded` is an integer inside an `Int`'s range.
         #[allow(clippy::cast_possible_truncation)]
         Some(rounded as i64)
     } else {
@@ -272,29 +272,29 @@ mod tests {
     // trace: Unio D95, D143
     #[test]
     fn unio_d95_which_text_be_whole_reads() {
-        assert_eq!(text_to_whole("42"), Some(42));
-        assert_eq!(text_to_whole(" 42\t"), Some(42));
-        assert_eq!(text_to_whole("-7"), Some(-7));
-        assert_eq!(text_to_whole("+5"), Some(5));
-        assert_eq!(text_to_whole("007"), Some(7));
-        assert_eq!(text_to_whole("-0"), Some(0));
-        assert_eq!(text_to_whole("-9223372036854775808"), Some(i64::MIN));
+        assert_eq!(text_to_int("42"), Some(42));
+        assert_eq!(text_to_int(" 42\t"), Some(42));
+        assert_eq!(text_to_int("-7"), Some(-7));
+        assert_eq!(text_to_int("+5"), Some(5));
+        assert_eq!(text_to_int("007"), Some(7));
+        assert_eq!(text_to_int("-0"), Some(0));
+        assert_eq!(text_to_int("-9223372036854775808"), Some(i64::MIN));
         for bad in ["abc", "", "4 2", "4.5", "1,000", "1_000", "9223372036854775808", "-", "+"] {
-            assert_eq!(text_to_whole(bad), None, "{bad}");
+            assert_eq!(text_to_int(bad), None, "{bad}");
         }
     }
 
     // trace: Unio D178
     #[test]
     fn unio_d178_be_whole_on_a_float() {
-        assert_eq!(float_to_whole(2.7, Rounding::Floor), Some(2));
-        assert_eq!(float_to_whole(-2.7, Rounding::Floor), Some(-3));
-        assert_eq!(float_to_whole(-2.7, Rounding::Trunc), Some(-2));
-        assert_eq!(float_to_whole(2.3, Rounding::Ceil), Some(3));
-        assert_eq!(float_to_whole(2.5, Rounding::Nearest), Some(3));
-        assert_eq!(float_to_whole(-2.5, Rounding::Nearest), Some(-3));
-        assert_eq!(float_to_whole(2.5, Rounding::NearestEven), Some(2));
-        assert_eq!(float_to_whole(3.5, Rounding::NearestEven), Some(4));
-        assert_eq!(float_to_whole(1e300, Rounding::Floor), None);
+        assert_eq!(float_to_int(2.7, Rounding::Floor), Some(2));
+        assert_eq!(float_to_int(-2.7, Rounding::Floor), Some(-3));
+        assert_eq!(float_to_int(-2.7, Rounding::Trunc), Some(-2));
+        assert_eq!(float_to_int(2.3, Rounding::Ceil), Some(3));
+        assert_eq!(float_to_int(2.5, Rounding::Nearest), Some(3));
+        assert_eq!(float_to_int(-2.5, Rounding::Nearest), Some(-3));
+        assert_eq!(float_to_int(2.5, Rounding::NearestEven), Some(2));
+        assert_eq!(float_to_int(3.5, Rounding::NearestEven), Some(4));
+        assert_eq!(float_to_int(1e300, Rounding::Floor), None);
     }
 }

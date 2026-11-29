@@ -22,7 +22,7 @@ struct Pair {
 }
 
 /// A key as a dictionary looks it up: its hash, and enough of the key itself to tell nearly every pair of keys
-/// apart without reading either. A `Whole` or a `Bool` is all there in `prefix`; a text gives its length and its
+/// apart without reading either. An `Int` or a `Bool` is all there in `prefix`; a text gives its length and its
 /// first 8 bytes, which is the whole of a short text.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Probe {
@@ -32,7 +32,7 @@ pub struct Probe {
 }
 
 impl Probe {
-    /// For a `Whole` or a `Bool` key, by its bits.
+    /// For an `Int` or a `Bool` key, by its bits.
     #[must_use]
     #[inline]
     pub fn of_bits(bits: u64) -> Probe {
@@ -67,7 +67,7 @@ pub struct Dict {
     pub reference_values: bool,
 }
 
-/// Mixes a `Whole`'s or a `Bool`'s bits into a hash.
+/// Mixes an `Int`'s or a `Bool`'s bits into a hash.
 #[must_use]
 #[inline]
 pub fn hash_bits(bits: u64) -> u64 {

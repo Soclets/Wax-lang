@@ -13,12 +13,12 @@ pub struct TypeId(pub u32);
 pub const ERROR: TypeId = TypeId(0);
 /// What a procedure that gives no result gives (D6).
 pub const NOTHING: TypeId = TypeId(1);
-pub const WHOLE: TypeId = TypeId(2);
+pub const INT: TypeId = TypeId(2);
 pub const FLOAT: TypeId = TypeId(3);
 pub const BOOL: TypeId = TypeId(4);
 pub const TEXT: TypeId = TypeId(5);
-/// A whole number of any size (D115).
-pub const HUGE_WHOLE: TypeId = TypeId(6);
+/// An integer of any size (D115).
+pub const HUGE_INT: TypeId = TypeId(6);
 /// IEEE 754's decimal128 (D116).
 pub const DECIMAL: TypeId = TypeId(7);
 /// An exact decimal of any size (D116).
@@ -30,12 +30,12 @@ pub enum Type {
     Variable(u32),
     Error,
     Nothing,
-    Whole,
+    Int,
     Float,
     Bool,
     Text,
-    /// A whole number of any size (D115).
-    HugeWhole,
+    /// An integer of any size (D115).
+    HugeInt,
     /// IEEE 754's decimal128 (D116).
     Decimal,
     /// An exact decimal of any size (D116).
@@ -61,7 +61,7 @@ pub enum Type {
     OneOf(u32),
     /// `Maybe<T>` (D38).
     Maybe(TypeId),
-    /// A `Whole` or a `Float` with a unit, as `Float[unit: px per secs]` (D111, D112, D120, D121). Its value is a bare
+    /// An `Int` or a `Float` with a unit, as `Float[unit: px per secs]` (D111, D112, D120, D121). Its value is a bare
     /// number in that unit.
     Measured {
         base: TypeId,
@@ -70,7 +70,7 @@ pub enum Type {
     /// A generic procedure's type parameter, as `?Item`, by its number among the script's (D161). It's the same only
     /// as itself while its procedure is checked; each call works out what it stands for.
     Parameter(u32),
-    /// A `Whole` or a `Float` with limits, as `Whole[min: 0]` (D107). It's its plain type plus a check wherever a
+    /// An `Int` or a `Float` with limits, as `Int[min: 0]` (D107). It's its plain type plus a check wherever a
     /// value lands (D128), so resolving it gives the plain type, and only [`TypeTable::limits`] sees the limits.
     Ranged {
         base: TypeId,
@@ -161,7 +161,7 @@ impl Size {
         Size { numerator: numerator / divisor, denominator: denominator / divisor, pi, inexact: inexact || pi != 0 }
     }
 
-    /// An amount as written in a unit's size: a whole number or one with a point, `_` between digits, and `~`
+    /// An amount as written in a unit's size: an integer or one with a point, `_` between digits, and `~`
     /// before it for an inexact one (D123).
     #[must_use]
     pub fn written(amount: &str) -> Option<Size> {
@@ -182,9 +182,9 @@ impl Size {
         Some(Size::reduced(numerator, denominator, 0, inexact))
     }
 
-    /// Whether this is a whole number exactly, so a `Whole` stays a `Whole` when converted by it.
+    /// Whether this is an integer exactly, so an `Int` stays an `Int` when converted by it.
     #[must_use]
-    pub fn is_whole(self) -> bool {
+    pub fn is_int(self) -> bool {
         self.denominator == 1 && self.pi == 0 && !self.inexact
     }
 
@@ -231,9 +231,9 @@ pub fn wax_unit_groups() -> Vec<UnitGroupType> {
 pub struct Limits {
     pub min: Option<Edge>,
     pub max: Option<Edge>,
-    /// The values are `Float`s' bits, not `Whole`s'.
+    /// The values are `Float`s' bits, not `Int`s'.
     pub float: bool,
-    /// The value is a `HugeWhole`'s handle, its edges `Whole`s (D115).
+    /// The value is a `HugeInt`'s handle, its edges `Int`s (D115).
     pub huge: bool,
 }
 
@@ -242,7 +242,7 @@ pub struct Limits {
 pub struct Edge {
     pub bits: u64,
     pub clamp: bool,
-    /// A `HugeWhole`'s edge past a `Whole`'s range (D115): `bits` is then its place among the table's big edges.
+    /// A `HugeInt`'s edge past an `Int`'s range (D115): `bits` is then its place among the table's big edges.
     pub big: bool,
 }
 
@@ -277,7 +277,7 @@ pub struct TypeTable {
     pub one_ofs: Vec<OneOfType>,
     /// Wax's unit groups, then the host's and the script's own (D113, D123), shared until one is added.
     pub unit_groups: std::sync::Arc<Vec<UnitGroupType>>,
-    /// The `HugeWhole` edges past a `Whole`'s range, each once, so equal limits make the same type (D115).
+    /// The `HugeInt` edges past an `Int`'s range, each once, so equal limits make the same type (D115).
     big_edges: Vec<crate::big::Big>,
     /// Each generic procedure's type parameters, as written, `?` and all, each a [`Type::Parameter`] (D161).
     pub parameters: Vec<String>,
@@ -310,7 +310,7 @@ impl Default for TypeTable {
 }
 
 impl TypeTable {
-    /// A `HugeWhole`'s edge with this value (D115): a `Whole`'s bits when it's in a `Whole`'s range, and otherwise
+    /// A `HugeInt`'s edge with this value (D115): an `Int`'s bits when it's in an `Int`'s range, and otherwise
     /// its place among the big edges.
     pub fn huge_edge(&mut self, value: &crate::big::Big, clamp: bool) -> Edge {
         if let Some(small) = value.to_i64() {
@@ -324,7 +324,7 @@ impl TypeTable {
         Edge { bits: u64::try_from(place).unwrap_or(u64::MAX), clamp, big: true }
     }
 
-    /// A `HugeWhole` edge's value (D115).
+    /// A `HugeInt` edge's value (D115).
     #[must_use]
     pub fn edge_value(&self, edge: Edge) -> crate::big::Big {
         if edge.big {
@@ -386,11 +386,11 @@ impl TypeTable {
         table.types.extend([
             Type::Error,
             Type::Nothing,
-            Type::Whole,
+            Type::Int,
             Type::Float,
             Type::Bool,
             Type::Text,
-            Type::HugeWhole,
+            Type::HugeInt,
             Type::Decimal,
             Type::HugeDecimal,
         ]);
@@ -408,11 +408,11 @@ impl TypeTable {
         let fixed = match kind {
             Type::Error => Some(ERROR),
             Type::Nothing => Some(NOTHING),
-            Type::Whole => Some(WHOLE),
+            Type::Int => Some(INT),
             Type::Float => Some(FLOAT),
             Type::Bool => Some(BOOL),
             Type::Text => Some(TEXT),
-            Type::HugeWhole => Some(HUGE_WHOLE),
+            Type::HugeInt => Some(HUGE_INT),
             Type::Decimal => Some(DECIMAL),
             Type::HugeDecimal => Some(HUGE_DECIMAL),
             _ => None,
@@ -460,10 +460,7 @@ impl TypeTable {
             return true;
         }
         if requirement == NUMBER {
-            return matches!(
-                self.get(id),
-                Type::Whole | Type::Float | Type::HugeWhole | Type::Decimal | Type::HugeDecimal
-            );
+            return matches!(self.get(id), Type::Int | Type::Float | Type::HugeInt | Type::Decimal | Type::HugeDecimal);
         }
         let id = self.resolve(id);
         self.meets.iter().any(|&(meets, what)| self.resolve(meets) == id && what == requirement)
@@ -503,7 +500,7 @@ impl TypeTable {
         }
     }
 
-    /// How deeply a type nests, counted without nesting in the host's stack: `Whole` is 0, `List<Whole>` 1.
+    /// How deeply a type nests, counted without nesting in the host's stack: `Int` is 0, `List<Int>` 1.
     #[must_use]
     pub fn depth(&self, id: TypeId) -> u32 {
         let mut deepest = 0;
@@ -814,11 +811,11 @@ impl TypeTable {
         match self.get(id) {
             Type::Variable(_) | Type::Error => "?".to_owned(),
             Type::Nothing => "nothing".to_owned(),
-            Type::Whole => "Whole".to_owned(),
+            Type::Int => "Int".to_owned(),
             Type::Float => "Float".to_owned(),
             Type::Bool => "Bool".to_owned(),
             Type::Text => "Text".to_owned(),
-            Type::HugeWhole => "HugeWhole".to_owned(),
+            Type::HugeInt => "HugeInt".to_owned(),
             Type::Decimal => "Decimal".to_owned(),
             Type::HugeDecimal => "HugeDecimal".to_owned(),
             Type::List { item, max } => match max {
@@ -847,7 +844,7 @@ impl TypeTable {
     pub fn is_reference(&self, id: TypeId) -> bool {
         match self.get(id) {
             Type::Text
-            | Type::HugeWhole
+            | Type::HugeInt
             | Type::Decimal
             | Type::HugeDecimal
             | Type::List { .. }
@@ -859,7 +856,7 @@ impl TypeTable {
                 .one_ofs
                 .get(*one_of as usize)
                 .is_some_and(|one_of| one_of.cases.iter().any(|case| !case.fields.is_empty())),
-            // A number with a unit is held as its number is: a `HugeWhole` on the heap (D115).
+            // A number with a unit is held as its number is: a `HugeInt` on the heap (D115).
             Type::Measured { base, .. } => self.is_reference(*base),
             _ => false,
         }
@@ -919,11 +916,11 @@ impl TypeTable {
                 }
                 Type::Error => out.u8(1),
                 Type::Nothing => out.u8(2),
-                Type::Whole => out.u8(3),
+                Type::Int => out.u8(3),
                 Type::Float => out.u8(4),
                 Type::Bool => out.u8(5),
                 Type::Text => out.u8(6),
-                Type::HugeWhole => out.u8(7),
+                Type::HugeInt => out.u8(7),
                 Type::Decimal => out.u8(8),
                 Type::HugeDecimal => out.u8(9),
                 Type::List { item, max } => {
@@ -1057,11 +1054,11 @@ impl TypeTable {
                 0 => Type::Variable(input.u32()?),
                 1 => Type::Error,
                 2 => Type::Nothing,
-                3 => Type::Whole,
+                3 => Type::Int,
                 4 => Type::Float,
                 5 => Type::Bool,
                 6 => Type::Text,
-                7 => Type::HugeWhole,
+                7 => Type::HugeInt,
                 8 => Type::Decimal,
                 9 => Type::HugeDecimal,
                 10 => {
@@ -1217,11 +1214,11 @@ impl TypeTable {
         let fixed = [
             Type::Error,
             Type::Nothing,
-            Type::Whole,
+            Type::Int,
             Type::Float,
             Type::Bool,
             Type::Text,
-            Type::HugeWhole,
+            Type::HugeInt,
             Type::Decimal,
             Type::HugeDecimal,
         ];
@@ -1338,10 +1335,10 @@ mod tests {
         let mut table = TypeTable::new();
         let parameter = table.fresh();
         let list = table.list(parameter);
-        let whole_list = table.list(WHOLE);
-        assert!(table.unify(list, whole_list));
-        assert_eq!(table.resolve(parameter), WHOLE);
+        let int_list = table.list(INT);
+        assert!(table.unify(list, int_list));
+        assert_eq!(table.resolve(parameter), INT);
         assert!(!table.unify(parameter, FLOAT));
-        assert_eq!(table.written(list), "List<Whole>");
+        assert_eq!(table.written(list), "List<Int>");
     }
 }

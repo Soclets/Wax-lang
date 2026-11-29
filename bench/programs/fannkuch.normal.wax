@@ -1,6 +1,6 @@
-proc run[n: Whole] -> Whole
-    mut perm1: List<Whole> = []
-    mut count: List<Whole> = []
+proc run[n: Int] -> Int
+    mut perm1: List<Int> = []
+    mut count: List<Int> = []
     mut fill = 0
     while fill < n
         perm1.add(fill)

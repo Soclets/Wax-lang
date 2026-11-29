@@ -265,8 +265,8 @@ fn d17_a_failed_check_stops_the_script_at_its_exact_line() -> Result<(), Box<dyn
     assert_eq!(
         message.text(),
         "check failed: goblin.wax:57:12, line 57 column 12\n 57 |     return n * 9223372036854775807\n    |            ^^^^^^^^^^^^^^^^^^^^^^^\n \
-         what:    the result is too big for a `Whole`\n when:    `2 * 9223372036854775807`\n \
-         why:     a `Whole` goes from -9223372036854775808 up to 9223372036854775807; a `HugeWhole` has no limit.\n"
+         what:    the result is too big for an `Int`\n when:    `2 * 9223372036854775807`\n \
+         why:     an `Int` goes from -9223372036854775808 up to 9223372036854775807; a `HugeInt` has no limit.\n"
     );
     Ok(())
 }
@@ -327,10 +327,10 @@ fn shortcuts_for_list_items_give_the_plain_answers() -> Result<(), Box<dyn std::
     let source = "record Ball
     x: Float
     v: Float
-    hits: Whole
+    hits: Int
 end
 
-proc settle[count: Whole] -> Float
+proc settle[count: Int] -> Float
     mut balls = [Ball[x: 0.0, v: 1.5, hits: 0], Ball[x: 4.0, v: -0.5, hits: 0], Ball[x: 9.0, v: 0.25, hits: 0]]
     kept = balls
     for unused round from 1 to count
@@ -385,7 +385,7 @@ fn grown(depth: i64) -> Tree {
     if depth == 0 { Tree::Leaf } else { Tree::Node { left: Box::new(grown(depth - 1)), right: Box::new(Tree::Leaf) } }
 }
 
-const SELF_HOLDING: &str = "proc count[tree: Tree] -> Whole
+const SELF_HOLDING: &str = "proc count[tree: Tree] -> Int
     match tree
         case leaf
             return 1
@@ -403,7 +403,7 @@ proc mirror[tree: Tree] -> Tree
     end
 end
 
-proc lines[talk: Dialogue] -> Whole
+proc lines[talk: Dialogue] -> Int
     mut total = 1
     for_each choice in talk.choices
         total = _ + lines(choice)
@@ -411,7 +411,7 @@ proc lines[talk: Dialogue] -> Whole
     return total
 end
 
-proc chain[length: Whole] -> Dialogue
+proc chain[length: Int] -> Dialogue
     mut talk = Dialogue[line: \"end\", choices: []]
     for unused step from 1 to length
         talk = Dialogue[line: \"more\", choices: [talk]]

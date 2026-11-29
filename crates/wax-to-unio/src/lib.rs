@@ -84,7 +84,8 @@ impl Translator<'_> {
 
     fn written_type(&self, type_id: TypeId) -> Translated<String> {
         Ok(match self.program.types.get(type_id) {
-            Type::Whole => "Whole".to_owned(),
+            // trace: D187, D188. Unio still spells them `Whole` and `HugeWhole`.
+            Type::Int => "Whole".to_owned(),
             Type::Float => "Float".to_owned(),
             Type::Bool => "Bool".to_owned(),
             Type::Text => "Text".to_owned(),
@@ -102,7 +103,7 @@ impl Translator<'_> {
             Type::Maybe(_) => return not_shared("a `Maybe`"),
             Type::Ranged { .. } => return not_shared("a ranged number"),
             Type::Measured { .. } => return not_shared("a number with a unit"),
-            Type::HugeWhole | Type::Decimal | Type::HugeDecimal => return not_shared("the new number types"),
+            Type::HugeInt | Type::Decimal | Type::HugeDecimal => return not_shared("the new number types"),
             Type::Parameter(_) => return not_shared("a generic procedure"),
             Type::Nothing | Type::Error | Type::Variable(_) => return not_shared("a value with no type to write"),
         })
@@ -291,16 +292,16 @@ impl Translator<'_> {
                 let name = match conversion {
                     Conversion::ListToLimit(_) => "",
                     Conversion::ToText => "be.Text",
-                    Conversion::WholeToFloat => "be.Float",
-                    Conversion::TextToWhole => "be.Whole",
+                    Conversion::IntToFloat => "be.Float",
+                    Conversion::TextToInt => "be.Whole",
                     Conversion::TextToBool => return not_shared("`be.Bool`"),
                     Conversion::Scale { .. } => return not_shared("a unit's conversion"),
                     Conversion::Number(_) => return not_shared("the new number types"),
-                    Conversion::FloatToWhole(Rounding::Floor) => "be.Whole.floor",
-                    Conversion::FloatToWhole(Rounding::Trunc) => "be.Whole.trunc",
-                    Conversion::FloatToWhole(Rounding::Ceil) => "be.Whole.ceil",
-                    Conversion::FloatToWhole(Rounding::Nearest) => "be.Whole.nearest",
-                    Conversion::FloatToWhole(Rounding::NearestEven) => "be.Whole.nearest.even",
+                    Conversion::FloatToInt(Rounding::Floor) => "be.Whole.floor",
+                    Conversion::FloatToInt(Rounding::Trunc) => "be.Whole.trunc",
+                    Conversion::FloatToInt(Rounding::Ceil) => "be.Whole.ceil",
+                    Conversion::FloatToInt(Rounding::Nearest) => "be.Whole.nearest",
+                    Conversion::FloatToInt(Rounding::NearestEven) => "be.Whole.nearest.even",
                 };
                 Some((name.to_owned(), vec![(None, value.as_ref())]))
             }
@@ -358,7 +359,7 @@ impl Translator<'_> {
     fn operand(&self, expression: &Expression) -> Translated<String> {
         let single = matches!(
             expression.kind,
-            ExpressionKind::Whole(_)
+            ExpressionKind::Int(_)
                 | ExpressionKind::Float(_)
                 | ExpressionKind::Bool(_)
                 | ExpressionKind::Text(_)
@@ -380,7 +381,7 @@ impl Translator<'_> {
         }
         Ok(match &expression.kind {
             ExpressionKind::Number(_) => return not_shared("the new number types"),
-            ExpressionKind::Whole(value) => value.to_string(),
+            ExpressionKind::Int(value) => value.to_string(),
             ExpressionKind::Float(value) => {
                 // A `Float`'s own text is how Unio writes the literal, `~` included (Unio D155, D180).
                 let shown = float_to_text(*value);
@@ -420,7 +421,7 @@ impl Translator<'_> {
             ExpressionKind::Not(value) => format!("not {}", self.operand(value)?),
             ExpressionKind::Binary { operator, left, right } => {
                 // Unio leaves comparing two texts open (its chapter 5); Wax's D64 decides it for Wax alone.
-                if !matches!(self.program.types.get(left.type_id), Type::Whole | Type::Float | Type::Bool) {
+                if !matches!(self.program.types.get(left.type_id), Type::Int | Type::Float | Type::Bool) {
                     return not_shared("comparing two values that aren't numbers or `Bool`s");
                 }
                 if *operator == BinaryOperator::Power {
@@ -443,7 +444,7 @@ impl Translator<'_> {
                         ExpressionKind::Variable(variable)
                             if matches!(
                                 self.program.types.get(part.type_id),
-                                Type::Whole | Type::Float | Type::Bool | Type::Text
+                                Type::Int | Type::Float | Type::Bool | Type::Text
                             ) =>
                         {
                             pieces.push(Piece::Name(self.name(*variable)));
@@ -565,8 +566,8 @@ pub fn test_host_doors() -> Vec<DoorSignature> {
         door("show_msg", vec![(None, HostType::Text)], HostType::Nothing, false),
         door("show_msg.same_line", vec![(None, HostType::Text)], HostType::Nothing, false),
         door("ask", vec![(None, HostType::Text)], HostType::Text, false),
-        door("rand", vec![(Some("from"), HostType::Whole), (Some("to"), HostType::Whole)], HostType::Whole, false),
-        door("wait", vec![(Some("seconds"), HostType::Whole)], HostType::Nothing, true),
+        door("rand", vec![(Some("from"), HostType::Int), (Some("to"), HostType::Int)], HostType::Int, false),
+        door("wait", vec![(Some("seconds"), HostType::Int)], HostType::Nothing, true),
     ]
 }
 
@@ -596,7 +597,7 @@ mod tests {
 
     #[test]
     fn d19_what_unio_lacks_is_not_shared() {
-        let source = "mut stock: Dict<key: Text, value: Whole> = [\"sword\": 1]\nstock[key: \"axe\"] = 2\nshow_msg(\"{stock.len}\")\n";
+        let source = "mut stock: Dict<key: Text, value: Int> = [\"sword\": 1]\nstock[key: \"axe\"] = 2\nshow_msg(\"{stock.len}\")\n";
         assert!(matches!(translate(source, &test_host_doors()), Err(Untranslatable::NotShared(_))));
     }
 }

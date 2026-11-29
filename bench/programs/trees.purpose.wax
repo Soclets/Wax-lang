@@ -4,7 +4,7 @@ one_of Tree
     node[left: Tree, right: Tree]
 end
 
-proc build[depth: Whole] -> Tree
+proc build[depth: Int] -> Tree
     if depth eq 0
         return Tree.leaf
     else
@@ -12,7 +12,7 @@ proc build[depth: Whole] -> Tree
     end
 end
 
-proc run[rounds: Whole] -> Whole
+proc run[rounds: Int] -> Int
     mut made = 0
     for unused round from 1 to rounds
         unused tree = build(10)

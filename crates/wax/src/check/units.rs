@@ -2,11 +2,11 @@
 //! lost, and worked out through `*` and `/` (D111 to D113, D120 to D123).
 //!
 //! A value with a unit is a bare number in that unit when the script runs; every conversion is worked out here and
-//! becomes a multiplication by an exact whole number, or a scaling rounded once.
+//! becomes a multiplication by an exact integer, or a scaling rounded once.
 
 use super::Checker;
 use super::tree::{Conversion, Expression, ExpressionKind, NumberConversion, NumberHow, NumberType};
-use super::types::{FLOAT, HUGE_WHOLE, Size, Type, TypeId, Unit, UnitGroupType, UnitMemberType, UnitRef, WHOLE};
+use super::types::{FLOAT, HUGE_INT, INT, Size, Type, TypeId, Unit, UnitGroupType, UnitMemberType, UnitRef};
 use crate::big::Big;
 use crate::decimal::Number;
 use crate::message::{Message, Place};
@@ -107,7 +107,7 @@ impl<'a> Checker<'a> {
     fn amount_times(&mut self, amount: &syntax::Expression<'a>, size: Option<Size>) -> Option<Size> {
         let size = size?;
         let (amount_numerator, amount_denominator, inexact) = match &amount.kind {
-            syntax::ExpressionKind::Whole(digits) => (digits.replace('_', "").parse::<u128>().ok()?, 1, false),
+            syntax::ExpressionKind::Int(digits) => (digits.replace('_', "").parse::<u128>().ok()?, 1, false),
             syntax::ExpressionKind::Float { text, approximate } => {
                 let text = text.replace('_', "");
                 let text = text.trim_start_matches('~');
@@ -222,7 +222,7 @@ impl<'a> Checker<'a> {
         unit
     }
 
-    /// The type of a `Whole` or `Float` with a unit.
+    /// The type of an `Int` or `Float` with a unit.
     pub(super) fn measured_type(&mut self, base: TypeId, unit: Unit) -> TypeId {
         self.program.types.intern(Type::Measured { base, unit })
     }
@@ -244,8 +244,8 @@ impl<'a> Checker<'a> {
         top.over(per)
     }
 
-    /// A value moved into another unit of its groups, or `Err` with why it can't be (D120): into a `Whole` only by
-    /// a whole number of times, into a `Float` by any fixed fraction, rounded once.
+    /// A value moved into another unit of its groups, or `Err` with why it can't be (D120): into an `Int` only by
+    /// an integer of times, into a `Float` by any fixed fraction, rounded once.
     fn converted(&mut self, value: Expression, to: Unit, to_base: TypeId) -> Result<Expression, String> {
         let types = &self.program.types;
         let Some((from_base, from)) = types.measured(value.type_id) else {
@@ -255,7 +255,7 @@ impl<'a> Checker<'a> {
         if from == to && from_base == to_base {
             return Ok(Expression { type_id: target, ..value });
         }
-        if from_base == HUGE_WHOLE || to_base == HUGE_WHOLE {
+        if from_base == HUGE_INT || to_base == HUGE_INT {
             return self.converted_huge(value, (from_base, from), to, target);
         }
         let Some(size) = self.factor(from, to) else {
@@ -264,20 +264,20 @@ impl<'a> Checker<'a> {
         };
         let to_float = to_base == FLOAT;
         if from_base == FLOAT && !to_float {
-            return Err("a `Float` doesn't become a `Whole` by itself".to_owned());
+            return Err("a `Float` doesn't become an `Int` by itself".to_owned());
         }
-        if from_base == WHOLE && to_base == WHOLE && !size.is_whole() {
+        if from_base == INT && to_base == INT && !size.is_int() {
             let (from_text, to_text) = (self.program.types.unit_text(from), self.program.types.unit_text(to));
-            return Err(format!("`{from_text}` in `{to_text}` isn't always a whole number"));
+            return Err(format!("`{from_text}` in `{to_text}` isn't always an integer"));
         }
         if from == to && from_base != to_base {
-            // A `Whole` and a `Float` of the same unit don't mix quietly, as plain ones don't (D16).
-            return Err("a `Whole` doesn't become a `Float` by itself".to_owned());
+            // An `Int` and a `Float` of the same unit don't mix quietly, as plain ones don't (D16).
+            return Err("an `Int` doesn't become a `Float` by itself".to_owned());
         }
         let place = value.place;
         Ok(Expression {
             kind: ExpressionKind::Convert {
-                conversion: Conversion::Scale { size, from_whole: from_base == WHOLE, to_float },
+                conversion: Conversion::Scale { size, from_int: from_base == INT, to_float },
                 value: Box::new(value),
             },
             type_id: target,
@@ -285,8 +285,8 @@ impl<'a> Checker<'a> {
         })
     }
 
-    /// trace: D115, D120. A value with a unit becoming a `HugeWhole` in another unit: a `Whole` widens first, and the
-    /// unit changes only by a whole number of times, so nothing is lost.
+    /// trace: D115, D120. A value with a unit becoming a `HugeInt` in another unit: an `Int` widens first, and the
+    /// unit changes only by an integer of times, so nothing is lost.
     fn converted_huge(
         &mut self,
         value: Expression,
@@ -294,13 +294,13 @@ impl<'a> Checker<'a> {
         to: Unit,
         target: TypeId,
     ) -> Result<Expression, String> {
-        if self.program.types.measured(target).map(|(base, _)| base) != Some(HUGE_WHOLE) {
-            return Err("a `HugeWhole` becomes another type only with `be.`".to_owned());
+        if self.program.types.measured(target).map(|(base, _)| base) != Some(HUGE_INT) {
+            return Err("a `HugeInt` becomes another type only with `be.`".to_owned());
         }
-        if from_base != WHOLE && from_base != HUGE_WHOLE {
-            return Err("a `Float` doesn't become a `HugeWhole` by itself".to_owned());
+        if from_base != INT && from_base != HUGE_INT {
+            return Err("a `Float` doesn't become a `HugeInt` by itself".to_owned());
         }
-        let value = if from_base == WHOLE { self.widen_measured(value) } else { value };
+        let value = if from_base == INT { self.widen_measured(value) } else { value };
         if from == to {
             return Ok(Expression { type_id: target, ..value });
         }
@@ -308,14 +308,14 @@ impl<'a> Checker<'a> {
             let (from_text, to_text) = (self.program.types.unit_text(from), self.program.types.unit_text(to));
             return Err(format!("`{from_text}` doesn't convert to `{to_text}` by itself"));
         };
-        if !size.is_whole() {
+        if !size.is_int() {
             let (from_text, to_text) = (self.program.types.unit_text(from), self.program.types.unit_text(to));
-            return Err(format!("`{from_text}` in `{to_text}` isn't always a whole number"));
+            return Err(format!("`{from_text}` in `{to_text}` isn't always an integer"));
         }
         let place = value.place;
         let factor = Expression {
             kind: ExpressionKind::Number(Number::Huge(Big::from_u128(size.numerator))),
-            type_id: HUGE_WHOLE,
+            type_id: HUGE_INT,
             place,
         };
         Ok(Expression {
@@ -329,18 +329,18 @@ impl<'a> Checker<'a> {
         })
     }
 
-    /// A `Whole`, with a unit or without, made a `HugeWhole` with the same unit (D115).
+    /// An `Int`, with a unit or without, made a `HugeInt` with the same unit (D115).
     fn widen_measured(&mut self, value: Expression) -> Expression {
         let place = value.place;
         let type_id = match self.program.types.measured(value.type_id) {
-            Some((_, unit)) => self.measured_type(HUGE_WHOLE, unit),
-            None => HUGE_WHOLE,
+            Some((_, unit)) => self.measured_type(HUGE_INT, unit),
+            None => HUGE_INT,
         };
         let kind = match value.kind {
-            ExpressionKind::Whole(whole) => ExpressionKind::Number(Number::Huge(Big::from_i64(whole))),
+            ExpressionKind::Int(whole) => ExpressionKind::Number(Number::Huge(Big::from_i64(whole))),
             _ => ExpressionKind::Convert {
                 conversion: Conversion::Number(NumberConversion {
-                    from: NumberType::Whole,
+                    from: NumberType::Int,
                     to: NumberType::Huge,
                     how: NumberHow::Exact,
                 }),
@@ -367,7 +367,7 @@ impl<'a> Checker<'a> {
                         self.refuse_why(
                             value.place,
                             format!("this is {found}, but {wanted_text} goes here, and {why}"),
-                            "units of one group convert by themselves only where nothing is lost: into a `Whole`, a finer unit; into a `Float`, any unit with a fixed size.",
+                            "units of one group convert by themselves only where nothing is lost: into an `Int`, a finer unit; into a `Float`, any unit with a fixed size.",
                         );
                         return Self::error(value.place);
                     }
@@ -376,7 +376,7 @@ impl<'a> Checker<'a> {
             },
             (Some((base, unit)), None) => {
                 let plain = self.program.types.resolve(value.type_id);
-                if plain != WHOLE && plain != FLOAT && !self.program.types.is_open(plain) {
+                if plain != INT && plain != FLOAT && !self.program.types.is_open(plain) {
                     return value;
                 }
                 if self.program.types.is_open(plain) {
@@ -385,9 +385,9 @@ impl<'a> Checker<'a> {
                 let unit_text = self.program.types.unit_text(unit);
                 let mut message = Message::refused(value.place, format!("this plain number goes where `{unit_text}` is wanted"))
                     .with_why("where something takes a unit, the number says it, so seconds and milliseconds, or degrees and radians, can't be mixed up.");
-                // A whole number written where a `Float` with a unit goes gets its `.0` in the fix too (D16).
-                let point = if plain == WHOLE && base == FLOAT { ".0" } else { "" };
-                if matches!(value.kind, ExpressionKind::Whole(_) | ExpressionKind::Float(_))
+                // An integer written where a `Float` with a unit goes gets its `.0` in the fix too (D16).
+                let point = if plain == INT && base == FLOAT { ".0" } else { "" };
+                if matches!(value.kind, ExpressionKind::Int(_) | ExpressionKind::Float(_))
                     && (plain == base || !point.is_empty())
                 {
                     let line: Vec<char> = self.source_line(value.place.line).chars().collect();
@@ -406,7 +406,7 @@ impl<'a> Checker<'a> {
             }
             (None, Some((_, unit))) => {
                 let plain = self.program.types.resolve(wanted);
-                if plain == WHOLE || plain == FLOAT {
+                if plain == INT || plain == FLOAT {
                     let unit_text = self.program.types.unit_text(unit);
                     self.refuse_why(
                         value.place,
@@ -431,7 +431,7 @@ impl<'a> Checker<'a> {
         let checked = self.expression(number, None);
         let Some(unit) = self.resolve_unit(unit) else { return Self::error(place) };
         let base = self.program.types.resolve(checked.type_id);
-        if base != WHOLE && base != FLOAT {
+        if base != INT && base != FLOAT {
             return Self::error(place);
         }
         let type_id = self.measured_type(base, unit);
@@ -439,7 +439,7 @@ impl<'a> Checker<'a> {
     }
 
     /// trace: D122. `value in unit`: the plain number a value is, measured in a unit of its own group. It's a
-    /// `Whole` when the count is always whole, and a `Float` otherwise.
+    /// `Int` when the count is always an integer, and a `Float` otherwise.
     pub(super) fn measure_to(
         &mut self,
         value: &syntax::Expression<'a>,
@@ -469,36 +469,36 @@ impl<'a> Checker<'a> {
             );
             return Self::error(place);
         };
-        if base == HUGE_WHOLE {
-            // trace: D115. A `HugeWhole` is measured in a finer unit by a whole number of times.
-            if !size.is_whole() {
-                self.not_designed(unit.place, "a `HugeWhole` measured in a unit it isn't always a whole number of");
+        if base == HUGE_INT {
+            // trace: D115. A `HugeInt` is measured in a finer unit by an integer of times.
+            if !size.is_int() {
+                self.not_designed(unit.place, "a `HugeInt` measured in a unit it isn't always an integer of");
                 return Self::error(place);
             }
             let factor = Expression {
                 kind: ExpressionKind::Number(Number::Huge(Big::from_u128(size.numerator))),
-                type_id: HUGE_WHOLE,
+                type_id: HUGE_INT,
                 place,
             };
-            let value = Expression { type_id: HUGE_WHOLE, ..checked };
+            let value = Expression { type_id: HUGE_INT, ..checked };
             return Expression {
                 kind: ExpressionKind::Binary {
                     operator: BinaryOperator::Multiply,
                     left: Box::new(value),
                     right: Box::new(factor),
                 },
-                type_id: HUGE_WHOLE,
+                type_id: HUGE_INT,
                 place,
             };
         }
-        let whole = base == WHOLE && size.is_whole();
-        let plain = if whole { WHOLE } else { FLOAT };
+        let whole = base == INT && size.is_int();
+        let plain = if whole { INT } else { FLOAT };
         if size == Size::ONE && base == plain {
             return Expression { type_id: plain, place, ..checked };
         }
         Expression {
             kind: ExpressionKind::Convert {
-                conversion: Conversion::Scale { size, from_whole: base == WHOLE, to_float: !whole },
+                conversion: Conversion::Scale { size, from_int: base == INT, to_float: !whole },
                 value: Box::new(checked),
             },
             type_id: plain,
@@ -507,7 +507,7 @@ impl<'a> Checker<'a> {
     }
 
     /// Two values with units brought to one unit for adding, subtracting or comparing: the finer of the two, and
-    /// for a rate the coarser per, so `Whole`s stay exact (D120).
+    /// for a rate the coarser per, so `Int`s stay exact (D120).
     fn common(
         &mut self,
         left: Expression,
@@ -527,7 +527,7 @@ impl<'a> Checker<'a> {
             self.refuse_why(
                 right.place,
                 format!("`{operator}` has {left_text} on its left, but {right_text} on its right"),
-                "units of different groups, as seconds and pixels, don't go together, and a `Whole` and a `Float` don't mix quietly.",
+                "units of different groups, as seconds and pixels, don't go together, and an `Int` and a `Float` don't mix quietly.",
             );
             return None;
         }
@@ -574,7 +574,7 @@ impl<'a> Checker<'a> {
         place: Place,
     ) -> Expression {
         let quoted = format!("`{}`", operator.text());
-        // trace: D115. A `Whole` beside a `HugeWhole` becomes one, units and all.
+        // trace: D115. An `Int` beside a `HugeInt` becomes one, units and all.
         let base_of = |checker: &Self, value: &Expression| {
             checker
                 .program
@@ -583,8 +583,8 @@ impl<'a> Checker<'a> {
                 .map_or_else(|| checker.program.types.resolve(value.type_id), |(base, _)| base)
         };
         let (left, right) = match (base_of(self, &left), base_of(self, &right)) {
-            (WHOLE, HUGE_WHOLE) => (self.widen_measured(left), right),
-            (HUGE_WHOLE, WHOLE) => (left, self.widen_measured(right)),
+            (INT, HUGE_INT) => (self.widen_measured(left), right),
+            (HUGE_INT, INT) => (left, self.widen_measured(right)),
             _ => (left, right),
         };
         let left_measured = self.program.types.measured(left.type_id);
@@ -602,8 +602,8 @@ impl<'a> Checker<'a> {
         {
             self.refuse_why(
                 operator_place,
-                format!("{quoted} can't mix a `Whole` and a `Float`"),
-                "`Whole` and `Float` don't mix quietly, units or not.",
+                format!("{quoted} can't mix an `Int` and a `Float`"),
+                "`Int` and `Float` don't mix quietly, units or not.",
             );
             return Self::error(place);
         }
@@ -671,7 +671,7 @@ impl<'a> Checker<'a> {
                     return Self::error(place);
                 };
                 if matches!(operator, BinaryOperator::Equal | BinaryOperator::NotEqual)
-                    || [WHOLE, FLOAT, HUGE_WHOLE].contains(&self.program.types.resolve(left_base))
+                    || [INT, FLOAT, HUGE_INT].contains(&self.program.types.resolve(left_base))
                 {
                     return binary(left, right, super::types::BOOL);
                 }

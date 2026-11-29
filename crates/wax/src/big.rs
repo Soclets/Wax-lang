@@ -1,4 +1,4 @@
-//! Whole numbers of any size, for `HugeWhole` (D115), exact decimals (D116), and working maths out exactly or at any
+//! Integers of any size, for `HugeInt` (D115), exact decimals (D116), and working maths out exactly or at any
 //! precision, so it can be correctly rounded (D50).
 //!
 //! Written here, with no `unsafe` (Building rule 2): a number is its sign and its digits in base 2^32, least
@@ -9,7 +9,7 @@
 use std::cmp::Ordering;
 use std::fmt::Write as _;
 
-/// A whole number of any size.
+/// An integer of any size.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
 pub struct Big {
     negative: bool,
@@ -930,7 +930,7 @@ impl Big {
         result
     }
 
-    /// The largest whole number whose square is at most this one, which must not be negative.
+    /// The largest integer whose square is at most this one, which must not be negative.
     #[must_use]
     pub fn square_root_floor(&self) -> Big {
         if self.is_zero() {

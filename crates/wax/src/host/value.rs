@@ -7,11 +7,11 @@ pub enum Value {
     /// What a procedure or door that gives nothing gives.
     #[default]
     Nothing,
-    Whole(i64),
+    Int(i64),
     Float(f64),
     Bool(bool),
     Text(String),
-    HugeWhole(crate::big::Big),
+    HugeInt(crate::big::Big),
     Decimal(crate::decimal::Decimal),
     HugeDecimal(crate::decimal::HugeDecimal),
     /// A list or an array.
@@ -35,11 +35,11 @@ impl Value {
     pub fn describe(&self) -> &'static str {
         match self {
             Value::Nothing => "nothing",
-            Value::Whole(_) => "a `Whole`",
+            Value::Int(_) => "an `Int`",
             Value::Float(_) => "a `Float`",
             Value::Bool(_) => "a `Bool`",
             Value::Text(_) => "a `Text`",
-            Value::HugeWhole(_) => "a `HugeWhole`",
+            Value::HugeInt(_) => "a `HugeInt`",
             Value::Decimal(_) => "a `Decimal`",
             Value::HugeDecimal(_) => "a `HugeDecimal`",
             Value::List(_) => "a list",

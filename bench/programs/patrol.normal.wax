@@ -1,4 +1,4 @@
-proc patrol[guard: Whole]
+proc patrol[guard: Int]
     while true
         walk_to(guard, x: 10)
         wait(seconds: 2)
@@ -7,6 +7,6 @@ proc patrol[guard: Whole]
     end
 end
 
-proc step[guard: Whole]
+proc step[guard: Int]
     walk_to(guard, x: 1)
 end

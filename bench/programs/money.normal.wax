@@ -1,5 +1,5 @@
 // trace: D116, D125. Prices summed and split in `Decimal`s, exactly, as a shop or an idle game keeps its money.
-proc run[n: Whole] -> Whole
+proc run[n: Int] -> Int
     mut total: Decimal = 0.00
     mut tax: Decimal = 0.00
     mut i = 0
@@ -10,5 +10,5 @@ proc run[n: Whole] -> Whole
         i = i + 1
     end
     share = (total + tax) div.floor 3
-    return be.Whole.floor(share) ?? 0
+    return be.Int.floor(share) ?? 0
 end

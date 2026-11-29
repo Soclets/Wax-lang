@@ -1,6 +1,6 @@
-// trace: D115. A `HugeWhole` growing past any `Whole`: n factorial, counted by its digits.
-proc run[n: Whole] -> Whole
-    mut product: HugeWhole = 1
+// trace: D115. A `HugeInt` growing past any `Int`: n factorial, counted by its digits.
+proc run[n: Int] -> Int
+    mut product: HugeInt = 1
     mut i = 2
     while i at_most n
         product = product * i

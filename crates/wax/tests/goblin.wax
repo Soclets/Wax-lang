@@ -1,7 +1,7 @@
 mut hp = 30
 show_msg("loaded")
 
-proc on_hit[amount: Whole]
+proc on_hit[amount: Int]
     hp = hp - amount
     show_msg("hit for {amount}, {hp} left")
 end
@@ -10,13 +10,13 @@ proc hp_left[unit: Text] -> Text
     return "{hp}{unit}"
 end
 
-proc heal[amount, times : Whole]
+proc heal[amount, times : Int]
     labels [amount as by, times as times]
     defaults [times: 1]
     hp = hp + amount * times
 end
 
-proc handle[event: Event] -> Whole
+proc handle[event: Event] -> Int
     match event
         case idle
         case hurt[amount]
@@ -28,7 +28,7 @@ proc handle[event: Event] -> Whole
     return hp
 end
 
-proc patrol[guard: Whole]
+proc patrol[guard: Int]
     mut passes = 0
     names = ["north", "south"]
     while true
@@ -39,7 +39,7 @@ proc patrol[guard: Whole]
     end
 end
 
-proc spin[start: Whole]
+proc spin[start: Int]
     mut count = start
     while true
         count = count + 1
@@ -53,24 +53,24 @@ proc hoard[item: Text]
     end
 end
 
-proc overflow[n: Whole] -> Whole
+proc overflow[n: Int] -> Int
     return n * 9223372036854775807
 end
 
-proc strongest[id: Whole] -> Text
+proc strongest[id: Int] -> Text
     enemy = enemy_info(id)
     return enemy.name
 end
 
-proc add_goblin[start_hp: Whole] -> Whole
+proc add_goblin[start_hp: Int] -> Int
     return spawn(Enemy[name: "Goblin", hp: start_hp])
 end
 
-proc target[fallback: Whole] -> Whole
+proc target[fallback: Int] -> Int
     return nearest_enemy() ?? fallback
 end
 
-proc save_game[slot: Whole] ! [no_slot]
+proc save_game[slot: Int] ! [no_slot]
     save(slot) otherwise
         case disk_full
             show_msg("the disk is full")
@@ -83,6 +83,6 @@ proc on_tick
     hp = hp + 1
 end
 
-proc full_hp -> Whole
+proc full_hp -> Int
     return 30
 end

@@ -1,5 +1,5 @@
 //! Wax's number types checked against an outside reference, Python, on random numbers from a fixed seed (D115,
-//! D116, D124 to D127): whole numbers against Python's `int`, `Decimal` against Python's `decimal` set to
+//! D116, D124 to D127): integers against Python's `int`, `Decimal` against Python's `decimal` set to
 //! decimal128's rules (34 digits, its exponent range, a tie to even), and `HugeDecimal` against exact fractions.
 //! Each case is worked out by Wax here and by Python in a process of its own, and every line must match.
 
@@ -25,7 +25,7 @@ impl Random {
         self.next() % limit.max(1)
     }
 
-    /// A whole number's digits, now and then all nines or a one and zeros, where carries run furthest.
+    /// An integer's digits, now and then all nines or a one and zeros, where carries run furthest.
     fn digits(&mut self, count: usize) -> String {
         let shape = self.below(10);
         let mut text = String::with_capacity(count);
@@ -81,7 +81,7 @@ fn error_name(error: NumberError) -> &'static str {
 
 // trace: D115
 #[test]
-fn whole_numbers_agree_with_python() {
+fn int_numbers_agree_with_python() {
     let mut random = Random(0x0dd_b1a5_e5ba_d5ee);
     let mut cases = Vec::new();
     let mut wax = Vec::new();
@@ -128,7 +128,7 @@ fn whole_numbers_agree_with_python() {
     program.push_str(
         "]\nimport math\nfor op, a, b in cases:\n    a, b = int(a), int(b)\n    if op == 'add': print(a + b)\n    elif op == 'subtract': print(a - b)\n    elif op == 'multiply': print(a * b)\n    elif op in ('floor', 'truncate'):\n        if b == 0: print('by_zero'); continue\n        if op == 'floor': q, r = divmod(a, b)\n        else:\n            q = abs(a) // abs(b) * (1 if (a < 0) == (b < 0) else -1); r = a - q * b\n        print(q, r)\n    elif op == 'text': print(int(str(a)))\n    elif op == 'power': print(a ** b)\n    else: print(math.isqrt(abs(a)))\n",
     );
-    agree("whole numbers", &cases, &wax, &program);
+    agree("integers", &cases, &wax, &program);
 }
 
 /// A random `Decimal`: up to 34 digits, its exponent mostly near zero, now and then near either end of its range.

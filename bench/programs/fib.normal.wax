@@ -1,4 +1,4 @@
-proc fib[n: Whole] -> Whole
+proc fib[n: Int] -> Int
     if n < 2
         return n
     else
@@ -6,6 +6,6 @@ proc fib[n: Whole] -> Whole
     end
 end
 
-proc run[n: Whole] -> Whole
+proc run[n: Int] -> Int
     return fib(n)
 end

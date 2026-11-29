@@ -125,7 +125,7 @@ fn statement(visit: &mut dyn Visit, statement_: &mut Statement) {
 fn expression(visit: &mut dyn Visit, expression_: &mut Expression) {
     match &mut expression_.kind {
         ExpressionKind::Error
-        | ExpressionKind::Whole(_)
+        | ExpressionKind::Int(_)
         | ExpressionKind::Float(_)
         | ExpressionKind::Bool(_)
         | ExpressionKind::Text(_)
@@ -408,7 +408,7 @@ impl Visit for Unsettled<'_> {
                             "`{}`'s `{name}` must be a `Number`, but this call fills it in with {found}",
                             generic.name
                         ),
-                        "a `Number` is a `Whole`, `Float`, `HugeWhole`, `Decimal` or `HugeDecimal`, with no unit.",
+                        "a `Number` is an `Int`, `Float`, `HugeInt`, `Decimal` or `HugeDecimal`, with no unit.",
                     )
                 } else {
                     (
@@ -429,7 +429,7 @@ impl Visit for Unsettled<'_> {
                         expression.place,
                         format!("this call can't work out what `{name}` stands for in `{}`", generic.name),
                     )
-                    .with_why("a call works its types out from its arguments, or from where its result goes, as `top: Maybe<Whole> = first(scores)`; a type is written where nothing says it."),
+                    .with_why("a call works its types out from its arguments, or from where its result goes, as `top: Maybe<Int> = first(scores)`; a type is written where nothing says it."),
                 );
                 return;
             }

@@ -35,11 +35,11 @@ pub const WAX_HOST_MISTAKE: wax_status = 5;
 /// `wax_kind`, read as a number so a wrong one from C is refused rather than trusted.
 pub type wax_kind = c_int;
 const NOTHING: wax_kind = 0;
-const WHOLE: wax_kind = 1;
+const INT: wax_kind = 1;
 const FLOAT: wax_kind = 2;
 const BOOL: wax_kind = 3;
 const TEXT: wax_kind = 4;
-const HUGE_WHOLE: wax_kind = 5;
+const HUGE_INT: wax_kind = 5;
 const DECIMAL: wax_kind = 6;
 const HUGE_DECIMAL: wax_kind = 7;
 const LIST: wax_kind = 8;
@@ -48,7 +48,7 @@ const DICT: wax_kind = 10;
 const RECORD: wax_kind = 11;
 const CASE: wax_kind = 12;
 
-/// `wax_arg`: a kind, then eight bytes holding a whole number, a float's bits, a `Bool` in its low four bytes, or a
+/// `wax_arg`: a kind, then eight bytes holding an integer, a float's bits, a `Bool` in its low four bytes, or a
 /// handle, laid out as the header's union is.
 #[repr(C)]
 #[derive(Clone, Copy, Debug)]
@@ -373,7 +373,7 @@ fn plain(kind: wax_kind, bits: u64) -> wax_arg {
 fn give(value: Value, lent: bool) -> wax_arg {
     match value {
         Value::Nothing => plain(NOTHING, 0),
-        Value::Whole(whole) => plain(WHOLE, whole.cast_unsigned()),
+        Value::Int(whole) => plain(INT, whole.cast_unsigned()),
         Value::Float(float) => plain(FLOAT, float.to_bits()),
         Value::Bool(flag) => plain(BOOL, u64::from(flag)),
         other => {
@@ -388,11 +388,11 @@ fn give(value: Value, lent: bool) -> wax_arg {
 fn kind_name(kind: wax_kind) -> &'static str {
     match kind {
         NOTHING => "`WAX_NOTHING`",
-        WHOLE => "`WAX_WHOLE`",
+        INT => "`WAX_INT`",
         FLOAT => "`WAX_FLOAT`",
         BOOL => "`WAX_BOOL`",
         TEXT => "`WAX_TEXT`",
-        HUGE_WHOLE => "`WAX_HUGE_WHOLE`",
+        HUGE_INT => "`WAX_HUGE_INT`",
         DECIMAL => "`WAX_DECIMAL`",
         HUGE_DECIMAL => "`WAX_HUGE_DECIMAL`",
         LIST => "`WAX_LIST`",
@@ -407,11 +407,11 @@ fn kind_name(kind: wax_kind) -> &'static str {
 fn kind_of(value: &Value) -> wax_kind {
     match value {
         Value::Nothing => NOTHING,
-        Value::Whole(_) => WHOLE,
+        Value::Int(_) => INT,
         Value::Float(_) => FLOAT,
         Value::Bool(_) => BOOL,
         Value::Text(_) => TEXT,
-        Value::HugeWhole(_) => HUGE_WHOLE,
+        Value::HugeInt(_) => HUGE_INT,
         Value::Decimal(_) => DECIMAL,
         Value::HugeDecimal(_) => HUGE_DECIMAL,
         Value::List(_) => LIST,
@@ -426,7 +426,7 @@ fn kind_of(value: &Value) -> wax_kind {
 fn receive(argument: wax_arg, take: bool) -> Result<Value, String> {
     Ok(match argument.kind {
         NOTHING => Value::Nothing,
-        WHOLE => Value::Whole(argument.bits.cast_signed()),
+        INT => Value::Int(argument.bits.cast_signed()),
         FLOAT => {
             let float = f64::from_bits(argument.bits);
             if !float.is_finite() {
@@ -436,7 +436,7 @@ fn receive(argument: wax_arg, take: bool) -> Result<Value, String> {
         }
         // A C `int` is the low four bytes; the others may be anything.
         BOOL => Value::Bool(argument.bits & 0xffff_ffff != 0),
-        TEXT | HUGE_WHOLE | DECIMAL | HUGE_DECIMAL | LIST | MAYBE | DICT | RECORD | CASE => {
+        TEXT | HUGE_INT | DECIMAL | HUGE_DECIMAL | LIST | MAYBE | DICT | RECORD | CASE => {
             let number = usize::try_from(argument.bits).map_err(|_| "a handle that isn't one".to_owned())?;
             let value = VALUES.with(|values| {
                 let mut values = values.borrow_mut();
@@ -471,11 +471,11 @@ fn read_type(written: &str) -> Result<HostType, String> {
     let inner = |prefix: &str| written.strip_prefix(prefix).and_then(|rest| rest.strip_suffix('>'));
     Ok(match written {
         "Nothing" => HostType::Nothing,
-        "Whole" => HostType::Whole,
+        "Int" => HostType::Int,
         "Float" => HostType::Float,
         "Bool" => HostType::Bool,
         "Text" => HostType::Text,
-        "HugeWhole" => HostType::HugeWhole,
+        "HugeInt" => HostType::HugeInt,
         "Decimal" => HostType::Decimal,
         "HugeDecimal" => HostType::HugeDecimal,
         _ => {
@@ -511,10 +511,10 @@ fn read_type(written: &str) -> Result<HostType, String> {
 fn fits(value: &Value, wanted: &HostType) -> bool {
     match (value, wanted) {
         (Value::Nothing, HostType::Nothing)
-        | (Value::Whole(_), HostType::Whole)
+        | (Value::Int(_), HostType::Int)
         | (Value::Bool(_), HostType::Bool)
         | (Value::Text(_), HostType::Text)
-        | (Value::HugeWhole(_), HostType::HugeWhole)
+        | (Value::HugeInt(_), HostType::HugeInt)
         | (Value::Decimal(_), HostType::Decimal)
         | (Value::HugeDecimal(_), HostType::HugeDecimal) => true,
         (Value::Float(float), HostType::Float) => float.is_finite(),
@@ -531,11 +531,11 @@ fn fits(value: &Value, wanted: &HostType) -> bool {
 fn crossing_kind(host_type: &HostType) -> wax_kind {
     match host_type {
         HostType::Nothing => NOTHING,
-        HostType::Whole => WHOLE,
+        HostType::Int => INT,
         HostType::Float => FLOAT,
         HostType::Bool => BOOL,
         HostType::Text => TEXT,
-        HostType::HugeWhole => HUGE_WHOLE,
+        HostType::HugeInt => HUGE_INT,
         HostType::Decimal => DECIMAL,
         HostType::HugeDecimal => HUGE_DECIMAL,
         HostType::List(_) => LIST,
@@ -577,7 +577,7 @@ const ARGUMENTS_HELD: usize = 8;
 
 /// Whether a kind crosses as its bits, in the argument itself.
 fn crosses_plain(kind: wax_kind) -> bool {
-    matches!(kind, WHOLE | FLOAT | BOOL | NOTHING)
+    matches!(kind, INT | FLOAT | BOOL | NOTHING)
 }
 
 /// A C door, called as Wax calls a door: plain arguments as their bits, the rest lent as handles for the call.
@@ -613,7 +613,7 @@ fn call_door(door: &CDoor, bits: &[u64], values: &mut [Value]) -> DoorAnswer {
     match status {
         WAX_OK => match door.result_kind {
             NOTHING => DoorAnswer::Plain(0),
-            WHOLE => DoorAnswer::Plain(result.bits),
+            INT => DoorAnswer::Plain(result.bits),
             FLOAT if f64::from_bits(result.bits).is_finite() => DoorAnswer::Plain(result.bits),
             FLOAT => DoorAnswer::Mistake("a C door gave a `Float` that's infinite or not a number".to_owned()),
             BOOL => DoorAnswer::Plain(u64::from(result.bits & 0xffff_ffff != 0)),
@@ -948,7 +948,7 @@ fn answer(
             if unsafe { write(result, given) } {
                 WAX_OK
             } else {
-                if !matches!(given.kind, WHOLE | FLOAT | BOOL | NOTHING) {
+                if !matches!(given.kind, INT | FLOAT | BOOL | NOTHING) {
                     VALUES.with(|values| values.borrow_mut().remove(usize::try_from(given.bits).unwrap_or(0)));
                 }
                 nowhere(function, "result", "the result")
@@ -1243,7 +1243,7 @@ pub unsafe extern "C" fn wax_value_text(text: *const c_char, length: usize) -> *
     })
 }
 
-/// `wax_value_number`: a `HugeWhole`, `Decimal` or `HugeDecimal` from its digits, as a script writes them.
+/// `wax_value_number`: a `HugeInt`, `Decimal` or `HugeDecimal` from its digits, as a script writes them.
 ///
 /// # Safety
 ///
@@ -1256,14 +1256,14 @@ pub unsafe extern "C" fn wax_value_number(kind: wax_kind, written: *const c_char
             return None;
         };
         let value = match kind {
-            HUGE_WHOLE => Big::parse(written).map(Value::HugeWhole),
+            HUGE_INT => Big::parse(written).map(Value::HugeInt),
             DECIMAL => {
                 HugeDecimal::from_text(written).and_then(|exact| Decimal::rounded(&exact).ok()).map(Value::Decimal)
             }
             HUGE_DECIMAL => HugeDecimal::from_text(written).map(Value::HugeDecimal),
             _ => {
                 mistake(&format!(
-                    "`wax_value_number`: `kind` is {kind}, but it makes only `WAX_HUGE_WHOLE`, `WAX_DECIMAL` or \
+                    "`wax_value_number`: `kind` is {kind}, but it makes only `WAX_HUGE_INT`, `WAX_DECIMAL` or \
                      `WAX_HUGE_DECIMAL`; a plain number goes in a `wax_arg` itself"
                 ));
                 return None;
@@ -1379,7 +1379,7 @@ pub unsafe extern "C" fn wax_value_get_text(
             let held = values.get_mut(number_of(value))?;
             let written = match &held.value {
                 Value::Text(text) => text.clone(),
-                Value::HugeWhole(big) => big.to_decimal(),
+                Value::HugeInt(big) => big.to_decimal(),
                 Value::Decimal(decimal) => decimal.to_text(),
                 Value::HugeDecimal(exact) => exact.to_text(),
                 other => return Some(Err(kind_of(other))),

@@ -1,8 +1,8 @@
-proc eval_a[i: Whole, j: Whole] -> Float
+proc eval_a[i: Int, j: Int] -> Float
     return 1.0 / be.Float((i + j) * (i + j + 1) div.floor 2 + i + 1)
 end
 
-proc times[u: List<Float>, size: Whole] -> List<Float>
+proc times[u: List<Float>, size: Int] -> List<Float>
     mut out: List<Float> = []
     for i from 0 before size
         mut sum = 0.0
@@ -14,7 +14,7 @@ proc times[u: List<Float>, size: Whole] -> List<Float>
     return out
 end
 
-proc times_transposed[u: List<Float>, size: Whole] -> List<Float>
+proc times_transposed[u: List<Float>, size: Int] -> List<Float>
     mut out: List<Float> = []
     for i from 0 before size
         mut sum = 0.0
@@ -26,7 +26,7 @@ proc times_transposed[u: List<Float>, size: Whole] -> List<Float>
     return out
 end
 
-proc run[size: Whole] -> Float
+proc run[size: Int] -> Float
     mut u: List<Float> = []
     mut filled = 0
     while filled < size

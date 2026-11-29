@@ -53,25 +53,25 @@ pub fn write(instruction: Instruction, out: &mut Writer) {
             out.u8(8);
             out.u16(register);
         }
-        Instruction::AddWhole { to, left, right } => {
+        Instruction::AddInt { to, left, right } => {
             out.u8(9);
             out.u16(to);
             out.u16(left);
             out.u16(right);
         }
-        Instruction::SubtractWhole { to, left, right } => {
+        Instruction::SubtractInt { to, left, right } => {
             out.u8(10);
             out.u16(to);
             out.u16(left);
             out.u16(right);
         }
-        Instruction::MultiplyWhole { to, left, right } => {
+        Instruction::MultiplyInt { to, left, right } => {
             out.u8(11);
             out.u16(to);
             out.u16(left);
             out.u16(right);
         }
-        Instruction::DivideWhole { to, left, right } => {
+        Instruction::DivideInt { to, left, right } => {
             out.u8(12);
             out.u16(to);
             out.u16(left);
@@ -101,19 +101,19 @@ pub fn write(instruction: Instruction, out: &mut Writer) {
             out.u16(left);
             out.u16(right);
         }
-        Instruction::AddWholeSmall { to, left, right } => {
+        Instruction::AddIntSmall { to, left, right } => {
             out.u8(17);
             out.u16(to);
             out.u16(left);
             out.u16(right.cast_unsigned());
         }
-        Instruction::AddWholeConstant { to, left, constant } => {
+        Instruction::AddIntConstant { to, left, constant } => {
             out.u8(18);
             out.u16(to);
             out.u16(left);
             out.u16(constant);
         }
-        Instruction::MultiplyWholeConstant { to, left, constant } => {
+        Instruction::MultiplyIntConstant { to, left, constant } => {
             out.u8(19);
             out.u16(to);
             out.u16(left);
@@ -131,7 +131,7 @@ pub fn write(instruction: Instruction, out: &mut Writer) {
             out.u16(left);
             out.u16(constant);
         }
-        Instruction::NegateWhole { to, from } => {
+        Instruction::NegateInt { to, from } => {
             out.u8(22);
             out.u16(to);
             out.u16(from);
@@ -194,25 +194,25 @@ pub fn write(instruction: Instruction, out: &mut Writer) {
             out.u16(constant);
             out.u16(right);
         }
-        Instruction::EqualWhole { to, left, right } => {
+        Instruction::EqualInt { to, left, right } => {
             out.u8(33);
             out.u16(to);
             out.u16(left);
             out.u16(right);
         }
-        Instruction::NotEqualWhole { to, left, right } => {
+        Instruction::NotEqualInt { to, left, right } => {
             out.u8(34);
             out.u16(to);
             out.u16(left);
             out.u16(right);
         }
-        Instruction::LessWhole { to, left, right } => {
+        Instruction::LessInt { to, left, right } => {
             out.u8(35);
             out.u16(to);
             out.u16(left);
             out.u16(right);
         }
-        Instruction::AtMostWhole { to, left, right } => {
+        Instruction::AtMostInt { to, left, right } => {
             out.u8(36);
             out.u16(to);
             out.u16(left);
@@ -389,61 +389,61 @@ pub fn write(instruction: Instruction, out: &mut Writer) {
             out.u16(register);
             out.u32(offset.cast_unsigned());
         }
-        Instruction::JumpIfEqualWhole { left, right, offset } => {
+        Instruction::JumpIfEqualInt { left, right, offset } => {
             out.u8(66);
             out.u16(left);
             out.u16(right);
             out.u16(offset.cast_unsigned());
         }
-        Instruction::JumpIfNotEqualWhole { left, right, offset } => {
+        Instruction::JumpIfNotEqualInt { left, right, offset } => {
             out.u8(67);
             out.u16(left);
             out.u16(right);
             out.u16(offset.cast_unsigned());
         }
-        Instruction::JumpIfLessWhole { left, right, offset } => {
+        Instruction::JumpIfLessInt { left, right, offset } => {
             out.u8(68);
             out.u16(left);
             out.u16(right);
             out.u16(offset.cast_unsigned());
         }
-        Instruction::JumpIfAtMostWhole { left, right, offset } => {
+        Instruction::JumpIfAtMostInt { left, right, offset } => {
             out.u8(69);
             out.u16(left);
             out.u16(right);
             out.u16(offset.cast_unsigned());
         }
-        Instruction::JumpIfEqualWholeSmall { left, right, offset } => {
+        Instruction::JumpIfEqualIntSmall { left, right, offset } => {
             out.u8(70);
             out.u16(left);
             out.u16(right.cast_unsigned());
             out.u16(offset.cast_unsigned());
         }
-        Instruction::JumpIfNotEqualWholeSmall { left, right, offset } => {
+        Instruction::JumpIfNotEqualIntSmall { left, right, offset } => {
             out.u8(71);
             out.u16(left);
             out.u16(right.cast_unsigned());
             out.u16(offset.cast_unsigned());
         }
-        Instruction::JumpIfLessWholeSmall { left, right, offset } => {
+        Instruction::JumpIfLessIntSmall { left, right, offset } => {
             out.u8(72);
             out.u16(left);
             out.u16(right.cast_unsigned());
             out.u16(offset.cast_unsigned());
         }
-        Instruction::JumpIfAtMostWholeSmall { left, right, offset } => {
+        Instruction::JumpIfAtMostIntSmall { left, right, offset } => {
             out.u8(73);
             out.u16(left);
             out.u16(right.cast_unsigned());
             out.u16(offset.cast_unsigned());
         }
-        Instruction::JumpIfGreaterWholeSmall { left, right, offset } => {
+        Instruction::JumpIfGreaterIntSmall { left, right, offset } => {
             out.u8(74);
             out.u16(left);
             out.u16(right.cast_unsigned());
             out.u16(offset.cast_unsigned());
         }
-        Instruction::JumpIfAtLeastWholeSmall { left, right, offset } => {
+        Instruction::JumpIfAtLeastIntSmall { left, right, offset } => {
             out.u8(75);
             out.u16(left);
             out.u16(right.cast_unsigned());
@@ -489,14 +489,14 @@ pub fn write(instruction: Instruction, out: &mut Writer) {
             out.u8(82);
             out.u16(from);
         }
-        Instruction::ReturnIfWholeSmall { from, left, right, compare } => {
+        Instruction::ReturnIfIntSmall { from, left, right, compare } => {
             out.u8(83);
             out.u16(from);
             out.u16(left);
             out.u16(right.cast_unsigned());
             out.u8(compare as u8);
         }
-        Instruction::ReturnAddWhole { left, right } => {
+        Instruction::ReturnAddInt { left, right } => {
             out.u8(84);
             out.u16(left);
             out.u16(right);
@@ -543,7 +543,7 @@ pub fn write(instruction: Instruction, out: &mut Writer) {
             out.u16(base);
             out.u8(u8::from(inclusive));
         }
-        Instruction::PowerWhole { to, left, right } => {
+        Instruction::PowerInt { to, left, right } => {
             out.u8(95);
             out.u16(to);
             out.u16(left);
@@ -616,17 +616,17 @@ pub fn write(instruction: Instruction, out: &mut Writer) {
             out.u16(from);
             out.u16(failure);
         }
-        Instruction::TextToWhole { to, from } => {
+        Instruction::TextToInt { to, from } => {
             out.u8(108);
             out.u16(to);
             out.u16(from);
         }
-        Instruction::WholeToFloat { to, from } => {
+        Instruction::IntToFloat { to, from } => {
             out.u8(109);
             out.u16(to);
             out.u16(from);
         }
-        Instruction::FloatToWhole { to, from, rounding } => {
+        Instruction::FloatToInt { to, from, rounding } => {
             out.u8(110);
             out.u16(to);
             out.u16(from);
@@ -909,20 +909,20 @@ pub fn read(input: &mut Reader) -> Result<Instruction, FileError> {
         6 => Instruction::SetGlobal { global: input.u16()?, from: input.u16()? },
         7 => Instruction::Retain { register: input.u16()? },
         8 => Instruction::Release { register: input.u16()? },
-        9 => Instruction::AddWhole { to: input.u16()?, left: input.u16()?, right: input.u16()? },
-        10 => Instruction::SubtractWhole { to: input.u16()?, left: input.u16()?, right: input.u16()? },
-        11 => Instruction::MultiplyWhole { to: input.u16()?, left: input.u16()?, right: input.u16()? },
-        12 => Instruction::DivideWhole { to: input.u16()?, left: input.u16()?, right: input.u16()? },
+        9 => Instruction::AddInt { to: input.u16()?, left: input.u16()?, right: input.u16()? },
+        10 => Instruction::SubtractInt { to: input.u16()?, left: input.u16()?, right: input.u16()? },
+        11 => Instruction::MultiplyInt { to: input.u16()?, left: input.u16()?, right: input.u16()? },
+        12 => Instruction::DivideInt { to: input.u16()?, left: input.u16()?, right: input.u16()? },
         13 => Instruction::DivideFloor { to: input.u16()?, left: input.u16()?, right: input.u16()? },
         14 => Instruction::DivideTrunc { to: input.u16()?, left: input.u16()?, right: input.u16()? },
         15 => Instruction::RemainderFloor { to: input.u16()?, left: input.u16()?, right: input.u16()? },
         16 => Instruction::RemainderTrunc { to: input.u16()?, left: input.u16()?, right: input.u16()? },
-        17 => Instruction::AddWholeSmall { to: input.u16()?, left: input.u16()?, right: input.u16()?.cast_signed() },
-        18 => Instruction::AddWholeConstant { to: input.u16()?, left: input.u16()?, constant: input.u16()? },
-        19 => Instruction::MultiplyWholeConstant { to: input.u16()?, left: input.u16()?, constant: input.u16()? },
+        17 => Instruction::AddIntSmall { to: input.u16()?, left: input.u16()?, right: input.u16()?.cast_signed() },
+        18 => Instruction::AddIntConstant { to: input.u16()?, left: input.u16()?, constant: input.u16()? },
+        19 => Instruction::MultiplyIntConstant { to: input.u16()?, left: input.u16()?, constant: input.u16()? },
         20 => Instruction::DivideFloorConstant { to: input.u16()?, left: input.u16()?, constant: input.u16()? },
         21 => Instruction::RemainderFloorConstant { to: input.u16()?, left: input.u16()?, constant: input.u16()? },
-        22 => Instruction::NegateWhole { to: input.u16()?, from: input.u16()? },
+        22 => Instruction::NegateInt { to: input.u16()?, from: input.u16()? },
         23 => Instruction::AddFloat { to: input.u16()?, left: input.u16()?, right: input.u16()? },
         24 => Instruction::SubtractFloat { to: input.u16()?, left: input.u16()?, right: input.u16()? },
         25 => Instruction::MultiplyFloat { to: input.u16()?, left: input.u16()?, right: input.u16()? },
@@ -933,10 +933,10 @@ pub fn read(input: &mut Reader) -> Result<Instruction, FileError> {
         30 => Instruction::MultiplyFloatConstant { to: input.u16()?, left: input.u16()?, constant: input.u16()? },
         31 => Instruction::DivideFloatConstant { to: input.u16()?, left: input.u16()?, constant: input.u16()? },
         32 => Instruction::DivideConstantByFloat { to: input.u16()?, constant: input.u16()?, right: input.u16()? },
-        33 => Instruction::EqualWhole { to: input.u16()?, left: input.u16()?, right: input.u16()? },
-        34 => Instruction::NotEqualWhole { to: input.u16()?, left: input.u16()?, right: input.u16()? },
-        35 => Instruction::LessWhole { to: input.u16()?, left: input.u16()?, right: input.u16()? },
-        36 => Instruction::AtMostWhole { to: input.u16()?, left: input.u16()?, right: input.u16()? },
+        33 => Instruction::EqualInt { to: input.u16()?, left: input.u16()?, right: input.u16()? },
+        34 => Instruction::NotEqualInt { to: input.u16()?, left: input.u16()?, right: input.u16()? },
+        35 => Instruction::LessInt { to: input.u16()?, left: input.u16()?, right: input.u16()? },
+        36 => Instruction::AtMostInt { to: input.u16()?, left: input.u16()?, right: input.u16()? },
         37 => Instruction::FloatFused {
             shape: input.u8()?,
             ops: input.u8()?,
@@ -994,50 +994,46 @@ pub fn read(input: &mut Reader) -> Result<Instruction, FileError> {
         63 => Instruction::Jump { offset: input.u32()?.cast_signed() },
         64 => Instruction::JumpIfTrue { register: input.u16()?, offset: input.u32()?.cast_signed() },
         65 => Instruction::JumpIfFalse { register: input.u16()?, offset: input.u32()?.cast_signed() },
-        66 => Instruction::JumpIfEqualWhole {
-            left: input.u16()?,
-            right: input.u16()?,
-            offset: input.u16()?.cast_signed(),
-        },
-        67 => Instruction::JumpIfNotEqualWhole {
+        66 => {
+            Instruction::JumpIfEqualInt { left: input.u16()?, right: input.u16()?, offset: input.u16()?.cast_signed() }
+        }
+        67 => Instruction::JumpIfNotEqualInt {
             left: input.u16()?,
             right: input.u16()?,
             offset: input.u16()?.cast_signed(),
         },
         68 => {
-            Instruction::JumpIfLessWhole { left: input.u16()?, right: input.u16()?, offset: input.u16()?.cast_signed() }
+            Instruction::JumpIfLessInt { left: input.u16()?, right: input.u16()?, offset: input.u16()?.cast_signed() }
         }
-        69 => Instruction::JumpIfAtMostWhole {
-            left: input.u16()?,
-            right: input.u16()?,
-            offset: input.u16()?.cast_signed(),
-        },
-        70 => Instruction::JumpIfEqualWholeSmall {
+        69 => {
+            Instruction::JumpIfAtMostInt { left: input.u16()?, right: input.u16()?, offset: input.u16()?.cast_signed() }
+        }
+        70 => Instruction::JumpIfEqualIntSmall {
             left: input.u16()?,
             right: input.u16()?.cast_signed(),
             offset: input.u16()?.cast_signed(),
         },
-        71 => Instruction::JumpIfNotEqualWholeSmall {
+        71 => Instruction::JumpIfNotEqualIntSmall {
             left: input.u16()?,
             right: input.u16()?.cast_signed(),
             offset: input.u16()?.cast_signed(),
         },
-        72 => Instruction::JumpIfLessWholeSmall {
+        72 => Instruction::JumpIfLessIntSmall {
             left: input.u16()?,
             right: input.u16()?.cast_signed(),
             offset: input.u16()?.cast_signed(),
         },
-        73 => Instruction::JumpIfAtMostWholeSmall {
+        73 => Instruction::JumpIfAtMostIntSmall {
             left: input.u16()?,
             right: input.u16()?.cast_signed(),
             offset: input.u16()?.cast_signed(),
         },
-        74 => Instruction::JumpIfGreaterWholeSmall {
+        74 => Instruction::JumpIfGreaterIntSmall {
             left: input.u16()?,
             right: input.u16()?.cast_signed(),
             offset: input.u16()?.cast_signed(),
         },
-        75 => Instruction::JumpIfAtLeastWholeSmall {
+        75 => Instruction::JumpIfAtLeastIntSmall {
             left: input.u16()?,
             right: input.u16()?.cast_signed(),
             offset: input.u16()?.cast_signed(),
@@ -1068,13 +1064,13 @@ pub fn read(input: &mut Reader) -> Result<Instruction, FileError> {
             add: input.u8()?.cast_signed(),
         },
         82 => Instruction::Return { from: input.u16()? },
-        83 => Instruction::ReturnIfWholeSmall {
+        83 => Instruction::ReturnIfIntSmall {
             from: input.u16()?,
             left: input.u16()?,
             right: input.u16()?.cast_signed(),
             compare: input.compare()?,
         },
-        84 => Instruction::ReturnAddWhole { left: input.u16()?, right: input.u16()? },
+        84 => Instruction::ReturnAddInt { left: input.u16()?, right: input.u16()? },
         85 => Instruction::ReturnNothing,
         86 => Instruction::CallDoor { base: input.u16()?, site: input.u32()? },
         87 => Instruction::Fail { failure: input.u16()? },
@@ -1085,7 +1081,7 @@ pub fn read(input: &mut Reader) -> Result<Instruction, FileError> {
         92 => Instruction::Crash,
         93 => Instruction::EqualValues { to: input.u16()?, left: input.u16()?, site: input.u16()? },
         94 => Instruction::MakeRange { to: input.u16()?, base: input.u16()?, inclusive: input.flag()? },
-        95 => Instruction::PowerWhole { to: input.u16()?, left: input.u16()?, right: input.u16()? },
+        95 => Instruction::PowerInt { to: input.u16()?, left: input.u16()?, right: input.u16()? },
         96 => Instruction::PowerFloat { to: input.u16()?, left: input.u16()?, right: input.u16()? },
         97 => Instruction::Maths { to: input.u16()?, base: input.u16()?, function: input.u8()? },
         98 => Instruction::LoadNumber { to: input.u16()?, site: input.u16()? },
@@ -1103,9 +1099,9 @@ pub fn read(input: &mut Reader) -> Result<Instruction, FileError> {
         105 => Instruction::JoinPieces { to: input.u16()?, site: input.u32()? },
         106 => Instruction::AppendPieces { to: input.u16()?, site: input.u32()? },
         107 => Instruction::TextToBool { to: input.u16()?, from: input.u16()?, failure: input.u16()? },
-        108 => Instruction::TextToWhole { to: input.u16()?, from: input.u16()? },
-        109 => Instruction::WholeToFloat { to: input.u16()?, from: input.u16()? },
-        110 => Instruction::FloatToWhole { to: input.u16()?, from: input.u16()?, rounding: input.u16()? },
+        108 => Instruction::TextToInt { to: input.u16()?, from: input.u16()? },
+        109 => Instruction::IntToFloat { to: input.u16()?, from: input.u16()? },
+        110 => Instruction::FloatToInt { to: input.u16()?, from: input.u16()?, rounding: input.u16()? },
         111 => Instruction::NewList { to: input.u16()?, base: input.u16()?, count: input.u16()? },
         112 => Instruction::NewReferenceList { to: input.u16()?, base: input.u16()?, count: input.u16()? },
         113 => Instruction::RepeatList { to: input.u16()?, value: input.u16()?, count: input.u16()? },
@@ -1201,16 +1197,16 @@ pub fn facts(instruction: Instruction) -> Facts {
         }
         Instruction::Retain { register, .. } => Facts { registers: [register, 0, 0], numbered: [None], jump: None },
         Instruction::Release { register, .. } => Facts { registers: [register, 0, 0], numbered: [None], jump: None },
-        Instruction::AddWhole { to, left, right, .. } => {
+        Instruction::AddInt { to, left, right, .. } => {
             Facts { registers: [to, left, right], numbered: [None], jump: None }
         }
-        Instruction::SubtractWhole { to, left, right, .. } => {
+        Instruction::SubtractInt { to, left, right, .. } => {
             Facts { registers: [to, left, right], numbered: [None], jump: None }
         }
-        Instruction::MultiplyWhole { to, left, right, .. } => {
+        Instruction::MultiplyInt { to, left, right, .. } => {
             Facts { registers: [to, left, right], numbered: [None], jump: None }
         }
-        Instruction::DivideWhole { to, left, right, .. } => {
+        Instruction::DivideInt { to, left, right, .. } => {
             Facts { registers: [to, left, right], numbered: [None], jump: None }
         }
         Instruction::DivideFloor { to, left, right, .. } => {
@@ -1225,11 +1221,11 @@ pub fn facts(instruction: Instruction) -> Facts {
         Instruction::RemainderTrunc { to, left, right, .. } => {
             Facts { registers: [to, left, right], numbered: [None], jump: None }
         }
-        Instruction::AddWholeSmall { to, left, .. } => Facts { registers: [to, left, 0], numbered: [None], jump: None },
-        Instruction::AddWholeConstant { to, left, constant, .. } => {
+        Instruction::AddIntSmall { to, left, .. } => Facts { registers: [to, left, 0], numbered: [None], jump: None },
+        Instruction::AddIntConstant { to, left, constant, .. } => {
             Facts { registers: [to, left, 0], numbered: [Some((Table::Constant, u32::from(constant)))], jump: None }
         }
-        Instruction::MultiplyWholeConstant { to, left, constant, .. } => {
+        Instruction::MultiplyIntConstant { to, left, constant, .. } => {
             Facts { registers: [to, left, 0], numbered: [Some((Table::Constant, u32::from(constant)))], jump: None }
         }
         Instruction::DivideFloorConstant { to, left, constant, .. } => {
@@ -1238,7 +1234,7 @@ pub fn facts(instruction: Instruction) -> Facts {
         Instruction::RemainderFloorConstant { to, left, constant, .. } => {
             Facts { registers: [to, left, 0], numbered: [Some((Table::Constant, u32::from(constant)))], jump: None }
         }
-        Instruction::NegateWhole { to, from, .. } => Facts { registers: [to, from, 0], numbered: [None], jump: None },
+        Instruction::NegateInt { to, from, .. } => Facts { registers: [to, from, 0], numbered: [None], jump: None },
         Instruction::AddFloat { to, left, right, .. } => {
             Facts { registers: [to, left, right], numbered: [None], jump: None }
         }
@@ -1265,16 +1261,16 @@ pub fn facts(instruction: Instruction) -> Facts {
         Instruction::DivideConstantByFloat { to, right, constant, .. } => {
             Facts { registers: [to, right, 0], numbered: [Some((Table::Constant, u32::from(constant)))], jump: None }
         }
-        Instruction::EqualWhole { to, left, right, .. } => {
+        Instruction::EqualInt { to, left, right, .. } => {
             Facts { registers: [to, left, right], numbered: [None], jump: None }
         }
-        Instruction::NotEqualWhole { to, left, right, .. } => {
+        Instruction::NotEqualInt { to, left, right, .. } => {
             Facts { registers: [to, left, right], numbered: [None], jump: None }
         }
-        Instruction::LessWhole { to, left, right, .. } => {
+        Instruction::LessInt { to, left, right, .. } => {
             Facts { registers: [to, left, right], numbered: [None], jump: None }
         }
-        Instruction::AtMostWhole { to, left, right, .. } => {
+        Instruction::AtMostInt { to, left, right, .. } => {
             Facts { registers: [to, left, right], numbered: [None], jump: None }
         }
         Instruction::UnpackItemAtPosition { base, list, index, .. } => {
@@ -1346,34 +1342,34 @@ pub fn facts(instruction: Instruction) -> Facts {
         Instruction::JumpIfFalse { register, offset, .. } => {
             Facts { registers: [register, 0, 0], numbered: [None], jump: Some(offset) }
         }
-        Instruction::JumpIfEqualWhole { left, right, offset, .. } => {
+        Instruction::JumpIfEqualInt { left, right, offset, .. } => {
             Facts { registers: [left, right, 0], numbered: [None], jump: Some(i32::from(offset)) }
         }
-        Instruction::JumpIfNotEqualWhole { left, right, offset, .. } => {
+        Instruction::JumpIfNotEqualInt { left, right, offset, .. } => {
             Facts { registers: [left, right, 0], numbered: [None], jump: Some(i32::from(offset)) }
         }
-        Instruction::JumpIfLessWhole { left, right, offset, .. } => {
+        Instruction::JumpIfLessInt { left, right, offset, .. } => {
             Facts { registers: [left, right, 0], numbered: [None], jump: Some(i32::from(offset)) }
         }
-        Instruction::JumpIfAtMostWhole { left, right, offset, .. } => {
+        Instruction::JumpIfAtMostInt { left, right, offset, .. } => {
             Facts { registers: [left, right, 0], numbered: [None], jump: Some(i32::from(offset)) }
         }
-        Instruction::JumpIfEqualWholeSmall { left, offset, .. } => {
+        Instruction::JumpIfEqualIntSmall { left, offset, .. } => {
             Facts { registers: [left, 0, 0], numbered: [None], jump: Some(i32::from(offset)) }
         }
-        Instruction::JumpIfNotEqualWholeSmall { left, offset, .. } => {
+        Instruction::JumpIfNotEqualIntSmall { left, offset, .. } => {
             Facts { registers: [left, 0, 0], numbered: [None], jump: Some(i32::from(offset)) }
         }
-        Instruction::JumpIfLessWholeSmall { left, offset, .. } => {
+        Instruction::JumpIfLessIntSmall { left, offset, .. } => {
             Facts { registers: [left, 0, 0], numbered: [None], jump: Some(i32::from(offset)) }
         }
-        Instruction::JumpIfAtMostWholeSmall { left, offset, .. } => {
+        Instruction::JumpIfAtMostIntSmall { left, offset, .. } => {
             Facts { registers: [left, 0, 0], numbered: [None], jump: Some(i32::from(offset)) }
         }
-        Instruction::JumpIfGreaterWholeSmall { left, offset, .. } => {
+        Instruction::JumpIfGreaterIntSmall { left, offset, .. } => {
             Facts { registers: [left, 0, 0], numbered: [None], jump: Some(i32::from(offset)) }
         }
-        Instruction::JumpIfAtLeastWholeSmall { left, offset, .. } => {
+        Instruction::JumpIfAtLeastIntSmall { left, offset, .. } => {
             Facts { registers: [left, 0, 0], numbered: [None], jump: Some(i32::from(offset)) }
         }
         Instruction::JumpIfEqualFloat { left, right, offset, .. } => {
@@ -1395,10 +1391,10 @@ pub fn facts(instruction: Instruction) -> Facts {
             Facts { registers: [base, from, 0], numbered: [Some((Table::Procedure, u32::from(procedure)))], jump: None }
         }
         Instruction::Return { from, .. } => Facts { registers: [from, 0, 0], numbered: [None], jump: None },
-        Instruction::ReturnIfWholeSmall { from, left, .. } => {
+        Instruction::ReturnIfIntSmall { from, left, .. } => {
             Facts { registers: [from, left, 0], numbered: [None], jump: None }
         }
-        Instruction::ReturnAddWhole { left, right, .. } => {
+        Instruction::ReturnAddInt { left, right, .. } => {
             Facts { registers: [left, right, 0], numbered: [None], jump: None }
         }
         Instruction::CallDoor { base, .. } => Facts { registers: [base, 0, 0], numbered: [None], jump: None },
@@ -1413,7 +1409,7 @@ pub fn facts(instruction: Instruction) -> Facts {
         }
         Instruction::EqualValues { to, left, .. } => Facts { registers: [to, left, 0], numbered: [None], jump: None },
         Instruction::MakeRange { to, base, .. } => Facts { registers: [to, base, 0], numbered: [None], jump: None },
-        Instruction::PowerWhole { to, left, right, .. } => {
+        Instruction::PowerInt { to, left, right, .. } => {
             Facts { registers: [to, left, right], numbered: [None], jump: None }
         }
         Instruction::PowerFloat { to, left, right, .. } => {
@@ -1438,9 +1434,9 @@ pub fn facts(instruction: Instruction) -> Facts {
         Instruction::TextToBool { to, from, failure, .. } => {
             Facts { registers: [to, from, 0], numbered: [Some((Table::Failure, u32::from(failure)))], jump: None }
         }
-        Instruction::TextToWhole { to, from, .. } => Facts { registers: [to, from, 0], numbered: [None], jump: None },
-        Instruction::WholeToFloat { to, from, .. } => Facts { registers: [to, from, 0], numbered: [None], jump: None },
-        Instruction::FloatToWhole { to, from, .. } => Facts { registers: [to, from, 0], numbered: [None], jump: None },
+        Instruction::TextToInt { to, from, .. } => Facts { registers: [to, from, 0], numbered: [None], jump: None },
+        Instruction::IntToFloat { to, from, .. } => Facts { registers: [to, from, 0], numbered: [None], jump: None },
+        Instruction::FloatToInt { to, from, .. } => Facts { registers: [to, from, 0], numbered: [None], jump: None },
         Instruction::NewList { to, base, .. } => Facts { registers: [to, base, 0], numbered: [None], jump: None },
         Instruction::NewReferenceList { to, base, .. } => {
             Facts { registers: [to, base, 0], numbered: [None], jump: None }

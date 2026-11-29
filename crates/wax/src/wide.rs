@@ -1,4 +1,4 @@
-//! A whole number of up to 256 bits, in four 64-bit limbs, for `Decimal`'s everyday operations: the exact sum or
+//! An integer of up to 256 bits, in four 64-bit limbs, for `Decimal`'s everyday operations: the exact sum or
 //! product of two decimal128 coefficients always fits, so it can be rounded to 34 digits with nothing allocated
 //! (D116, Building rule 5).
 // The limbs are halves and quarters of `u128`s, and the counts of digits are tiny.
@@ -6,7 +6,7 @@
 
 use std::cmp::Ordering;
 
-/// A whole number below 2^256, least significant limb first.
+/// An integer below 2^256, least significant limb first.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Wide([u64; 4]);
 

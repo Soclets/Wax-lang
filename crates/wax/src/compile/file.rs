@@ -1004,11 +1004,11 @@ fn write_crossing(crossing: &Crossing, out: &mut Writer) {
     };
     match crossing {
         Crossing::Nothing => out.u8(0),
-        Crossing::Whole => out.u8(1),
+        Crossing::Int => out.u8(1),
         Crossing::Float => out.u8(2),
         Crossing::Bool => out.u8(3),
         Crossing::Text => out.u8(4),
-        Crossing::HugeWhole => out.u8(5),
+        Crossing::HugeInt => out.u8(5),
         Crossing::Decimal => out.u8(6),
         Crossing::HugeDecimal => out.u8(7),
         Crossing::List(item) => {
@@ -1053,7 +1053,7 @@ fn read_crossing(input: &mut Reader, depth: u32) -> Result<Crossing, FileError> 
     // trace: D171. Nearly every crossing is a plain value's, read here with nothing more to it.
     let plain = match input.bytes.get(input.at) {
         Some(0) => Crossing::Nothing,
-        Some(1) => Crossing::Whole,
+        Some(1) => Crossing::Int,
         Some(2) => Crossing::Float,
         Some(3) => Crossing::Bool,
         Some(4) => Crossing::Text,
@@ -1078,11 +1078,11 @@ fn read_crossing_inside(input: &mut Reader, depth: u32) -> Result<Crossing, File
     };
     Ok(match input.u8()? {
         0 => Crossing::Nothing,
-        1 => Crossing::Whole,
+        1 => Crossing::Int,
         2 => Crossing::Float,
         3 => Crossing::Bool,
         4 => Crossing::Text,
-        5 => Crossing::HugeWhole,
+        5 => Crossing::HugeInt,
         6 => Crossing::Decimal,
         7 => Crossing::HugeDecimal,
         8 => Crossing::List(Box::new(read_crossing(input, depth + 1)?)),
@@ -1113,7 +1113,7 @@ fn write_piece(piece: JoinPiece, out: &mut Writer) {
             out.u8(1);
             out.u16(register);
         }
-        JoinPiece::Whole(register) => {
+        JoinPiece::Int(register) => {
             out.u8(2);
             out.u16(register);
         }
@@ -1147,7 +1147,7 @@ fn read_piece(input: &mut Reader) -> Result<JoinPiece, FileError> {
     Ok(match input.u8()? {
         0 => JoinPiece::Constant(input.u32()?),
         1 => JoinPiece::Text(input.u16()?),
-        2 => JoinPiece::Whole(input.u16()?),
+        2 => JoinPiece::Int(input.u16()?),
         3 => JoinPiece::Bool(input.u16()?),
         4 => JoinPiece::Float(input.u16()?),
         5 => JoinPiece::Places(input.u16()?, input.u8()?),
@@ -1242,7 +1242,7 @@ fn read_number(input: &mut Reader) -> Result<Number, FileError> {
 
 fn write_conversion(conversion: NumberConversion, out: &mut Writer) {
     let kind = |kind: NumberType| match kind {
-        NumberType::Whole => 0,
+        NumberType::Int => 0,
         NumberType::Float => 1,
         NumberType::Text => 2,
         NumberType::Huge => 3,
@@ -1272,7 +1272,7 @@ fn rounding_number(rounding: Rounding) -> u8 {
 fn read_conversion(input: &mut Reader) -> Result<NumberConversion, FileError> {
     let kind = |byte: u8| -> Result<NumberType, FileError> {
         Ok(match byte {
-            0 => NumberType::Whole,
+            0 => NumberType::Int,
             1 => NumberType::Float,
             2 => NumberType::Text,
             3 => NumberType::Huge,
@@ -1299,7 +1299,7 @@ fn read_conversion(input: &mut Reader) -> Result<NumberConversion, FileError> {
 fn write_value(value: &Value, out: &mut Writer) {
     match value {
         Value::Nothing => out.u8(0),
-        Value::Whole(whole) => {
+        Value::Int(whole) => {
             out.u8(1);
             out.u64(whole.cast_unsigned());
         }
@@ -1315,7 +1315,7 @@ fn write_value(value: &Value, out: &mut Writer) {
             out.u8(4);
             out.text(text);
         }
-        Value::HugeWhole(value) => {
+        Value::HugeInt(value) => {
             out.u8(5);
             write_number(&Number::Huge(value.clone()), out);
         }
@@ -1386,12 +1386,12 @@ fn read_value(input: &mut Reader, depth: u32) -> Result<Value, FileError> {
     };
     Ok(match input.u8()? {
         0 => Value::Nothing,
-        1 => Value::Whole(input.u64()?.cast_signed()),
+        1 => Value::Int(input.u64()?.cast_signed()),
         2 => Value::Float(f64::from_bits(input.u64()?)),
         3 => Value::Bool(input.flag()?),
         4 => Value::Text(input.text()?),
         5 => match number(input, 0)? {
-            Number::Huge(value) => Value::HugeWhole(value),
+            Number::Huge(value) => Value::HugeInt(value),
             _ => return Err(FileError::Damaged("a number of the wrong type")),
         },
         6 => match number(input, 1)? {
@@ -1476,7 +1476,7 @@ fn verify_procedures(compiled: &Compiled, door_count: usize, starts: &mut Vec<(u
             Some(
                 Instruction::ReturnNothing
                     | Instruction::Return { .. }
-                    | Instruction::ReturnAddWhole { .. }
+                    | Instruction::ReturnAddInt { .. }
                     | Instruction::Unreachable
                     | Instruction::Crash
                     | Instruction::Jump { .. }

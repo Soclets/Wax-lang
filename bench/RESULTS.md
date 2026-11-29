@@ -47,8 +47,8 @@ Written by `wax-bench report` (see `bench/run.sh`). The benchmarks are D57's and
 | D176. Loading the same compiled file again | patrolling scripts, each loaded from one `.waxc` file, reusing what was verified | 135 ns | | for reference, no target |
 | D171. Checking a `.waxc` file's signature, once per file | patrolling scripts, loading each signed file of its own, signature checked | 40.41 µs | | for reference, no target |
 | D152. A door call through C as fast as a Rust door | 1,000,000 door calls from a loop | 11 ns | a Rust door: 8 ns; LuaJIT's C API: 7 ns | an aim, no target: 1.4× a Rust door's time |
-| D155. Faster than Python's built-ins | `HugeWhole`: 3000 factorial, 9,131 digits | 1.38 ms | 1.62 ms | **met**: Wax takes 85% of its time |
-| D155. Faster than Python's built-ins | `HugeWhole`: an idle game's gold over 20,000 ticks, upgrades doubling it, 604 digits | 1.41 ms | 1.53 ms | **met**: Wax takes 92% of its time |
+| D155. Faster than Python's built-ins | `HugeInt`: 3000 factorial, 9,131 digits | 1.38 ms | 1.62 ms | **met**: Wax takes 85% of its time |
+| D155. Faster than Python's built-ins | `HugeInt`: an idle game's gold over 20,000 ticks, upgrades doubling it, 604 digits | 1.41 ms | 1.53 ms | **met**: Wax takes 92% of its time |
 | D155. Faster than Python's built-ins | `Decimal`: 1,000,000 prices summed with tax, then split three ways | 117.24 ms | 165.07 ms | **met**: Wax takes 71% of its time |
 | D155. Faster than Python's built-ins | `Decimal`: 1,000,000 days of interest compounding, a cent put in each day | 72.64 ms | 83.85 ms | **met**: Wax takes 87% of its time |
 | D155. Faster than Python's built-ins | `HugeDecimal`: 2,000 years of exact 5% interest, 4,048 digits | 441.58 µs | 906.63 µs | **met**: Wax takes 49% of its time |
@@ -211,7 +211,7 @@ Tests: loops, arrays, floats. Purpose isolates a loop over a list of 1,000 float
 
 ## fannkuch-redux, 9
 
-Tests: array shuffling, `Whole` maths. Purpose isolates reversing a list of 16 whole numbers in place, 1,000,000 times.
+Tests: array shuffling, `Int` maths. Purpose isolates reversing a list of 16 integers in place, 1,000,000 times.
 
 | Engine | Kind | Mean | Deviation | Least | First run | Peak memory | Program | Load | Notes |
 |---|---|---|---|---|---|---|---|---|---|
@@ -430,12 +430,12 @@ D58 asks for the cost of Wax's checks to be measured, not guessed. Each row runs
 
 ## The big number types against Python (D155, D159), Normal
 
-Python's built-ins are the bar: `int` for `HugeWhole`, and `decimal` for `Decimal` (set to decimal128's rules) and `HugeDecimal` (with room for every digit, so it's exact). `gmpy2`, Python's binding to GMP, is shown for reference, with no target; it has no decimal type, so it runs the `HugeWhole` programs only. The `Float` row shows what exactness costs.
+Python's built-ins are the bar: `int` for `HugeInt`, and `decimal` for `Decimal` (set to decimal128's rules) and `HugeDecimal` (with room for every digit, so it's exact). `gmpy2`, Python's binding to GMP, is shown for reference, with no target; it has no decimal type, so it runs the `HugeInt` programs only. The `Float` row shows what exactness costs.
 
 | Program | Wax mean | Wax deviation | Wax least | Wax peak memory | Python mean | Python least | `gmpy2` mean |
 |---|---|---|---|---|---|---|---|
-| `HugeWhole`: 3000 factorial, 9,131 digits | 1.38 ms | 22.17 µs | 1.35 ms | 3.9 MB | 1.62 ms | 1.59 ms | 308.51 µs |
-| `HugeWhole`: an idle game's gold over 20,000 ticks, upgrades doubling it, 604 digits | 1.41 ms | 24.41 µs | 1.37 ms | 3.6 MB | 1.53 ms | 1.50 ms | 1.12 ms |
+| `HugeInt`: 3000 factorial, 9,131 digits | 1.38 ms | 22.17 µs | 1.35 ms | 3.9 MB | 1.62 ms | 1.59 ms | 308.51 µs |
+| `HugeInt`: an idle game's gold over 20,000 ticks, upgrades doubling it, 604 digits | 1.41 ms | 24.41 µs | 1.37 ms | 3.6 MB | 1.53 ms | 1.50 ms | 1.12 ms |
 | `Decimal`: 1,000,000 prices summed with tax, then split three ways | 117.24 ms | 512.98 µs | 116.26 ms | 3.1 MB | 165.07 ms | 164.03 ms | – |
 | `Decimal`: 1,000,000 days of interest compounding, a cent put in each day | 72.64 ms | 538.09 µs | 72.03 ms | 3.1 MB | 83.85 ms | 83.23 ms | – |
 | `HugeDecimal`: 2,000 years of exact 5% interest, 4,048 digits | 441.58 µs | 8.52 µs | 428.96 µs | 3.6 MB | 906.63 µs | 894.33 µs | – |
@@ -444,7 +444,7 @@ Python's built-ins are the bar: `int` for `HugeWhole`, and `decimal` for `Decima
 
 ## Door calls through C (D136, D152), Purpose
 
-A loop calling a host door 1,000,000 times, each call handing it two whole numbers it multiplies and adds to a total; the time is the best of seven runs, divided by the calls. Wax's door is written in C, through Wax's C API (`crates/wax-c/tests/api_test.c`), and in Rust, which the C API aims to match. `LuaJIT`'s is a C function registered with its C API, reading its numbers with `luaL_checkinteger`, as Wax's door checks their kinds (`bench/drivers/doors.luajit.c`). Luau's C library isn't installed here, so it has no row.
+A loop calling a host door 1,000,000 times, each call handing it two integers it multiplies and adds to a total; the time is the best of seven runs, divided by the calls. Wax's door is written in C, through Wax's C API (`crates/wax-c/tests/api_test.c`), and in Rust, which the C API aims to match. `LuaJIT`'s is a C function registered with its C API, reading its numbers with `luaL_checkinteger`, as Wax's door checks their kinds (`bench/drivers/doors.luajit.c`). Luau's C library isn't installed here, so it has no row.
 
 | Engine | Door written in | Each call | Notes |
 |---|---|---|---|

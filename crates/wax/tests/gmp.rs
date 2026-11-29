@@ -1,4 +1,4 @@
-//! Wax's whole numbers of any size checked against GMP, on random numbers from a fixed seed, at the sizes where
+//! Wax's integers of any size checked against GMP, on random numbers from a fixed seed, at the sizes where
 //! its faster methods take over and far past them (D115, Building rule 5). GMP is reached through a small C program,
 //! `gmp_reference.c`, built here with the system's C compiler, so nothing of GMP's gets into Wax. Where there's no
 //! C compiler or no GMP, the test says so and compares nothing.
@@ -58,7 +58,7 @@ fn reference() -> Option<PathBuf> {
 
 // trace: D115
 #[test]
-fn whole_numbers_agree_with_gmp() {
+fn int_numbers_agree_with_gmp() {
     let Some(program) = reference() else {
         eprintln!("GMP or a C compiler isn't here, so nothing was compared");
         return;

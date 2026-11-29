@@ -243,7 +243,7 @@ pub struct Expression {
     pub place: Place,
 }
 
-/// How `be.Whole` takes a `Float`'s fraction (Unio D178).
+/// How `be.Int` takes a `Float`'s fraction (Unio D178).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Rounding {
     Floor,
@@ -255,24 +255,24 @@ pub enum Rounding {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Conversion {
-    /// `be.Text` on a `Whole`, a `Float` or a `Bool`; which one is the value's type (Unio D22, D153).
+    /// `be.Text` on an `Int`, a `Float` or a `Bool`; which one is the value's type (Unio D22, D153).
     ToText,
-    WholeToFloat,
-    /// `be.Whole` on text, which fails with `not_a_whole` (Unio D95, D156).
-    TextToWhole,
+    IntToFloat,
+    /// `be.Int` on text, which fails with `not_an_int` (Unio D95, D156).
+    TextToInt,
     /// `be.Bool` on text, which fails with `not_a_bool` (D101).
     TextToBool,
     /// A list moved into a name whose `len.max` it might not fit, which fails with `full` (D73).
     ListToLimit(i64),
-    FloatToWhole(Rounding),
-    /// A value moved into another unit of its group: multiplied by `size`, exactly for a `Whole` and rounded once
+    FloatToInt(Rounding),
+    /// A value moved into another unit of its group: multiplied by `size`, exactly for an `Int` and rounded once
     /// for a `Float` (D120, D122).
     Scale {
         size: super::types::Size,
-        from_whole: bool,
+        from_int: bool,
         to_float: bool,
     },
-    /// Into or out of `HugeWhole`, `Decimal` or `HugeDecimal`: by itself where nothing can be lost, or with `be.`
+    /// Into or out of `HugeInt`, `Decimal` or `HugeDecimal`: by itself where nothing can be lost, or with `be.`
     /// (D115, D116, D126).
     Number(NumberConversion),
 }
@@ -288,7 +288,7 @@ pub struct NumberConversion {
 /// What a number conversion converts from or to.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum NumberType {
-    Whole,
+    Int,
     Float,
     Text,
     Huge,
@@ -301,7 +301,7 @@ pub enum NumberType {
 pub enum NumberHow {
     /// Exactly, or to the nearest the type holds, a tie to even; or failing with `too_big`.
     Exact,
-    /// Into a whole number, rounding a fraction as `be.Whole.floor` and the rest do (Unio D178).
+    /// Into an integer, rounding a fraction as `be.Int.floor` and the rest do (Unio D178).
     Round(Rounding),
     /// `be.Decimal.shown`: the number a `Float` shows.
     Shown,
@@ -315,17 +315,14 @@ impl NumberConversion {
     pub fn failure(&self) -> Option<&'static str> {
         match (self.from, self.to) {
             (NumberType::Text, _) => Some("not_a_number"),
-            (
-                NumberType::Huge | NumberType::Decimal | NumberType::HugeDecimal,
-                NumberType::Whole | NumberType::Float,
-            )
+            (NumberType::Huge | NumberType::Decimal | NumberType::HugeDecimal, NumberType::Int | NumberType::Float)
             | (NumberType::Huge | NumberType::HugeDecimal, NumberType::Decimal) => Some("too_big"),
             _ => None,
         }
     }
 }
 
-/// The maths built-ins beyond `sqrt` (D107, D109, D114). `abs`, `min`, `max` and `clamp` work on a `Whole` or a
+/// The maths built-ins beyond `sqrt` (D107, D109, D114). `abs`, `min`, `max` and `clamp` work on an `Int` or a
 /// `Float`; the rest on `Float`s.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum MathsFunction {
@@ -354,7 +351,7 @@ pub enum HandleFallback {
 pub enum ExpressionKind {
     /// A refused expression (Unio D55).
     Error,
-    Whole(i64),
+    Int(i64),
     Float(f64),
     Bool(bool),
     Text(String),
@@ -408,7 +405,7 @@ pub enum ExpressionKind {
         value: Box<Expression>,
     },
     Sqrt(Box<Expression>),
-    /// A `HugeWhole`, `Decimal` or `HugeDecimal` written out (D115, D116, D119).
+    /// A `HugeInt`, `Decimal` or `HugeDecimal` written out (D115, D116, D119).
     Number(crate::decimal::Number),
     /// One of the maths built-ins, its arguments in their declared order (D107, D109, D114).
     Maths {

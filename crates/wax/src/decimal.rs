@@ -1,5 +1,5 @@
 //! `Decimal`, IEEE 754's decimal128 (D116, D124, D125, D127), and `HugeDecimal`, an exact decimal of any size (D116,
-//! D127). Each is a whole number times a power of ten, so `0.1` is exactly a tenth.
+//! D127). Each is an integer times a power of ten, so `0.1` is exactly a tenth.
 //!
 //! A `Decimal` keeps at most 34 digits, with its power of ten from -6176 to 6111, and rounds past them to the
 //! nearest, a tie to the even one. Each operation keeps the power of ten IEEE 754 prefers for it, which is how
@@ -29,7 +29,7 @@ const EXACT_POWER_DIGITS: u64 = 4000;
 pub enum NumberError {
     /// Dividing by zero.
     ByZero,
-    /// A `HugeDecimal` or `HugeWhole` operation with no exact answer, as `1 / 3`.
+    /// A `HugeDecimal` or `HugeInt` operation with no exact answer, as `1 / 3`.
     Inexact,
     /// Too big for the type.
     TooBig,
@@ -55,7 +55,7 @@ fn ten_to(power: u64) -> Big {
     }
 }
 
-/// How many digits a whole number's size has; 0 for zero.
+/// How many digits an integer's size has; 0 for zero.
 #[must_use]
 pub fn digit_count(value: &Big) -> u64 {
     if let Some(small) = value.to_u128_magnitude() {
@@ -87,7 +87,7 @@ impl HugeDecimal {
     }
 
     #[must_use]
-    pub fn from_whole(value: i64) -> HugeDecimal {
+    pub fn from_int(value: i64) -> HugeDecimal {
         HugeDecimal::new(Big::from_i64(value), 0)
     }
 
@@ -113,7 +113,7 @@ impl HugeDecimal {
 
     /// Reads a number from text, as `be.Decimal` and `be.HugeDecimal` do (D126): spaces and tabs around it are
     /// ignored, a `+` or `-` in front is fine, and the number is digits with a `.` between digits when it has a
-    /// fraction, as `be.Whole` reads a whole number (Unio D95, D143).
+    /// fraction, as `be.Int` reads an integer (Unio D95, D143).
     #[must_use]
     pub fn from_text(text: &str) -> Option<HugeDecimal> {
         let trimmed = text.trim_matches(|character| character == ' ' || character == '\t');
@@ -318,13 +318,13 @@ impl HugeDecimal {
         Ok(HugeDecimal::new(quotient, preferred - tens as i64).trimmed(preferred))
     }
 
-    /// `div` and `rem` (D127): the whole number of times `other` goes into this, rounded down or towards zero, and
+    /// `div` and `rem` (D127): the integer of times `other` goes into this, rounded down or towards zero, and
     /// what's left over, exactly.
     ///
     /// # Errors
     ///
     /// `ByZero`.
-    pub fn divide_whole(&self, other: &HugeDecimal, floor: bool) -> Result<(Big, HugeDecimal), NumberError> {
+    pub fn divide_int(&self, other: &HugeDecimal, floor: bool) -> Result<(Big, HugeDecimal), NumberError> {
         let (left, right, exponent) = self.aligned(other);
         let divided = if floor { left.divide_floor(&right) } else { left.divide_truncating(&right) };
         let (quotient, remainder) = divided.ok_or(NumberError::ByZero)?;
@@ -343,7 +343,7 @@ impl HugeDecimal {
         }
         let exponent = self.exponent.checked_mul(times as i64).ok_or(NumberError::TooBig)?;
         let raised = HugeDecimal::new(self.coefficient.power(times), exponent);
-        if power >= 0 { Ok(raised) } else { HugeDecimal::from_whole(1).divide(&raised) }
+        if power >= 0 { Ok(raised) } else { HugeDecimal::from_int(1).divide(&raised) }
     }
 
     /// The exact square root, with its exponent as near half this one's as it can be (D127).
@@ -368,9 +368,9 @@ impl HugeDecimal {
         Ok(HugeDecimal::new(root, exponent / 2).trimmed(ideal))
     }
 
-    /// Rounded to a whole number (D126, Unio D178).
+    /// Rounded to an integer (D126, Unio D178).
     #[must_use]
-    pub fn to_whole(&self, rounding: Rounding) -> Big {
+    pub fn to_int(&self, rounding: Rounding) -> Big {
         if self.exponent >= 0 {
             return self.coefficient.multiply(&ten_to(self.exponent as u64));
         }
@@ -486,7 +486,7 @@ pub struct Decimal {
 
 impl Decimal {
     #[must_use]
-    pub fn from_whole(value: i64) -> Decimal {
+    pub fn from_int(value: i64) -> Decimal {
         Decimal { negative: value < 0, coefficient: u128::from(value.unsigned_abs()), exponent: 0 }
     }
 
@@ -606,9 +606,9 @@ impl Decimal {
     ///
     /// # Errors
     ///
-    /// `ByZero`, or `TooBig` when the whole number of times has more than 34 digits.
-    pub fn divide_whole(&self, other: &Decimal, floor: bool) -> Result<(Decimal, Decimal), NumberError> {
-        let (quotient, remainder) = self.exact().divide_whole(&other.exact(), floor)?;
+    /// `ByZero`, or `TooBig` when the integer of times has more than 34 digits.
+    pub fn divide_int(&self, other: &Decimal, floor: bool) -> Result<(Decimal, Decimal), NumberError> {
+        let (quotient, remainder) = self.exact().divide_int(&other.exact(), floor)?;
         if digit_count(&quotient) > DIGITS {
             return Err(NumberError::TooBig);
         }
@@ -681,7 +681,7 @@ impl Decimal {
                 i64::from(self.exponent) * times as i64,
             );
             let raised = if negative { raised.negated() } else { raised };
-            return if power > 0 { Decimal::rounded(&raised) } else { divide(&HugeDecimal::from_whole(1), &raised) };
+            return if power > 0 { Decimal::rounded(&raised) } else { divide(&HugeDecimal::from_int(1), &raised) };
         }
         // Too many digits to work out exactly: narrowed down between two bounds, closer each time, until both
         // round to the same `Decimal`, which is then the rounding of the value between them.
@@ -819,7 +819,7 @@ fn reciprocal(value: &HugeDecimal, precision: u64, up: bool) -> HugeDecimal {
     HugeDecimal::new(quotient, -(shift as i64) - value.exponent)
 }
 
-/// A number too big for a slot: a `HugeWhole`, a `Decimal` or a `HugeDecimal` (D115, D116). Each is made once and
+/// A number too big for a slot: a `HugeInt`, a `Decimal` or a `HugeDecimal` (D115, D116). Each is made once and
 /// never changed: an operation makes a new one.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Number {
@@ -845,7 +845,7 @@ impl Number {
     }
 }
 
-/// A number as the heap holds it, to read: a `HugeWhole` or `HugeDecimal` where it lies, a `Decimal` copied out,
+/// A number as the heap holds it, to read: a `HugeInt` or `HugeDecimal` where it lies, a `Decimal` copied out,
 /// since it's small enough to live in the heap's own entry.
 #[derive(Clone, Copy, Debug)]
 pub enum NumberRef<'a> {
@@ -1024,7 +1024,7 @@ mod tests {
         assert_eq!(shown(decimal("1.5").power(2)), "2.25");
         assert_eq!(shown(decimal("2").power(-1)), "0.5");
         assert_eq!(shown(decimal("1.0000001").power(1_000_000)), "1.105170912549793416638382709346716");
-        let (each, left) = decimal("10.00").divide_whole(&decimal("3"), true).unwrap_or_default();
+        let (each, left) = decimal("10.00").divide_int(&decimal("3"), true).unwrap_or_default();
         assert_eq!((each.to_text(), left.to_text()), ("3".to_owned(), "1.00".to_owned()));
         assert_eq!(decimal("0.1").to_float(), 0.1);
         assert_eq!(shown(Decimal::from_float_shown(0.1)), "0.1");
@@ -1077,8 +1077,8 @@ mod tests {
         assert_eq!(read("2").square_root(), Err(NumberError::Inexact));
         assert_eq!(read("0.1").add(&read("0.2")).to_text(), "0.3");
         assert_eq!(read("1.10").multiply(&read("1.10")).to_text(), "1.2100");
-        assert_eq!(read("2.5").to_whole(Rounding::Nearest), Big::from_u64(3));
-        assert_eq!(read("2.5").to_whole(Rounding::NearestEven), Big::from_u64(2));
-        assert_eq!(read("2.5").negated().to_whole(Rounding::Floor), Big::from_i64(-3));
+        assert_eq!(read("2.5").to_int(Rounding::Nearest), Big::from_u64(3));
+        assert_eq!(read("2.5").to_int(Rounding::NearestEven), Big::from_u64(2));
+        assert_eq!(read("2.5").negated().to_int(Rounding::Floor), Big::from_i64(-3));
     }
 }

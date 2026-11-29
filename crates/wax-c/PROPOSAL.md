@@ -45,7 +45,7 @@ typedef enum {
 typedef struct { uint64_t steps; size_t memory; } wax_limits;
 
 /* The kinds a door's values and result can be (D85: the host's own records and one_ofs are added by name). */
-typedef enum { WAX_NOTHING, WAX_WHOLE, WAX_FLOAT, WAX_BOOL, WAX_TEXT, WAX_LIST, WAX_MAYBE, ... } wax_kind;
+typedef enum { WAX_NOTHING, WAX_INT, WAX_FLOAT, WAX_BOOL, WAX_TEXT, WAX_LIST, WAX_MAYBE, ... } wax_kind;
 ```
 
 ### Doors
@@ -114,7 +114,7 @@ until the next `wax_` call on the thread.
 ### Values
 
 ```c
-wax_value *wax_value_whole(int64_t whole);
+wax_value *wax_value_int(int64_t whole);
 wax_value *wax_value_float(double number);   /* refused unless finite (D18) */
 wax_value *wax_value_bool(int truth);
 wax_value *wax_value_text(const char *text, size_t length);   /* refused unless UTF-8 */
@@ -122,7 +122,7 @@ wax_value *wax_value_list(wax_value *const *items, size_t count);
 void wax_value_free(wax_value *value);
 
 wax_kind wax_value_kind(const wax_value *value);
-int64_t wax_value_get_whole(const wax_value *value);
+int64_t wax_value_get_int(const wax_value *value);
 double wax_value_get_float(const wax_value *value);
 int wax_value_get_bool(const wax_value *value);
 const char *wax_value_get_text(const wax_value *value, size_t *length);
@@ -130,7 +130,7 @@ size_t wax_value_count(const wax_value *value);                   /* a list's it
 const wax_value *wax_value_item(const wax_value *value, size_t position);   /* counted from 0 */
 ```
 
-`HugeWhole`, `Decimal` and `HugeDecimal` cross as text, exactly, with their own makers and readers.
+`HugeInt`, `Decimal` and `HugeDecimal` cross as text, exactly, with their own makers and readers.
 
 ## How it's kept safe
 

@@ -61,7 +61,7 @@ checker, compiler or VM.
   (D109), `lerp` (D114), each correctly rounded (D50).
 - [x] **C12. Units** (D111 to D113, D120 to D123): numbers with units, Wax's three groups, a script's and a host's own
   groups, conversions, rates, points, `in`, the angle built-ins taking angles, and units at a host's doors.
-- [x] **C13. `HugeWhole`, `Decimal`, `HugeDecimal`** (D115, D116, D119, D124 to D127), timed in the benchmarks.
+- [x] **C13. `HugeInt`, `Decimal`, `HugeDecimal`** (D115, D116, D119, D124 to D127), timed in the benchmarks.
 - [ ] **C14. Finish:** the fuzzer covers every new feature; the benchmarks re-run; the draft wordings brought up to date
   and sent to the design session.
 
@@ -72,7 +72,7 @@ From the prompt in `design/wax-next-prompt.md`, in this order, each step committ
 - [x] **C15. Catching up.** D157's `return`, `include` and `instead`; D158's `eq` and `not_eq` as keywords, with `==`
   and `!=` gone; D156's licence on every crate (set once in the workspace); D131's missing case after `??` worded
   as the handler's; D135 checked on `bench/programs/` (nothing to change).
-- [x] **C16. Big numbers against Python (D155, D159).** Fixed benchmarks for `HugeWhole`, `Decimal` and
+- [x] **C16. Big numbers against Python (D155, D159).** Fixed benchmarks for `HugeInt`, `Decimal` and
   `HugeDecimal`, Python's `int` and `decimal` as the bar, `gmpy2` for reference; faster than Python on each, at 48% to
   88% of its time.
 - [x] **C17. `.waxc` files (D141, D153, D154).** `wax build`, bundles, loading by name, the verifier, the cache;
@@ -121,7 +121,7 @@ Each arrived while building; each is built, tested, fuzzed and pushed.
 - **D84** A procedure that can fail writes `! [ … ]`, exactly as its body fails; the fix is the header put right.
 - **D85** A host opens its records and `one_of`s: a door's types with the door, and others with `Doors::add_type`.
   A script uses them by name; declaring one is refused.
-- **D88** Parameter groups, `[hp, amount : Whole]`; a group's `:` without its spaces, or a single name's with them,
+- **D88** Parameter groups, `[hp, amount : Int]`; a group's `:` without its spaces, or a single name's with them,
   is refused with the respaced header as the fix. The lexer lets a spaced `:` through only inside a header's `[ ]`.
 - **D91** `x = 1// hi` is a spacing mistake; comment lines inside brackets are fine; a comment line is indented like
   the line after it, or one level in before `end`, `elif` or `else` (Unio D145); `comment` is a keyword; `///` goes
@@ -152,7 +152,7 @@ Each arrived while building; each is built, tested, fuzzed and pushed.
 - **D95** `==` and `!=` on lists, arrays, `Dict`s (whatever their order), records, `one_of`s and `Maybe`s compare
   contents, walking both without nesting in the host's stack, counted as bulk work.
 - **D96** `<`, `>`, `at_least` and `at_most` on text are refused.
-- **D99** `range[…]` is a `List<Whole>` anywhere; a `for each` over one written there still builds nothing. A kept
+- **D99** `range[…]` is a `List<Int>` anywhere; a `for each` over one written there still builds nothing. A kept
   range's memory is counted before it's built.
 - **D101** `be.Bool` reads exactly `"true"` or `"false"`, failing with `not_a_bool`; other undecided conversions are
   refused.
@@ -168,18 +168,18 @@ Each arrived while building; each is built, tested, fuzzed and pushed.
   before the cases run"), each case starting with lines that make the parameters. `group`, `handles` and `include`
   are read as such only where they're written, not made keywords. `otherwise` with a handler on one line is refused
   with `??` as the fix; `fam.handler` is refused. A `fail` in a handler's case is a jump (D129); `handles` names
-  any procedure, door or built-in that can fail (`be.Whole`, `be.Bool`), and one that can't fail is refused.
+  any procedure, door or built-in that can fail (`be.Int`, `be.Bool`), and one that can't fail is refused.
 - **D129** `newln` and `tab` outside braces are refused, with `"{newln}"` as the way.
-- **D107, D128** Ranged numbers: `Whole[…]` and `Float[…]` with `min:`, `max:`, `min.clamp:`, `max.clamp:` (a number,
+- **D107, D128** Ranged numbers: `Int[…]` and `Float[…]` with `min:`, `max:`, `min.clamp:`, `max.clamp:` (a number,
   `-` allowed, or a top-level plain name), one per edge. A ranged type resolves to its plain type for every type rule;
   the checker wraps each value landing where one is written (a name, a field, a list or `Dict` item, a `return`, a
   handler's parameter) in a check, and a procedure checks its ranged parameters as it starts, so the host's calls are
   held too; such a procedure isn't written out in place. A value Wax can see past a hard edge is refused while
   loading.
-- **D107, D108, D109, D114** `abs`, `min`, `max`, `clamp` on two `Whole`s or `Float`s; `**`, binding tighter than `*`;
+- **D107, D108, D109, D114** `abs`, `min`, `max`, `clamp` on two `Int`s or `Float`s; `**`, binding tighter than `*`;
   `sin`, `cos`, `tan`, `asin`, `acos`, `atan2(y:, x:)`, `lerp(a, to:, by:)` and `pi`. A negative power of a written
-  `Whole` is refused; one only known while running is a failed check. `pi` can be filled into braces.
-- **D50: correctly rounded maths.** `crates/wax/src/big.rs` is a whole number of any size, written here with no
+  `Int` is refused; one only known while running is a failed check. `pi` can be filled into braces.
+- **D50: correctly rounded maths.** `crates/wax/src/big.rs` is an integer of any size, written here with no
   `unsafe` (every candidate crate, `num-bigint`, `astro-float`, `dashu`, uses some). `crates/wax/src/maths.rs` works
   each answer out in big fixed point with an error bound and keeps the `Float` the whole interval rounds to, doubling
   the precision when it can't tell (Ziv's strategy); `**` finds exact answers and ties first, `lerp` is worked out
@@ -192,7 +192,7 @@ Each arrived while building; each is built, tested, fuzzed and pushed.
   `turns`, `rads`) and `distance` (`px`, `tiles`); a radian is 180/π degrees, held exactly, so `rads` converts to
   the others correctly rounded, while `frames` and `tiles` have no fixed size and convert to nothing. A unit's size
   is a fraction times a power of π, marked inexact when it has π or was written with `~`. Values convert by
-  themselves where they land and where two meet in `+`, `-` or a comparison: into a `Whole` only by a whole number
+  themselves where they land and where two meet in `+`, `-` or a comparison: into an `Int` only by an integer
   of times and never through an inexact size, into a `Float` by any size, rounded once; two sides meet in the finer
   unit. A plain number where a unit goes is refused, with the unit added as the fix (and `.0` for a `Float`). An
   amount over one of its own group is a plain number; over another group, a rate; a rate times its `per` unit is an
@@ -231,8 +231,8 @@ Each arrived while building; each is built, tested, fuzzed and pushed.
 - **D115's speed and outside checks** (asked for by the design session with Tankun's OK): Karatsuba multiplication
   from 64 base-2^32 digits, division through a Newton reciprocal from 768 (put right exactly, falling back to long
   division if that ever takes more than a few steps), and text both ways in halves past 48, each switch-over
-  measured. `tests/reference.rs` checks whole numbers, `Decimal` (as decimal128) and `HugeDecimal` against Python;
-  `tests/gmp.rs` checks whole numbers from 60 to 12,000 digits against GMP 6.3, through a small C program built at
+  measured. `tests/reference.rs` checks integers, `Decimal` (as decimal128) and `HugeDecimal` against Python;
+  `tests/gmp.rs` checks integers from 60 to 12,000 digits against GMP 6.3, through a small C program built at
   test time, so no binding and no `unsafe` reaches Wax. Each says so and compares nothing where Python, a C compiler
   or GMP isn't installed.
 - **D150** Loading a script from a text of its own is judged against Luau alone; `bench/RESULTS.md` shows LuaJIT's
@@ -250,7 +250,7 @@ Each arrived while building; each is built, tested, fuzzed and pushed.
   generic procedure itself compiles to a stub a host can't call yet. Maths, comparing, converting, showing or
   reaching into a type parameter's value stops as not designed yet; a list of them can still be gone through,
   reached and counted. The fuzzer's Wax scripts have four generic procedures, one calling another, called with
-  `Whole`s, texts, lists and `Maybe`s; the Unio translator leaves scripts with generics out.
+  `Int`s, texts, lists and `Maybe`s; the Unio translator leaves scripts with generics out.
 - **D162** Messages call a named value a variable, mutable with `mut` and immutable without, and keep "name" for
   the spelling itself.
 - **D163, D164** Methods: `proc`s inside a record or `one_of`, after its fields or cases, called only with a dot.
@@ -268,7 +268,7 @@ Each arrived while building; each is built, tested, fuzzed and pushed.
   designed yet. The fuzzer's `Hero` has `heal`, called on mutable variables.
 - **D166, D167** A type parameter's requirement after `:`. With none, its values are kept, passed, given back,
   compared with `eq` and `not_eq` and shown in braces; `?Item: Number` adds maths, ordering, `abs`, `min` and
-  `max`, and each call's type is checked to be a `Whole`, `Float`, `HugeWhole`, `Decimal` or `HugeDecimal` with no
+  `max`, and each call's type is checked to be an `Int`, `Float`, `HugeInt`, `Decimal` or `HugeDecimal` with no
   unit. `meets [ … ]` is spaced as `handles [ … ]`; `meets` isn't a keyword. The fuzzer has a `Number` generic.
 - **D168** `requirement Name … end` lists methods' first lines, `?Self` the type meeting it. Each listed method is
   a stub procedure generic over `?Self`, so `thing.score()` on a type parameter's value is a generic call, which the
@@ -291,7 +291,7 @@ Each arrived while building; each is built, tested, fuzzed and pushed.
 - **D136, D151, D152: the C API** (`crates/wax-c`, `include/wax.h`), the one package where `unsafe` is allowed.
   Doors, scripts and values are handles: numbers into tables kept per thread, each with a generation, so a freed,
   made-up or wrong-kind handle is refused as a host mistake, never trusted. A door is a C function with the host's
-  pointer; its arguments are an array of plain tagged values (`wax_arg`), `Whole`, `Float`, `Bool` and `Nothing`
+  pointer; its arguments are an array of plain tagged values (`wax_arg`), `Int`, `Float`, `Bool` and `Nothing`
   inline and anything else as a value handle lent for the call, and its kinds are worked out when it's opened. A
   door call through C takes about 11 ns, against 8 ns for a Rust door. Every reader of a value says when it's the
   wrong kind (`WAX_HOST_MISTAKE` with a message), and messages are kept per thread, read whole or in parts (D151)
@@ -341,27 +341,27 @@ Each arrived while building; each is built, tested, fuzzed and pushed.
 - **D157, D158** `return`, `include` and `instead` again, and `eq` and `not_eq` as keywords in place of `==` and
   `!=`, which no longer read as one symbol. `ret`, `incl` and `use` are plain names again. Messages, the fuzzer and
   `bench/programs/` use the new words; the Unio translator already wrote Unio's.
-- **D115** A `HugeWhole`'s limits may be past a `Whole`'s range: such an edge is kept once in the type table's big
+- **D115** A `HugeInt`'s limits may be past an `Int`'s range: such an edge is kept once in the type table's big
   edges, so equal limits are one type, and it's checked, clamped to and shown as any edge is.
-- **D115, D116, D119, D124 to D127: `HugeWhole`, `Decimal`, `HugeDecimal`.** A `Decimal` is held in its heap
+- **D115, D116, D119, D124 to D127: `HugeInt`, `Decimal`, `HugeDecimal`.** A `Decimal` is held in its heap
   entry itself, in two 64-bit halves, so working with one allocates nothing beyond the entry; the money benchmark
   went from 224 ms to 172 ms (16 times the `Float` sums' 11 ms). `crates/wax/src/decimal.rs` holds
   decimal128, with IEEE 754's rounding (34 digits, to the nearest, a tie to even, exponents -6176 to 6111) and its
   preferred exponents, so places carry through (`1.50 + 1.50` is `3.00`), each operation worked out exactly on
   `Big` and rounded once; and the exact `HugeDecimal`, whose `/` and `sqrt` give the exact answer or stop. Checked
   against Python's decimal128 context on 21,000 random operations: all the same, except `0 ** 0`, which is 1 as for
-  `Whole` and `Float`, where Python calls it invalid. On the heap, all three are a `Number`, never changed once made.
-  A number becomes a bigger type by itself where it always fits (a `Whole` into any, a `HugeWhole` or `Decimal` into
+  `Int` and `Float`, where Python calls it invalid. On the heap, all three are a `Number`, never changed once made.
+  A number becomes a bigger type by itself where it always fits (an `Int` into any, a `HugeInt` or `Decimal` into
   a `HugeDecimal`), where it lands and beside another in maths; a number written out takes the type wanted, or the
   other side's (D119), exactly as written, refused with `~` or with more digits than a `Decimal` keeps. D127's
   operations, `abs`, `min`, `max`, `clamp`, `sqrt` and `lerp` as its table says, `places:` on decimals, `==` by
   amount. D126's conversions, with `too_big` and `not_a_number` as failures that `handles [ … ]` can name. A host
   passes them as `wax::big::Big`, `wax::decimal::Decimal` and `wax::decimal::HugeDecimal`. Their work is paid for
   before it's done, refused when the steps left can't pay, and a `HugeDecimal`'s exponent counts against the memory
-  cap, since lining two up writes its zeros out. A `HugeWhole` takes limits, whose edges are `Whole`s, a clamp making
-  a new number in place of the old, and units: a `Whole` with a unit widens beside one, and a change of unit
+  cap, since lining two up writes its zeros out. A `HugeInt` takes limits, whose edges are `Int`s, a clamp making
+  a new number in place of the old, and units: an `Int` with a unit widens beside one, and a change of unit
   multiplies by the exact whole factor. the whole lands where
-  it's used, so `sqrt(7.0 secs / ~1.1 secs)` and `Whole[max: 5] = 10 - 7` check as the whole, not each part.
+  it's used, so `sqrt(7.0 secs / ~1.1 secs)` and `Int[max: 5] = 10 - 7` check as the whole, not each part.
 
 ## How it's built (the building session's design)
 
@@ -405,7 +405,7 @@ The VM, and its optimizations (Building rule 5):
 - **The host's side:** a script's compiled form is kept by its doors and shared by every script loaded from the same
   text; plain numbers cross a door or a host call as their bare bits; a finished call's room is reused; a paused task
   is resumed where it sits.
-- **Checks kept** (D17, D18): every `Whole` operation is checked for overflow, every `Float` operation for infinity and
+- **Checks kept** (D17, D18): every `Int` operation is checked for overflow, every `Float` operation for infinity and
   NaN, every position for range. `bench/RESULTS.md` has what the float check costs, measured.
 - **Steps** (D14, proposal): one step per jump taken and per call, plus one per 64 units of bulk work.
 - **Memory** (D14, D50, proposal): Wax's own sizes, counted on every allocation and growth.
@@ -430,7 +430,7 @@ LuaJIT's interpreter (`luajit -joff`, running the Luau programs as they are):
   fast way to load many scripts.
 - **`fib` and the run loop.** Calls were LuaJIT's interpreter's strong point. Three things got `fib` from 49.9 ms to
   about 30 ms, each general: a call's value lands where it's wanted with no move after it, a call with one argument
-  written as a `Whole` plus a small number is one instruction, as is `ret a + b`; the loop hands its rarer
+  written as an `Int` plus a small number is one instruction, as is `ret a + b`; the loop hands its rarer
   instructions (dictionaries made or emptied, text's pieces, a list's length changing, door calls) to functions
   outside it; and only what nearly every instruction uses has a name of its own in the loop, so the processor keeps
   the instruction list and the frame's registers in its own registers. How the compiler lays the loop out still moves
@@ -626,20 +626,32 @@ Before, at 38b6848: Wax 1,580 ms, Luau's interpreter 1,277 (124%). By hand, the 
   made when first needed and kept out of line (21bfbee). Then D186's run at 43ddf69: Wax 1,086.86 ms against
   1,282.25, 85%, every goal met, the six rows within 1%. One message to the design session each time.
 
+## Plan from 2026-11-29, evening (seal opus claude): `Int` and `HugeInt` (D187, D188), then faster big numbers
+
+- [x] **C41. The renames.** Everything of mine says `Int`, `HugeInt`, `be.Int`, `be.HugeInt` and `not_an_int`: types,
+  instructions (`AddInt`, `IntToFloat`), messages ("an `Int`"), the Rust API (`Value::Int`), the C API (`WAX_INT`,
+  `WAX_HUGE_INT`, `wax_value_int`, and the `wax_arg` field `as.integer`, since `int` is a C keyword), `bench/`,
+  `fuzz/` and this file; prose says "integer" for the type's values. Plain English "whole" stays (the whole
+  expression, a number's whole part). The Unio translator still writes Unio's `Whole` and `be.Whole`, which Ralph
+  reads. All 35 tests pass three ways; fuzzer, Ralph and the C test pass.
+- [ ] **C42. The fixed set** of big-number benchmarks, with a baseline, before any arithmetic changes.
+- [ ] **C43. Faster big numbers,** profiled first.
+- [ ] **C44. The fixed set and `bench/RESULTS.md` re-run;** one message to the design session.
+
 ## Questions for the design session
 
 Sent 2026-11-25 (batch 1 of this session, 21 questions): all answered by D119 to D129 and built, and n-body's Normal
 program is rightly the one written with D62's direct changes.
 
 Batch 2, sent 2026-11-25 after C12 (C7 to C10's first three were answered by D130 to D132):
-- D108: a negative power of a `Whole` only known while running is a failed check (built), as D89 treats an empty
+- D108: a negative power of an `Int` only known while running is a failed check (built), as D89 treats an empty
   separator.
 - D107: `clamp` with `low:` above `high:` (stops). (D109's `atan2` of (0, 0) is answered by D133.)
 - D91 lists the declarations `///` goes on; a name made inside a block isn't among them (stops).
 - A comment after code inside an open bracket, as `foo(a, // the first`: D91 allows a comment line there (stops).
 - (Answered: D134 for the angle built-ins' units; D121's example was a slip, noted under it.)
-- A `Whole` with a unit becomes a `Float` only when its unit changes: `w: Float[unit: secs] = 2000 ms` passes but
-  `= 2 secs` is refused, as a plain `Whole` into a `Float` is (D16). Is that wanted, or should the second pass too?
+- An `Int` with a unit becomes a `Float` only when its unit changes: `w: Float[unit: secs] = 2000 ms` passes but
+  `= 2 secs` is refused, as a plain `Int` into a `Float` is (D16). Is that wanted, or should the second pass too?
 - (Answered: D149, maths measured with `to` is bracketed, built.)
 - Multiplying or dividing units into a unit with no written form, as `px * px` or a rate over a rate, and maths on
   points other than adding and subtracting a span (stop).
@@ -649,8 +661,8 @@ Batch 2, sent 2026-11-25 after C12 (C7 to C10's first three were answered by D13
 
 ## What Ralph can't compare yet
 
-Ralph has no `Float`, lists, `for each`, `.len`, dividing or the biggest `Whole`s built yet, so the comparison covers
-`Whole` maths and overflow, `Bool`, `Text`, `&`, `be.Text`, `be.Whole`, comparisons, logic, `if`, `while`, procedures
+Ralph has no `Float`, lists, `for each`, `.len`, dividing or the biggest `Int`s built yet, so the comparison covers
+`Int` maths and overflow, `Bool`, `Text`, `&`, `be.Text`, `be.Int`, comparisons, logic, `if`, `while`, procedures
 (with and without parameters), comments and `show_msg`. 2 of the 14 tests and every fuzzed script match. Wax's
 dialect alone has: comparing texts (D64), text by graphemes (D65, D66), `unused` parameters (D61), deeper changes
 (D62), and everything with records, `one_of`, `Dict` and failures.
@@ -662,15 +674,15 @@ the rework (names as numbers, trees in one block) that closing the rest needs.
 Batch 3, sent 2026-11-25 after C13 with the draft wordings:
 - How a whole-valued `Decimal` shows: built as D125 reads, with the places it keeps, so `d: Decimal = 3` shows `3`
   and `3.0` shows `3.0`, unlike a `Float`'s `3.0`.
-- Converting a `Float` to a `HugeWhole` or `HugeDecimal`: D126 lists neither (stops as not designed).
+- Converting a `Float` to a `HugeInt` or `HugeDecimal`: D126 lists neither (stops as not designed).
 - `be.Decimal` on text with more than 34 digits rounds them, as decimal128 does; a number written in the script with
   more is refused. A text whose number is past a `Decimal`'s range fails with `not_a_number`.
-- `be.Float` on a `HugeWhole`, `Decimal` or `HugeDecimal` past a `Float`'s range fails with `too_big` (D126 says only
+- `be.Float` on a `HugeInt`, `Decimal` or `HugeDecimal` past a `Float`'s range fails with `too_big` (D126 says only
   "to the nearest `Float`").
-- Units and limits on a `Decimal` or `HugeDecimal`: D115 gives them to a `HugeWhole`, and nothing says whether decimals
+- Units and limits on a `Decimal` or `HugeDecimal`: D115 gives them to a `HugeInt`, and nothing says whether decimals
   take them (stops).
-- A `HugeWhole` with a unit measured in a coarser one, as `450 cents in dollars`, which isn't whole: a `Whole` gives a
-  `Float` there, which a `HugeWhole` doesn't mix with (stops).
+- A `HugeInt` with a unit measured in a coarser one, as `450 cents in dollars`, which isn't an integer: an `Int` gives a
+  `Float` there, which a `HugeInt` doesn't mix with (stops).
 
 ## Not designed yet: every stop left in the code
 
@@ -681,13 +693,13 @@ Batch 3, sent 2026-11-25 after C13 with the draft wordings:
 - a `\r` that isn't right before a line break
 - a comment after code inside an open bracket
 - a `///` before a name made inside a block
-- a `Dict` key that isn't a `Text`, a `Whole` or a `Bool` (chapter 6: not decided)
+- a `Dict` key that isn't a `Text`, an `Int` or a `Bool` (chapter 6: not decided)
 - a handler used inside its own cases
 - maths on units whose answer's unit has no written form, as `px * px`, and maths on points beyond `±` a span
 - a `clamp` whose `low:` is more than its `high:` (it stops while running too)
-- converting a `Float` to a `HugeWhole` or a `HugeDecimal`, which D126 doesn't list
+- converting a `Float` to a `HugeInt` or a `HugeDecimal`, which D126 doesn't list
 - units and limits on a `Decimal` or `HugeDecimal`
-- a `HugeWhole` with a unit measured in a coarser unit, which isn't whole
+- a `HugeInt` with a unit measured in a coarser unit, which isn't an integer
 
 ## Not built yet
 
@@ -747,7 +759,7 @@ session's reviews (`design/wording-review-2026-11-26.md` and `-26b.md`) were bui
 2026-11-26)** differ from the list the first review read (384d500), as that review and D157, D158 and D115 changed
 them. The 29 marked **(new since the second review)** came after it, and were sent to the design session: refusals for
 what a type parameter's requirement doesn't allow, and the C API's host mistakes as the second review reworded them.
-`{…}` stands for what the message fills in; a `why:` held in a constant (as a `Whole`'s and a `Float`'s range) isn't
+`{…}` stands for what the message fills in; a `why:` held in a constant (as an `Int`'s and a `Float`'s range) isn't
 picked up by the script, so it doesn't show here.
 
 **`crates/wax/src/check/calls.rs`**
@@ -768,7 +780,7 @@ picked up by the script, so it doesn't show here.
 - refused: `{word}` takes a `Float`, but this is {found}
   - why: angles and `lerp` work on `Float`s; a number written with a point, as `2.0`, is a `Float`.
 - refused: `{word}` takes values of one type, but this is {right} and the first is {left}
-  - why: `Whole` and `Float` don't mix quietly: `be.Float(…)` turns a `Whole` into a `Float`.
+  - why: `Int` and `Float` don't mix quietly: `be.Float(…)` turns an `Int` into a `Float`.
 - refused: `{word}` takes an angle, but this is {found}
   - why: an angle is in `rads`, `degs` or `turns`, or a plain `Float` in radians.
 - refused: `{word}` takes values of one type, but this is {right} and the first is {left}
@@ -792,12 +804,12 @@ picked up by the script, so it doesn't show here.
 - refused: this call leaves out `{label}:`
   - why: a call writes every label its procedure declares, unless the label has a default.
 - refused: `{name}` takes {} argument{}, but this call gives {}
-- refused: `be` is narrowed by the type the value becomes, as in `be.Whole`
+- refused: `be` is narrowed by the type the value becomes, as in `be.Int`
   - why: `be.Type(value)` converts a value to a type.
 - refused: there's no conversion to `{target}` **(changed 2026-11-26)**
-  - why: `be` converts to `Text`, `Whole`, `Float`, `Bool`, `HugeWhole`, `Decimal` and `HugeDecimal`; other values are built as they're written.
+  - why: `be` converts to `Text`, `Int`, `Float`, `Bool`, `HugeInt`, `Decimal` and `HugeDecimal`; other values are built as they're written.
 - refused: there's no `{full}`
-  - why: `be`'s narrowings are `be.Text`, `be.Float`, `be.Whole`, `be.Bool`, `be.HugeWhole`, `be.Decimal`, `be.HugeDecimal`, `be.Decimal.shown` and `be.Decimal.nearest`, and `.floor`, `.trunc`, `.ceil`, `.nearest` and `.nearest.even` after `be.Whole` or `be.HugeWhole`.
+  - why: `be`'s narrowings are `be.Text`, `be.Float`, `be.Int`, `be.Bool`, `be.HugeInt`, `be.Decimal`, `be.HugeDecimal`, `be.Decimal.shown` and `be.Decimal.nearest`, and `.floor`, `.trunc`, `.ceil`, `.nearest` and `.nearest.even` after `be.Int` or `be.HugeInt`.
 - refused: there's no conversion from {found} to a `Bool` **(changed 2026-11-26)**
   - why: a number is compared, as `n not_eq 0`, for a `Bool`.
 - refused: this is already a `{target}`, so `be.{target}` does nothing **(changed 2026-11-26)**
@@ -805,13 +817,13 @@ picked up by the script, so it doesn't show here.
 - refused: there's no conversion from {written} to a `Bool` **(changed 2026-11-26)**
   - why: `be.Bool` reads `"true"` or `"false"` from text; a number is compared, as `n not_eq 0`, for a `Bool`.
 - refused: there's no conversion from {written} to a `Float`
-  - why: `be.Float` turns a `Whole` into a `Float`.
+  - why: `be.Float` turns an `Int` into a `Float`.
 - refused: `{full}` takes a `Float`, but this is {written}
   - why: `.floor`, `.trunc`, `.ceil`, `.nearest` and `.nearest.even` say how a `Float`'s fraction goes.
-- refused: `be.Whole` on a `Float` needs to say how the fraction goes **(changed 2026-11-26)**
-  - why: the ways are `be.Whole.floor`, `be.Whole.trunc`, `be.Whole.ceil`, `be.Whole.nearest` and `be.Whole.nearest.even`.
-- refused: there's no conversion from {written} to a `Whole`
-  - why: `be.Whole` reads a `Whole` from text, and turns a `Float` into one with `.floor`, `.trunc`, `.ceil`, `.nearest` or `.nearest.even`.
+- refused: `be.Int` on a `Float` needs to say how the fraction goes **(changed 2026-11-26)**
+  - why: the ways are `be.Int.floor`, `be.Int.trunc`, `be.Int.ceil`, `be.Int.nearest` and `be.Int.nearest.even`.
+- refused: there's no conversion from {written} to an `Int`
+  - why: `be.Int` reads an `Int` from text, and turns a `Float` into one with `.floor`, `.trunc`, `.ceil`, `.nearest` or `.nearest.even`.
 - not designed yet: calling `{}`, which changes its value, on something other than a variable isn't decided yet
 - not designed yet: `{}` changing its value and able to fail, which leaves the variable it's lent undecided isn't decided yet
 - refused: {found} has no method `has`
@@ -831,8 +843,8 @@ picked up by the script, so it doesn't show here.
 
 **`crates/wax/src/check/expressions.rs`**
 
-- refused: `{digits}` is too big for a `Whole`
-  - why: a `Whole` goes up to 9223372036854775807.
+- refused: `{digits}` is too big for an `Int`
+  - why: an `Int` goes up to 9223372036854775807.
 - refused: `_` is the value of what an `=` changes, and nothing is changed here **(changed 2026-11-26)**
   - why: on the right of an `=` that changes a variable, `_` is what's on the left, as `score = _ + 10`.
 - refused: a `{name}` is built with `[ ]`, naming every field
@@ -844,16 +856,16 @@ picked up by the script, so it doesn't show here.
 - refused: `.len.{}` is a text's length, but this is {found}
   - why: only a text's length comes in graphemes, code points and bytes.
 - refused: `[:]` can't say what the dictionary holds, so the variable's type has to be written
-  - why: a type is written where the value can't say it, as in `name: Dict<key: Text, value: Whole> = [:]`.
-- refused: `-{digits}` is too small for a `Whole`
-  - why: a `Whole` goes down to -9223372036854775808.
+  - why: a type is written where the value can't say it, as in `name: Dict<key: Text, value: Int> = [:]`.
+- refused: `-{digits}` is too small for an `Int`
+  - why: an `Int` goes down to -9223372036854775808.
 - refused: `?` hands a failure to a caller, and the top level has none
   - why: a failure at the top level is handled on the spot, with `??` or `otherwise`.
 - refused: `?` follows something that can't fail
   - why: `?` passes a failure up, so it goes after a call that can fail.
 - refused: a unit stands right after its number, as `2 secs`, or in a type, as `Float[unit: secs]`
   - why: a unit says what a number counts, so it goes with one.
-- refused: `places:` takes a whole number written out, but this is `{places}`
+- refused: `places:` takes an integer written out, but this is `{places}`
   - why: `places:` says how many digits a `Float` shows after its point, as `{speed, places: 2}`.
 - refused: `{{inside}}` measures in `{unit}`, which isn't a unit's name **(changed 2026-11-26)**
   - why: `to` in braces measures a variable in one of its group's units, as `{total to secs}`.
@@ -877,11 +889,11 @@ picked up by the script, so it doesn't show here.
   - why: every call writes `( )`, even with nothing inside.
 - refused: there's no variable `{name}` here
 - refused: {operator} takes {wanted}, but this is {found}
-- refused: {quoted} can't mix a `Whole` and a `Float`
-  - why: `Whole` and `Float` don't mix quietly: `be.Float(…)` turns a `Whole` into a `Float`, and a number written with a point, as `2.0`, is a `Float`.
+- refused: {quoted} can't mix an `Int` and a `Float`
+  - why: `Int` and `Float` don't mix quietly: `be.Float(…)` turns an `Int` into a `Float`, and a number written with a point, as `2.0`, is a `Float`.
 - refused: {quoted} has {left_text} on its left, but {right_text} on its right
-- refused: a `Whole` raised to a negative power isn't a whole number
-  - why: a `Whole`'s power is 0 or more; `be.Float(…)` gives `Float`s, whose powers can be negative.
+- refused: an `Int` raised to a negative power isn't an integer
+  - why: an `Int`'s power is 0 or more; `be.Float(…)` gives `Float`s, whose powers can be negative.
 - refused: `{path}` is a procedure, and a call writes `( )`
   - why: `( )` calls a procedure; `[ ]` holds or describes values.
 - refused: an item is reached with one of `pos:`, `offset:` or `key:`
@@ -913,7 +925,7 @@ picked up by the script, so it doesn't show here.
 - refused: `[]` can't say what the list holds, so the variable's type has to be written
   - why: a type is written where the value can't say it, as in `name: List<Text> = []`.
 - refused: `[all: value]` is only allowed where the length is known, as for an `Array`
-  - why: `[all: value]` takes its length from the type, as in `board: Array<Whole>[len: 64] = [all: 0]`.
+  - why: `[all: value]` takes its length from the type, as in `board: Array<Int>[len: 64] = [all: 0]`.
 - refused: the key {plain} is written twice in this dictionary
   - why: a dictionary holds one value for each key, so one of the two would vanish.
 - refused: this call gives nothing, so there's no value to stand in for
@@ -978,7 +990,7 @@ picked up by the script, so it doesn't show here.
 - not built yet: a generic procedure filled in with more than 10,000 sets of types isn't built yet
 - not built yet: a generic procedure filled in with types nested more than 100 deep, as one calling itself with a list of what it was given, isn't built yet
 - refused: this call can't work out what `{name}` stands for in `{}`
-  - why: a call works its types out from its arguments, or from where its result goes, as `top: Maybe<Whole> = first(scores)`; a type is written where nothing says it.
+  - why: a call works its types out from its arguments, or from where its result goes, as `top: Maybe<Int> = first(scores)`; a type is written where nothing says it.
 
 **`crates/wax/src/check/handlers.rs`**
 
@@ -1028,15 +1040,15 @@ picked up by the script, so it doesn't show here.
   - why: a ranged number's `min` is at most its `max`, so some value fits.
 - refused: `{name}` isn't an immutable top-level variable made from a number written out
   - why: a number's limits are known while loading: a number written there, or an immutable top-level variable made from one.
-- refused: this number's limit has to be a `HugeWhole`, written out **(changed 2026-11-26)**
+- refused: this number's limit has to be a `HugeInt`, written out **(changed 2026-11-26)**
   - why: a number's limits are known while loading, and are of its own type.
 - refused: this number's limit has to be {wanted}, written out **(changed 2026-11-26)**
   - why: a number's limits are known while loading, and are of its own type.
 - refused: this is {side} its type's `{word}: {shown}` **(changed 2026-11-26)**
   - why: a ranged number's `min:` and `max:` are hard limits, and one written past them never fits; `min.clamp:` and `max.clamp:` pull a value back instead.
-- refused: `{digits}` is too big for a `Whole`
-- refused: a type's setting is a whole number known while loading, never a calculation or a call
-  - why: a type's setting is a whole number written there, or an immutable top-level variable made from one, as `max_items = 10`.
+- refused: `{digits}` is too big for an `Int`
+- refused: a type's setting is an integer known while loading, never a calculation or a call
+  - why: a type's setting is an integer written there, or an immutable top-level variable made from one, as `max_items = 10`.
 - refused: `{name}` isn't one of this procedure's type parameters
   - why: a type parameter is declared in `< >` right after its procedure's name, as `proc first<?Item>[items: List<?Item>]`, and used inside that procedure.
 - refused: `{name}` is a type parameter, so it takes nothing in `< >` or `[ ]`
@@ -1047,9 +1059,9 @@ picked up by the script, so it doesn't show here.
 - refused: `{setting}` is written twice
 - refused: `{name}` holds one type, written without a label, as `List<Text>` **(changed 2026-11-26)**
   - why: a type that holds one type needs no label, since nothing can be mixed up.
-- refused: an `Array` says how many items it holds, as in `Array<Whole>[len: 64]`
+- refused: an `Array` says how many items it holds, as in `Array<Int>[len: 64]`
   - why: an array's length is part of its type.
-- refused: a `Dict` labels the two types it holds, `key:` and `value:`, as `Dict<key: Text, value: Whole>` **(changed 2026-11-26)**
+- refused: a `Dict` labels the two types it holds, `key:` and `value:`, as `Dict<key: Text, value: Int>` **(changed 2026-11-26)**
   - why: a type that holds more than one type labels each.
 - refused: there's no type named `{name}`
 - refused: a `Float` can't be a `Dict`'s key
@@ -1141,7 +1153,7 @@ picked up by the script, so it doesn't show here.
 - refused: `{kind}` leaves out what it holds, and the value doesn't show it
   - why: a written type leaves out only what its value shows, so this one writes it, as `{example}`.
 - refused: `Maybe.none` can't say what the `Maybe` holds, so the variable's type has to be written
-  - why: a type is written where the value can't say it, as in `name: Maybe<Whole> = Maybe.none`.
+  - why: a type is written where the value can't say it, as in `name: Maybe<Int> = Maybe.none`.
 - refused: this gives nothing, so there's no value for the variable
   - why: a procedure that gives nothing back can't be used as a value.
 - refused: `{name}` is being gone through by a `for_each`, so it can't change here **(changed 2026-11-26)**
@@ -1195,11 +1207,11 @@ picked up by the script, so it doesn't show here.
 - refused: {quoted} can't mix a `{left_type}` and a `{right_type}`
   - why: a number becomes a bigger type by itself only where it always fits; `be.` converts the other ways, and a `Float` mixes with none of these.
 - refused: `**` on a `{}` takes a whole power, but this is {found}
-  - why: a `HugeWhole`, `Decimal` or `HugeDecimal` is raised to a `Whole` power.
-- refused: a `HugeWhole` to a negative power isn't a whole number **(changed 2026-11-26)**
+  - why: a `HugeInt`, `Decimal` or `HugeDecimal` is raised to an `Int` power.
+- refused: a `HugeInt` to a negative power isn't an integer **(changed 2026-11-26)**
   - why: a negative power is one over the number, as `2 ** -3` is `1 / 8`; a `HugeDecimal` holds it when its digits end, as `0.125` does.
 - refused: there's no `{full}`
-  - why: `be.HugeWhole` takes `.floor`, `.trunc`, `.ceil`, `.nearest` and `.nearest.even` for a decimal, and `be.Decimal` takes `.shown` and `.nearest` for a `Float`.
+  - why: `be.HugeInt` takes `.floor`, `.trunc`, `.ceil`, `.nearest` and `.nearest.even` for a decimal, and `be.Decimal` takes `.shown` and `.nearest` for a `Float`.
 - refused: there's no conversion from {found} to a `{name}`
   - why: a number type converts from text and from the other number types.
 - refused: this is already a `{name}`, so `be.{name}` does nothing **(changed 2026-11-26)**
@@ -1209,14 +1221,14 @@ picked up by the script, so it doesn't show here.
   - why: `be.Decimal.shown` takes the number the `Float` shows, so `~0.1` gives `0.1`; `be.Decimal.nearest` takes the `Decimal` nearest the value it holds.
 - refused: `{full}` takes a `Float`, but this is a `{}`
   - why: `.shown` and `.nearest` say which `Decimal` a `Float` becomes.
-- refused: `be.HugeWhole` on a `{}` needs to say how the fraction goes **(changed 2026-11-26)**
-  - why: the ways are `be.HugeWhole.floor`, `.trunc`, `.ceil`, `.nearest` and `.nearest.even`.
+- refused: `be.HugeInt` on a `{}` needs to say how the fraction goes **(changed 2026-11-26)**
+  - why: the ways are `be.HugeInt.floor`, `.trunc`, `.ceil`, `.nearest` and `.nearest.even`.
 - refused: `{full}` rounds a fraction, and a `{}` has none
-  - why: `be.HugeWhole` converts a whole number or text with nothing to round.
-- refused: `be.Whole` on a `{source}` needs to say how the fraction goes **(changed 2026-11-26)**
-  - why: the ways are `be.Whole.floor`, `be.Whole.trunc`, `be.Whole.ceil`, `be.Whole.nearest` and `be.Whole.nearest.even`.
-- refused: `{full}` rounds a fraction, and a `HugeWhole` has none
-  - why: `be.Whole` converts a `HugeWhole`, failing with `too_big` when it doesn't fit.
+  - why: `be.HugeInt` converts an integer or text with nothing to round.
+- refused: `be.Int` on a `{source}` needs to say how the fraction goes **(changed 2026-11-26)**
+  - why: the ways are `be.Int.floor`, `be.Int.trunc`, `be.Int.ceil`, `be.Int.nearest` and `be.Int.nearest.even`.
+- refused: `{full}` rounds a fraction, and a `HugeInt` has none
+  - why: `be.Int` converts a `HugeInt`, failing with `too_big` when it doesn't fit.
 
 **`crates/wax/src/check/units.rs`**
 
@@ -1236,7 +1248,7 @@ picked up by the script, so it doesn't show here.
 - refused: a rate isn't a point
   - why: `.point` marks a place counted from a fixed one, as `px.point`; a rate, as `px per secs`, is an amount.
 - refused: this is {found}, but {wanted_text} goes here, and {why}
-  - why: units of one group convert by themselves only where nothing is lost: into a `Whole`, a finer unit; into a `Float`, any unit with a fixed size.
+  - why: units of one group convert by themselves only where nothing is lost: into an `Int`, a finer unit; into a `Float`, any unit with a fixed size.
 - refused: this plain number goes where `{unit_text}` is wanted
   - why: where something takes a unit, the number says it, so seconds and milliseconds, or degrees and radians, can't be mixed up.
 - refused: this has a unit, `{unit_text}`, where a plain number goes **(changed 2026-11-26)**
@@ -1245,13 +1257,13 @@ picked up by the script, so it doesn't show here.
   - why: `value to unit` gives the plain number a value with a unit is, as `total to secs`.
 - refused: a value in `{from_text}` isn't measured in `{to_text}`
   - why: only a unit of the value's own group measures it, and only one with a fixed size, which `frames` and `tiles` haven't.
-- not designed yet: a `HugeWhole` measured in a unit it isn't always a whole number of isn't decided yet
+- not designed yet: a `HugeInt` measured in a unit it isn't always an integer of isn't decided yet
 - refused: `{operator}` has {left_text} on its left, but {right_text} on its right
-  - why: units of different groups, as seconds and pixels, don't go together, and a `Whole` and a `Float` don't mix quietly.
+  - why: units of different groups, as seconds and pixels, don't go together, and an `Int` and a `Float` don't mix quietly.
 - refused: this can't be brought to the other side's unit for `{operator}`: {why}
   - why: units of one group combine where they convert exactly, in the finer unit.
-- refused: {quoted} can't mix a `Whole` and a `Float`
-  - why: `Whole` and `Float` don't mix quietly, units or not.
+- refused: {quoted} can't mix an `Int` and a `Float`
+  - why: `Int` and `Float` don't mix quietly, units or not.
 - not designed yet: {quoted} on these units, whose answer's unit has no written form, isn't decided yet
 - refused: `+` adds two points, and two places can't be added **(changed 2026-11-26)**
   - why: a point plus an amount is a point, and a point minus a point is the amount between them; two points aren't added.
@@ -1281,7 +1293,7 @@ picked up by the script, so it doesn't show here.
 - refused (at a door): the unit group `{name}` is declared twice, or is one of Wax's own
   - why: each unit group is declared once; `time`, `angle` and `distance` are Wax's own.
 - refused (at a door): the unit `{unit}` is listed twice in `{name}`
-- refused (at a door): `{unit}`'s size, `{size}`, isn't a whole number above 0 **(changed 2026-11-26)**
+- refused (at a door): `{unit}`'s size, `{size}`, isn't an integer above 0 **(changed 2026-11-26)**
 - refused (at a door): `{name}` needs exactly one unit marked `base`
 - refused (at a door): `{name}` takes {} values, but {} labels are given
   - why: each of a door's values has one label, or none.
@@ -1367,7 +1379,7 @@ picked up by the script, so it doesn't show here.
 - refused: the `{}` on line {} has no `end`
 - refused: this `end` closes `{}` on line {}, so its note is `\\ {}` (shown with a `fix:` line)
 - refused: a requirement holds only methods' first lines
-  - why: a requirement lists the methods a type meeting it has, as `proc score[item: ?Self] -> Whole`, each with no body.
+  - why: a requirement lists the methods a type meeting it has, as `proc score[item: ?Self] -> Int`, each with no body.
 - refused: a type parameter is written with `?` in front, as `?{}`
   - why: `?` marks a type that each call fills in, so it can't be mistaken for a real type.
 - refused: a procedure's parameters go in `[ ]`, not `( )`
@@ -1375,7 +1387,7 @@ picked up by the script, so it doesn't show here.
 - refused: a procedure that takes nothing has no `[ ]`: it's written `{written}`
   - why: `[ ]` describes the values a procedure takes, and this one takes none.
 - refused: the parameter `{}` has no type
-  - why: a procedure's header writes each parameter's type, as `amount: Whole`, or a group's, as `[hp, amount : Whole]`.
+  - why: a procedure's header writes each parameter's type, as `amount: Int`, or a group's, as `[hp, amount : Int]`.
 - refused: `labels` has one narrowing, `labels.any_order`
   - why: `labels.any_order [ … ]` lets a call write the labelled arguments in any order.
 - refused: a group is `group.handler`, a named set of handlers
@@ -1418,7 +1430,7 @@ picked up by the script, so it doesn't show here.
 
 **`crates/wax/src/vm/machine.rs`**
 
-- check failed: the result is too big for a `Whole`
+- check failed: the result is too big for an `Int`
 - check failed: this divides by zero
   - why: dividing by zero has no answer.
 - check failed: the result isn't a real number a `Float` can hold
@@ -1430,14 +1442,14 @@ picked up by the script, so it doesn't show here.
   - why: `?? crash` says the `Maybe` can't be `none` here, so the script stops when it is.
 - check failed: this value is {side} its type's `{word}: {}`
   - why: a ranged number's `min:` and `max:` are hard limits; `min.clamp:` and `max.clamp:` pull a value back instead.
-- check failed: this raises a `Whole` to a negative power
-  - why: a `Whole`'s power is 0 or more, since a negative one isn't a whole number; `be.Float(…)` gives `Float`s.
+- check failed: this raises an `Int` to a negative power
+  - why: an `Int`'s power is 0 or more, since a negative one isn't an integer; `be.Float(…)` gives `Float`s.
 - check failed: `{name}` takes a value from -1 to 1
   - why: no angle has a sine or cosine past 1 or below -1.
 - check failed: this splits a text by an empty text **(changed 2026-11-26)**
   - why: an empty text is never found between two pieces; `for_each` goes through a text's characters.
 - check failed: this division leaves a remainder
-  - why: `/` on two `Whole`s divides exactly; `div.floor` and `div.trunc` say how a fraction goes.
+  - why: `/` on two `Int`s divides exactly; `div.floor` and `div.trunc` say how a fraction goes.
 - check failed: a negative number has no square root
   - why: the square root of a negative number isn't a real number.
 - check failed: this range's step is 0
@@ -1451,10 +1463,10 @@ picked up by the script, so it doesn't show here.
   - why: a `Decimal` keeps 34 digits, up to almost 10 to the 6145; a `HugeDecimal` has no limit.
 - check failed: this has no exact decimal answer
   - why: a `HugeDecimal` is exact, so `/` and `sqrt` give the exact answer or stop; a `Decimal` rounds to 34 digits.
-- check failed: this raises a `HugeWhole` to a negative power
-  - why: a whole number's power is 0 or more, since a negative one isn't a whole number.
+- check failed: this raises a `HugeInt` to a negative power
+  - why: an integer's power is 0 or more, since a negative one isn't an integer.
 - check failed: this division leaves a remainder
-  - why: `/` on whole numbers gives the exact answer or stops; `div.floor` and `div.trunc` say how to round.
+  - why: `/` on integers gives the exact answer or stops; `div.floor` and `div.trunc` say how to round.
 - check failed: this value is {side} its type's `{word}: {edge_text}`
   - why: a ranged number's `min:` and `max:` are hard limits; `min.clamp:` and `max.clamp:` pull a value back instead.
 
@@ -1474,7 +1486,7 @@ picked up by the script, so it doesn't show here.
 - host mistake (C API): `{CALL}`: `args[{place}]` is {why} **(new since the second review)**
 - host mistake (C API): `wax_script_resume`: `value` is {why} **(new since the second review)**
 - host mistake (C API): `wax_value_text`: `text` isn't UTF-8 **(new since the second review)**
-- host mistake (C API): `wax_value_number`: `kind` is {kind}, but it makes only `WAX_HUGE_WHOLE`, `WAX_DECIMAL` or `WAX_HUGE_DECIMAL`; a plain number goes in a `wax_arg` itself **(new since the second review)**
+- host mistake (C API): `wax_value_number`: `kind` is {kind}, but it makes only `WAX_HUGE_INT`, `WAX_DECIMAL` or `WAX_HUGE_DECIMAL`; a plain number goes in a `wax_arg` itself **(new since the second review)**
 - host mistake (C API): `wax_value_number`: `{written}` isn't a number written as a script writes one **(new since the second review)**
 - host mistake (C API): `wax_value_list`: `items[{}]` is {why} **(new since the second review)**
 - host mistake (C API): `wax_value_maybe`: `inner` is {why} **(new since the second review)**
