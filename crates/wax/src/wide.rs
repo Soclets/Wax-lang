@@ -173,6 +173,78 @@ impl Wide {
         (Wide(quotient), remainder >> shift)
     }
 
+    /// `self ÷ divisor` and what's left, for a divisor above 0: Knuth's algorithm D on 64-bit limbs, each limb of the
+    /// quotient guessed through the divisor's top limb's reciprocal, so no `u128` is divided but one, once.
+    #[must_use]
+    pub fn divide_wide(self, divisor: u128) -> (Wide, u128) {
+        let shift = divisor.leading_zeros() % 64;
+        let normal = divisor << shift;
+        // The number shifted with it into five limbs.
+        let limbs = self.0;
+        let mut number = [0u64; 5];
+        for (index, &limb) in limbs.iter().enumerate() {
+            number[index] |= limb << shift;
+            if shift > 0 {
+                number[index + 1] |= limb >> (64 - shift);
+            }
+        }
+        let mut quotient = [0u64; 4];
+        if divisor >> 64 == 0 {
+            let divisor = normal as u64;
+            let reciprocal = (u128::MAX / u128::from(divisor) - (1 << 64)) as u64;
+            let mut remainder = number[4];
+            for index in (0..4).rev() {
+                let (digit, rest) = divide_two_by_one(remainder, number[index], divisor, reciprocal);
+                quotient[index] = digit;
+                remainder = rest;
+            }
+            return (Wide(quotient), u128::from(remainder >> shift));
+        }
+        let (top, low) = ((normal >> 64) as u64, normal as u64);
+        let reciprocal = (u128::MAX / u128::from(top) - (1 << 64)) as u64;
+        for place in (0..3).rev() {
+            let (high, middle) = (number[place + 2], number[place + 1]);
+            // The guess, at most two too big, from the top two limbs over the divisor's top limb.
+            let (mut guess, mut rest) = if high >= top {
+                let guess = u64::MAX;
+                (guess, ((u128::from(high) << 64) | u128::from(middle)) - u128::from(guess) * u128::from(top))
+            } else {
+                let (guess, rest) = divide_two_by_one(high, middle, top, reciprocal);
+                (guess, u128::from(rest))
+            };
+            while rest >> 64 == 0 && u128::from(guess) * u128::from(low) > ((rest << 64) | u128::from(number[place])) {
+                guess -= 1;
+                rest += u128::from(top);
+            }
+            // The guess times the divisor taken from the three limbs it's under.
+            let below = u128::from(guess) * u128::from(low);
+            let above = u128::from(guess) * u128::from(top) + (below >> 64);
+            let (first, borrow_first) = number[place].overflowing_sub(below as u64);
+            let (second, borrow_a) = number[place + 1].overflowing_sub(above as u64);
+            let (second, borrow_b) = second.overflowing_sub(u64::from(borrow_first));
+            let taken = (above >> 64) + u128::from(borrow_a) + u128::from(borrow_b);
+            let short = u128::from(number[place + 2]) < taken;
+            let third = u128::from(number[place + 2]).wrapping_sub(taken) as u64;
+            let (mut first, mut second, mut third) = (first, second, third);
+            if short {
+                // One too many: the divisor is added back.
+                guess -= 1;
+                let (sum, carry_first) = first.overflowing_add(low);
+                let (sum_second, carry_a) = second.overflowing_add(top);
+                let (sum_second, carry_b) = sum_second.overflowing_add(u64::from(carry_first));
+                first = sum;
+                second = sum_second;
+                third = third.wrapping_add(u64::from(carry_a) + u64::from(carry_b));
+            }
+            number[place] = first;
+            number[place + 1] = second;
+            number[place + 2] = third;
+            quotient[place] = guess;
+        }
+        let remainder = ((u128::from(number[1]) << 64) | u128::from(number[0])) >> shift;
+        (Wide(quotient), remainder)
+    }
+
     /// `self ÷ 10^power` and what's left, for a power up to 38, whose remainder fits a `u128`.
     #[must_use]
     pub fn divide_ten_to(self, power: u32) -> (Wide, u128) {
@@ -223,6 +295,32 @@ impl Wide {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Dividing by a `u128` gives what `Big`'s long division gives, for one- and two-limb divisors.
+    #[test]
+    fn dividing_by_a_u128_agrees_with_big_division() {
+        use crate::big::Big;
+        let as_big = |value: Wide| {
+            value.0.iter().rev().fold(Big::zero(), |total, &limb| total.shift_left(64).add(&Big::from_u64(limb)))
+        };
+        let mut seed = 7u64;
+        let mut next = || {
+            seed = seed.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1_442_695_040_888_963_407);
+            seed >> (seed % 60)
+        };
+        for _ in 0..20_000 {
+            let value = Wide([next(), next(), next(), next()]);
+            let divisor = (u128::from(next()) << (next() % 64)) | u128::from(next()) | 1;
+            let (quotient, remainder) = value.divide_wide(divisor);
+            let Some((expected_quotient, expected_remainder)) =
+                as_big(value).divide_truncating(&Big::from_u128(divisor))
+            else {
+                panic!("dividing by {divisor}");
+            };
+            assert_eq!(as_big(quotient), expected_quotient, "{value:?} / {divisor}");
+            assert_eq!(Big::from_u128(remainder), expected_remainder, "{value:?} % {divisor}");
+        }
+    }
 
     /// Dividing through a power of ten's reciprocal gives what dividing a `u128` gives, limb by limb.
     #[test]

@@ -111,8 +111,14 @@ fn add_digits(left: &[u32], right: &[u32]) -> Vec<u32> {
     let (long, short) = if left.len() >= right.len() { (left, right) } else { (right, left) };
     let mut out = Vec::with_capacity(long.len() + 1);
     let mut carry = 0u64;
-    for (index, &digit) in long.iter().enumerate() {
-        let sum = u64::from(digit) + u64::from(short.get(index).copied().unwrap_or(0)) + carry;
+    // The digits both have, then the rest of the longer one's.
+    for (&digit, &other) in long.iter().zip(short) {
+        let sum = u64::from(digit) + u64::from(other) + carry;
+        out.push(sum as u32);
+        carry = sum >> 32;
+    }
+    for &digit in long.get(short.len()..).unwrap_or(&[]) {
+        let sum = u64::from(digit) + carry;
         out.push(sum as u32);
         carry = sum >> 32;
     }
@@ -126,8 +132,9 @@ fn add_digits(left: &[u32], right: &[u32]) -> Vec<u32> {
 fn subtract_digits(left: &[u32], right: &[u32]) -> Vec<u32> {
     let mut out = Vec::with_capacity(left.len());
     let mut borrow = 0i64;
-    for (index, &digit) in left.iter().enumerate() {
-        let mut difference = i64::from(digit) - i64::from(right.get(index).copied().unwrap_or(0)) - borrow;
+    let others = right.iter().copied().chain(std::iter::repeat(0));
+    for (&digit, other) in left.iter().zip(others) {
+        let mut difference = i64::from(digit) - i64::from(other) - borrow;
         if difference < 0 {
             difference += 1 << 32;
             borrow = 1;
@@ -325,6 +332,9 @@ fn schoolbook_digits(left: &[u32], right: &[u32]) -> Vec<u32> {
     if left.is_empty() || right.is_empty() {
         return Vec::new();
     }
+    // A row for each of the shorter side's digits, each as long as the longer side: a long number times a short one
+    // is a few long rows, not many rows of a digit or two.
+    let (left, right) = if left.len() <= right.len() { (left, right) } else { (right, left) };
     let mut out = vec![0u32; left.len() + right.len()];
     for (i, &a) in left.iter().enumerate() {
         // Each row is added in from its own place, a pair of digits at a time with nothing to look up.
@@ -967,16 +977,17 @@ impl Big {
 
     /// Raised to a whole power.
     #[must_use]
-    pub fn power(&self, mut exponent: u64) -> Big {
-        let mut result = Big::from_u64(1);
-        let mut base = self.clone();
-        while exponent > 0 {
-            if exponent & 1 == 1 {
-                result = result.multiply(&base);
-            }
-            exponent >>= 1;
-            if exponent > 0 {
-                base = base.multiply(&base);
+    pub fn power(&self, exponent: u64) -> Big {
+        // From the exponent's top bit down: squared at each bit, and multiplied by the number itself where the bit
+        // is set, so a small number's power multiplies by one digit, not by its own growing squares.
+        if exponent == 0 {
+            return Big::from_u64(1);
+        }
+        let mut result = self.clone();
+        for bit in (0..exponent.ilog2()).rev() {
+            result = result.multiply(&result);
+            if (exponent >> bit) & 1 == 1 {
+                result = result.multiply(self);
             }
         }
         result

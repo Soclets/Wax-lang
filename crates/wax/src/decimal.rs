@@ -616,6 +616,12 @@ impl Decimal {
     ///
     /// `ByZero` or `TooBig`.
     pub fn divide(&self, other: &Decimal) -> Result<Decimal, NumberError> {
+        if !self.is_zero()
+            && !other.is_zero()
+            && let Some(quick) = divide_in_wide(self, other)
+        {
+            return Ok(quick);
+        }
         divide(&self.exact(), &other.exact())
     }
 
@@ -773,6 +779,30 @@ impl Decimal {
     pub fn to_text(&self) -> String {
         show(self.negative, &self.coefficient.to_string(), i64::from(self.exponent))
     }
+}
+
+/// `divide`, for two `Decimal`s neither of them zero, in 256-bit numbers, asking for no memory: the same quotient,
+/// worked out to the same digits and rounded the same way, or nothing for `divide` to take over when it leaves the
+/// range this works in.
+fn divide_in_wide(numerator: &Decimal, denominator: &Decimal) -> Option<Decimal> {
+    let digits_of = |value: u128| POWERS_OF_TEN.iter().position(|&power| power > value).unwrap_or(39) as u64;
+    let negative = numerator.negative != denominator.negative;
+    let preferred = i64::from(numerator.exponent) - i64::from(denominator.exponent);
+    // Enough digits that the quotient has at least 35, one past those kept, as `divide` takes.
+    let shift = (DIGITS + 1 + digits_of(denominator.coefficient)).saturating_sub(digits_of(numerator.coefficient));
+    let scaled = Wide::from_u128(numerator.coefficient).times_ten_to(shift as u32)?;
+    let (quotient, remainder) = scaled.divide_wide(denominator.coefficient);
+    let mut exponent = preferred - shift as i64;
+    if remainder == 0 {
+        // Exact: trailing zeros trimmed towards the preferred exponent, as `HugeDecimal::trimmed` does.
+        let mut quotient = quotient.to_u128()?;
+        while exponent < preferred && quotient % 10 == 0 {
+            quotient /= 10;
+            exponent += 1;
+        }
+        return round_wide(negative, Wide::from_u128(quotient), exponent);
+    }
+    round_wide_sticky(negative, quotient, exponent, true)
 }
 
 /// `numerator / denominator`, exact values, as a `Decimal`.
@@ -970,6 +1000,12 @@ impl From<PackedDecimal> for Decimal {
 /// `round` for a magnitude of up to 256 bits, with nothing allocated: nothing when the answer would be near the ends
 /// of a `Decimal`'s exponents, where `round` takes over.
 fn round_wide(negative: bool, magnitude: Wide, exponent: i64) -> Option<Decimal> {
+    round_wide_sticky(negative, magnitude, exponent, false)
+}
+
+/// `round_wide`, where `sticky` says the value is a little more than `magnitude × 10^exponent`, which then has more
+/// than 34 digits, as `round` takes it.
+fn round_wide_sticky(negative: bool, magnitude: Wide, exponent: i64, sticky: bool) -> Option<Decimal> {
     let dropped = magnitude.digits().saturating_sub(DIGITS as u32);
     let mut exponent = exponent + i64::from(dropped);
     if dropped > 38 || !(EXPONENT_MIN..=EXPONENT_MAX).contains(&exponent) {
@@ -984,7 +1020,7 @@ fn round_wide(negative: bool, magnitude: Wide, exponent: i64) -> Option<Decimal>
     let divisor = *POWERS_OF_TEN.get(dropped as usize)?;
     // Both are below 10^38, so twice the remainder fits a `u128`.
     let twice = remainder * 2;
-    if twice > divisor || (twice == divisor && coefficient % 2 == 1) {
+    if twice > divisor || (twice == divisor && (sticky || coefficient % 2 == 1)) {
         coefficient += 1;
         if coefficient == POWERS_OF_TEN[DIGITS as usize] {
             // Rounding up made 10^34, which is 10^33 one place up.
@@ -1048,6 +1084,40 @@ fn round(negative: bool, magnitude: Big, exponent: i64, sticky: bool) -> Result<
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// trace: D50, D116. Dividing in 256-bit numbers, when it gives an answer, gives the one the exact way does,
+    /// over many sizes, exponents and signs, exact quotients included.
+    #[test]
+    fn dividing_in_wide_is_dividing_exactly() {
+        let mut seed = 2024u64;
+        let mut next = || {
+            seed = seed.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1_442_695_040_888_963_407);
+            seed
+        };
+        let mut quick = 0;
+        for round in 0..20_000 {
+            let random = |next: &mut dyn FnMut() -> u64| {
+                let digits = 1 + next() % 34;
+                let coefficient = (u128::from(next()) << 64 | u128::from(next())) % POWERS_OF_TEN[digits as usize];
+                Decimal {
+                    negative: next().is_multiple_of(2),
+                    coefficient: coefficient.max(1),
+                    exponent: (next() % 40) as i32 - 20,
+                }
+            };
+            let top = random(&mut next);
+            let mut bottom = random(&mut next);
+            if round % 4 == 0 {
+                // A divisor that divides exactly: a factor of the numerator.
+                bottom.coefficient = [1, 2, 4, 5, 8, 25, 125][round % 7];
+            }
+            if let Some(found) = divide_in_wide(&top, &bottom) {
+                quick += 1;
+                assert_eq!(Ok(found), divide(&top.exact(), &bottom.exact()), "{top:?} / {bottom:?}");
+            }
+        }
+        assert!(quick > 19_000, "{quick} divided in 256 bits");
+    }
 
     /// trace: D50, D127. A power worked out in 256-bit bounds, when it gives one, is the exactly worked out power
     /// rounded once, over many bases and powers.
