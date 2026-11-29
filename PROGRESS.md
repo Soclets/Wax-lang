@@ -593,6 +593,32 @@ a plain case on one side; about a third in the system's allocator (new case valu
 1]` each day, the 10,000 cell lists made daily, and this macOS's allocator reading the clock); about 7% copying a
 person's record before a field of it is set while `person = town[pos: i]` still holds it (copy-on-write).
 
+## Plan from 2026-11-29, later still (seal opus claude): speed on the pandemic simulator
+
+Before, at 38b6848: Wax 1,580 ms, Luau's interpreter 1,277 (124%). By hand, the same machine, means of 5 runs.
+
+- [x] **C37. Comparing a `one_of`'s cases** (6f91cf1). A third of the time was `eq` and `not_eq` on a person's state:
+  `show.rs`'s `equal` put its first pair in a heap `Vec`, a trip to the system's allocator for every comparison. The
+  first pair is now compared outside the list. Against a case written out with nothing inside, as `State.healthy`,
+  `EqualCase` compares the bits, since such a case is always `PLAIN_CASE` and its number (the compiler and crossing
+  both make it so), adding the one unit of work the general comparison counts, so steps are unchanged (test
+  `d95_comparing_with_a_case_that_carries_nothing_counts_as_the_general_comparison`). 1.57 to 1.28 s.
+- [x] **C38. Fewer trips to the allocator** (5147c84). Freed rooms of 1 to 8 slots are kept, 16 of each size (about
+  4.6 KB a script at most, outside the cap, as the spare texts and number boxes are), and reused by records, cases,
+  written-out lists, a list's growth to a small room, and copies; each kept room is exactly the room a new one would
+  get, so every charge and refund is the same (test `d14_kept_room_is_charged_as_new_room_would_be`). A copy now adds
+  its holders straight from itself, not from a list made for it. The work is out of the run loop (`slots_holding`,
+  `grow_list`), since in it `fib` was 3 to 7% slower. More kept rooms bought nothing. 1.28 to 1.18 s.
+- [x] **C39. The copy before setting a field: built, measured, off, a proposal.** A name holding a list or record
+  that's never read again from a statement on lets its value go just before the first statement that may change
+  something (`plan_early_releases`), its register left holding a plain case so freeing it again does nothing. It
+  covers `person = town[pos: i]` in each way through `progress` but one, where `person.health` is read after
+  `town[pos: i].state` is set. Measured 1.17 to 1.07 s, same answer, tests and 60,000 fuzzed scripts clean. **Off**,
+  behind `--cfg wax_measure_early_releases`: a skipped copy is bulk work not counted as steps (one step per 64 items)
+  and memory not charged, so a script could run out of steps or memory later than it does now, and this job's rule
+  is that both count exactly as before. Sent to the design session as a proposal.
+- [ ] **C40. `bench/RESULTS.md` re-run,** one message to the design session.
+
 ## Questions for the design session
 
 Sent 2026-11-25 (batch 1 of this session, 21 questions): all answered by D119 to D129 and built, and n-body's Normal

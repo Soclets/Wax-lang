@@ -67,6 +67,9 @@ struct Function {
     /// Pairs of names known to hold different numbers here, as a `for j from i + 1 …` makes `i`
     /// and `j`: items reached with one are never the item reached with the other.
     distinct: Vec<(VariableId, VariableId)>,
+    /// Names holding a list or record that are never read again from a statement on, by that statement's address:
+    /// the name lets its value go just before it, so a value changed there isn't copied for a name that's done.
+    early_releases: HashMap<usize, Vec<VariableId>>,
 }
 
 /// How float operations are joined into one instruction: the shape, the operations in the order they run, the sides
@@ -836,6 +839,7 @@ impl<'p> Compiler<'p> {
                 self.function.takeovers.insert(*variable, *parameter);
             }
         }
+        self.plan_early_releases(&procedure.body);
         self.block(&procedure.body);
         self.place = procedure.end_place;
         if matches!(self.kind(procedure.result), Type::Nothing) {
@@ -882,6 +886,7 @@ impl<'p> Compiler<'p> {
                 self.flush_views();
             }
             self.function.views_on = plain;
+            self.release_early(statement);
             self.statement(statement);
             self.function.views_on = false;
             // The registers of the views still in use stay taken.
@@ -897,6 +902,46 @@ impl<'p> Compiler<'p> {
             self.release_from(held_mark);
         }
         self.function.next = register_mark;
+    }
+
+    /// Works out where a procedure's names let their values go early, when that's built in (`EARLY_RELEASES`).
+    fn plan_early_releases(&mut self, body: &[Statement]) {
+        if self.plain || !EARLY_RELEASES {
+            return;
+        }
+        let mut early = HashMap::new();
+        let candidate = |variable: VariableId, value: &Expression| {
+            self.is_reference(value.type_id)
+                && !matches!(self.kind(value.type_id), Type::Text)
+                && self.keeps_in_registers(variable).is_none()
+                && !self.globals.contains_key(&variable)
+                && !self.function.takeovers.contains_key(&variable)
+        };
+        plan_early_releases(body, &candidate, &mut early);
+        self.function.early_releases = early;
+    }
+
+    /// trace: D15. Lets go of the values of names never read again from this statement on: each name's register
+    /// then holds a plain case, which holds nothing, so freeing it again at the end of its block does nothing, and a
+    /// value it shared, changed here, has one holder fewer and needn't be copied.
+    fn release_early(&mut self, statement: &Statement) {
+        let Some(names) = self.function.early_releases.get(&std::ptr::from_ref(statement).addr()) else { return };
+        let registers: Vec<Register> = names
+            .iter()
+            .filter_map(|name| match self.function.locations.get(name) {
+                Some(&Location::Register(register))
+                    if self.function.held.contains(&register) && !self.function.texts.contains(&register) =>
+                {
+                    Some(register)
+                }
+                _ => None,
+            })
+            .collect();
+        self.place = statement.place;
+        for register in registers {
+            self.emit(Instruction::Release { register });
+            self.emit(Instruction::LoadPlainCase { to: register, case: 0 });
+        }
     }
 
     fn location(&mut self, variable: VariableId) -> Location {
@@ -3684,6 +3729,116 @@ fn inside_uses(path: &Inside, variable: VariableId) -> bool {
             PathStep::Item { index, .. } => expression_uses(index, variable),
             PathStep::Field(_) => false,
         })
+}
+
+/// trace: D14, D15. Whether names never read again let their values go early, so a value changed through another
+/// name isn't copied first. Off unless built with `--cfg wax_measure_early_releases`, for measuring only: a copy
+/// skipped is bulk work not counted and memory not charged, so a script could stop out of steps or memory later than
+/// it does now, which is the design session's to decide (PROGRESS.md, C39).
+const EARLY_RELEASES: bool = cfg!(wax_measure_early_releases);
+
+/// trace: D15. Finds, for every name `candidate` accepts that a statement makes, where it can let its value go: the
+/// first statement that changes something, from the point after which nothing reads or changes the name, in the
+/// name's own block, and in the branches of an `if` or a `match` that's the last to use it. Never inside a loop that
+/// uses it, since a later time round would read it.
+fn plan_early_releases(
+    block: &[Statement],
+    candidate: &dyn Fn(VariableId, &Expression) -> bool,
+    out: &mut HashMap<usize, Vec<VariableId>>,
+) {
+    for (position, statement) in block.iter().enumerate() {
+        if let StatementKind::Make { variable, value } = &statement.kind
+            && candidate(*variable, value)
+        {
+            release_points(block.get(position + 1..).unwrap_or(&[]), *variable, out);
+        }
+        for inner in inner_blocks(statement) {
+            plan_early_releases(inner, candidate, out);
+        }
+    }
+}
+
+/// Marks where `variable` lets go in `rest`, statements after which, and after the block they're in, nothing uses
+/// it. Letting go twice on one way through is harmless, as the second frees a plain case.
+fn release_points(rest: &[Statement], variable: VariableId, out: &mut HashMap<usize, Vec<VariableId>>) {
+    let unused_from =
+        (0..=rest.len()).find(|&from| !block_uses(rest.get(from..).unwrap_or(&[]), variable)).unwrap_or(rest.len());
+    first_changes(rest.get(unused_from..).unwrap_or(&[]), variable, out);
+    // The last statement to use it: within an `if` or a `match`, each way through may be done with it sooner.
+    let Some(last) = unused_from.checked_sub(1).and_then(|last| rest.get(last)) else { return };
+    match &last.kind {
+        StatementKind::If { branches, otherwise } => {
+            for (_, body) in branches {
+                release_points(body, variable, out);
+            }
+            if let Some(body) = otherwise {
+                release_points(body, variable, out);
+            }
+        }
+        StatementKind::Match { arms, .. } => {
+            for arm in arms {
+                release_points(&arm.body, variable, out);
+            }
+        }
+        _ => {}
+    }
+}
+
+/// Marks the first statement of `statements`, none of which uses `variable`, that may change a value: one that
+/// changes something, or a loop, or, within each way through an `if` or a `match`, the first such statement there.
+fn first_changes(statements: &[Statement], variable: VariableId, out: &mut HashMap<usize, Vec<VariableId>>) {
+    for statement in statements {
+        match &statement.kind {
+            StatementKind::If { branches, otherwise } => {
+                for (_, body) in branches {
+                    first_changes(body, variable, out);
+                }
+                if let Some(body) = otherwise {
+                    first_changes(body, variable, out);
+                }
+            }
+            StatementKind::Match { arms, .. } => {
+                for arm in arms {
+                    first_changes(&arm.body, variable, out);
+                }
+            }
+            StatementKind::While { .. } | StatementKind::ForRange { .. } | StatementKind::ForEach { .. } => {}
+            _ if changes_something(statement) => {}
+            _ => continue,
+        }
+        if !matches!(statement.kind, StatementKind::If { .. } | StatementKind::Match { .. }) {
+            out.entry(std::ptr::from_ref(statement).addr()).or_default().push(variable);
+        }
+        return;
+    }
+}
+
+/// Whether a statement changes a name's value, or a part of it, which may copy a value that's shared.
+fn changes_something(statement: &Statement) -> bool {
+    matches!(
+        statement.kind,
+        StatementKind::Inside { .. }
+            | StatementKind::SetField { .. }
+            | StatementKind::SetItem { .. }
+            | StatementKind::SetKey { .. }
+            | StatementKind::Evaluate(_)
+    )
+}
+
+/// The blocks directly inside a statement.
+fn inner_blocks(statement: &Statement) -> Vec<&[Statement]> {
+    match &statement.kind {
+        StatementKind::If { branches, otherwise } => {
+            branches.iter().map(|(_, body)| body.as_slice()).chain(otherwise.as_deref()).collect()
+        }
+        StatementKind::While { body, .. }
+        | StatementKind::ForRange { body, .. }
+        | StatementKind::ForEach { body, .. } => {
+            vec![body.as_slice()]
+        }
+        StatementKind::Match { arms, .. } => arms.iter().map(|arm| arm.body.as_slice()).collect(),
+        _ => Vec::new(),
+    }
 }
 
 /// Whether any statement of a block reads or changes a name.
