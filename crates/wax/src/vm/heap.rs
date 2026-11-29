@@ -102,8 +102,10 @@ pub struct Heap {
     /// Freed records', cases' and lists' room, emptied, by how many slots it has room for, from 1 to
     /// `POOLED_SLOTS`: the next small value made reuses it, so making and freeing small values in a loop doesn't go
     /// to the system for memory each time. Each has exactly the room a new one would be given, so what a value is
-    /// charged and refunded against the memory cap is the same either way (D14).
-    spare_slots: [Vec<Vec<u64>>; POOLED_SLOTS],
+    /// charged and refunded against the memory cap is the same either way (D14). Made when a script first frees a
+    /// small value, so making a script costs nothing more, and kept apart from the heap, whose own size and layout
+    /// the run loop's speed turned out to depend on.
+    spare_slots: Option<Box<[Vec<Vec<u64>>; POOLED_SLOTS]>>,
 }
 
 /// What a copy holds that its original held: nothing, the values listed, or what's in the copy itself.
@@ -129,6 +131,7 @@ impl Heap {
 
     /// An empty `Vec` with room for exactly `room` slots: a kept one when there is one, or a new one.
     #[must_use]
+    #[inline(never)]
     pub fn slots(&mut self, room: usize) -> Vec<u64> {
         if let Some(slots) = self.kept_slots(room) {
             return slots;
@@ -169,13 +172,20 @@ impl Heap {
     }
 
     /// A kept empty `Vec` with room for exactly `room` slots, when there is one.
+    #[inline(never)]
     pub fn kept_slots(&mut self, room: usize) -> Option<Vec<u64>> {
-        room.checked_sub(1).and_then(|size| self.spare_slots.get_mut(size)).and_then(Vec::pop)
+        let kept = self.spare_slots.as_mut()?;
+        room.checked_sub(1).and_then(|size| kept.get_mut(size)).and_then(Vec::pop)
     }
 
     /// Keeps a freed value's room for reuse, when it's small and there's space to keep it.
+    #[inline(never)]
     pub fn keep_slots(&mut self, mut slots: Vec<u64>) {
-        if let Some(kept) = slots.capacity().checked_sub(1).and_then(|size| self.spare_slots.get_mut(size))
+        if !(1..=POOLED_SLOTS).contains(&slots.capacity()) {
+            return;
+        }
+        let pool = self.spare_slots.get_or_insert_with(Box::default);
+        if let Some(kept) = slots.capacity().checked_sub(1).and_then(|size| pool.get_mut(size))
             && kept.len() < SPARE_ROOMS
         {
             slots.clear();
