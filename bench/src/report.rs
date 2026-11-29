@@ -177,6 +177,9 @@ const NUMBER_BENCHMARKS: [NumberBenchmark; 7] = [
     },
 ];
 
+/// trace: D184. How many days the pandemic simulator runs for each germ.
+const PANDEMIC_DAYS: i64 = 200;
+
 /// The patrol benchmark's sizes: the Normal run, and the Purpose run, which isolates pausing in one script.
 const PATROL: (usize, usize) = (1000, 100);
 const PATROL_PURPOSE: (usize, usize) = (1, 1_000_000);
@@ -356,9 +359,16 @@ impl Report {
     }
 
     fn other_row(&self, engine: &Engine, program: &Path, argument: i64) -> Result<Measured, String> {
+        self.driven_row(engine, program, argument, "driver")
+    }
+
+    /// A program run by the driver `bench/drivers/DRIVER.EXTENSION`, which plays the host's part. The pandemic
+    /// simulator's driver is handed the germs, written from the same table Wax's door gives (D184).
+    fn driven_row(&self, engine: &Engine, program: &Path, argument: i64, driver: &str) -> Result<Measured, String> {
         let source = std::fs::read_to_string(program).map_err(|_| format!("`{}` can't be read", program.display()))?;
-        let driver = std::fs::read_to_string(self.root.join(format!("bench/drivers/driver.{}", engine.extension)))
+        let driver = std::fs::read_to_string(self.root.join(format!("bench/drivers/{driver}.{}", engine.extension)))
             .map_err(|_| "the driver can't be read".to_owned())?
+            .replace("GERMS", &crate::luau_germs())
             .replace("ARGUMENT", &argument.to_string())
             .replace("WARMUPS", &engine.warmups.to_string())
             .replace("RUNS", &self.runs.to_string());
@@ -543,6 +553,144 @@ impl Report {
         let _ = writeln!(self.out, "|---|---|---|---|---|---|---|---|---|---|");
         for kind in ["Purpose", "Normal", "Ceil"] {
             self.kind(benchmark, kind);
+        }
+    }
+
+    /// trace: D184. The pandemic simulator, Normal against Normal, with no goal: Wax with its germs' door, and the
+    /// engines that run the Luau program as it is. Every day's counts are checked against the answer written in
+    /// `bench/programs/pandemic.answer.txt` before any time is written (D58).
+    #[allow(clippy::too_many_lines)] // the benchmark's germs, epidemics and rows, in the order they're read
+    fn pandemic(&mut self) {
+        let _ = writeln!(self.out, "\n## The pandemic simulator (D184), Normal, with no goal\n");
+        let _ = writeln!(
+            self.out,
+            "Tests: records, `match`, lists of lists, a door, random numbers and small float maths, together, as a \
+             game's scripts mix them. A town of {} people, made from a seed, lives through {PANDEMIC_DAYS} days of each \
+             of three germs. Each day people move on a 100 by 100 grid, the infected may pass the germ to people in \
+             their own and the eight cells around, at odds from its catchiness and the other person's immune \
+             system; the sick recover or get worse by their health, and may die by its deadliness, their health and \
+             their age; and immunity fades. The random numbers are the script's own, the same generator in both \
+             languages (Park and Miller's), so every engine plays the same epidemics. The answer is each day's count \
+             of healthy, infected, recovered and dead, all 600 days checked. D184 sets no goal: Luau's interpreter is \
+             the yardstick, and the rows are shown for reference. The Luau program runs on LuaJIT as it is; there's \
+             no JavaScript or Java version.\n",
+            grouped(10_000)
+        );
+        let _ = writeln!(
+            self.out,
+            "The germs, handed over by the host, through a door for Wax and by the driver for Luau:\n"
+        );
+        let _ = writeln!(self.out, "| Germ | Catchiness | Days before symptoms | Deadliness | Days immunity lasts |");
+        let _ = writeln!(self.out, "|---|---|---|---|---|");
+        for germ in crate::germs() {
+            let _ = writeln!(
+                self.out,
+                "| {} | {:?} | {} | {:?} | {} |",
+                germ.name, germ.catchiness, germ.days_before_symptoms, germ.deadliness, germ.immunity_days
+            );
+        }
+        let answer = std::fs::read_to_string(self.root.join("bench/programs/pandemic.answer.txt")).unwrap_or_default();
+        let _ = writeln!(self.out, "\nHow each epidemic plays out, from the checked answer:\n");
+        let _ = writeln!(
+            self.out,
+            "| Germ | Most infected at once | Infected on days 50, 100, 150, 200 | Healthy, recovered and dead on day 200 |"
+        );
+        let _ = writeln!(self.out, "|---|---|---|---|");
+        for germ in crate::germs() {
+            let days: Vec<Vec<u64>> = answer
+                .lines()
+                .filter_map(|line| line.strip_prefix(&format!("{} ", germ.name)))
+                .map(|rest| rest.split(' ').filter_map(|number| number.parse().ok()).collect())
+                .collect();
+            let peak = days.iter().max_by_key(|day| (day.get(2).copied(), std::cmp::Reverse(day.first().copied())));
+            let on = |day: usize, column: usize| {
+                days.get(day - 1).and_then(|counts| counts.get(column)).map_or_else(|| "?".to_owned(), |n| grouped(*n))
+            };
+            let _ = writeln!(
+                self.out,
+                "| {} | {} on day {} | {}, {}, {}, {} | {}, {}, {} |",
+                germ.name,
+                peak.and_then(|day| day.get(2)).map_or_else(|| "?".to_owned(), |n| grouped(*n)),
+                peak.and_then(|day| day.first()).map_or_else(|| "?".to_owned(), ToString::to_string),
+                on(50, 2),
+                on(100, 2),
+                on(150, 2),
+                on(200, 2),
+                on(200, 1),
+                on(200, 3),
+                on(200, 4),
+            );
+        }
+        let wanted = answer.lines().fold(String::new(), |mut wanted, line| {
+            let _ = write!(wanted, "{line}; ");
+            wanted
+        });
+        let _ = writeln!(self.out);
+        let _ = writeln!(
+            self.out,
+            "| Engine | Kind | Mean | Deviation | Least | First run | Peak memory | Program | Load | Notes |"
+        );
+        let _ = writeln!(self.out, "|---|---|---|---|---|---|---|---|---|---|");
+        let mut rows: Vec<(String, Measured, u64, String, String)> = Vec::new();
+        if let Some(program) = self.program("pandemic", "normal", "wax") {
+            let size = std::fs::metadata(&program).map_or(0, |metadata| metadata.len());
+            let arguments = [
+                "pandemic".to_owned(),
+                program.display().to_string(),
+                PANDEMIC_DAYS.to_string(),
+                "2".to_owned(),
+                self.runs.to_string(),
+            ];
+            match measure(&self.wax, &arguments) {
+                Ok(measured) => {
+                    let warm = measured.numbers.get("load_warm").copied().unwrap_or(0.0);
+                    let cold = measured.numbers.get("load").copied().unwrap_or(0.0);
+                    let whole = Self::cold_load(&self.wax, &["pandemic"], &program)
+                        .map_or_else(String::new, |wall| format!("; {} as a whole process", seconds(wall)));
+                    let load = format!("{} cold, {} warm{whole}", seconds(cold), seconds(warm));
+                    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)] // a count of bytes
+                    let counted = measured.numbers.get("memory").map_or(0, |memory| *memory as u64);
+                    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)] // a count of bytes
+                    let code = measured.numbers.get("code").map_or(0, |code| *code as u64);
+                    let note = format!("{} counted by Wax; {} compiled", bytes(counted), bytes(code));
+                    rows.push(("Wax".to_owned(), measured, size, load, note));
+                }
+                Err(why) => self.problems.push(format!("pandemic on Wax: {why}")),
+            }
+        }
+        for engine in ENGINES.iter().filter(|engine| engine.extension == "luau") {
+            let Some(program) = self.program("pandemic", "normal", engine.extension) else { continue };
+            let size = std::fs::metadata(&program).map_or(0, |metadata| metadata.len());
+            match self.driven_row(engine, &program, PANDEMIC_DAYS, "pandemic") {
+                Ok(measured) => {
+                    let load = Self::cold_load(engine.program, engine.flags, &program)
+                        .map_or_else(|| "?".to_owned(), |wall| format!("{} as a whole process", seconds(wall)));
+                    rows.push((engine.name.to_owned(), measured, size, load, String::new()));
+                }
+                Err(why) => self.problems.push(format!("pandemic on {}: {why}", engine.name)),
+            }
+        }
+        for (engine, measured, size, load, note) in rows {
+            if !answer.is_empty() && measured.result == wanted {
+                self.normal.insert(("pandemic".to_owned(), engine.clone()), mean(&measured.times));
+                self.row(&engine, "Normal", &measured, size, &load, &note);
+            } else {
+                let differs = wanted
+                    .split("; ")
+                    .zip(measured.result.split("; "))
+                    .find(|(right, given)| right != given)
+                    .map_or_else(String::new, |(right, given)| format!("`{given}` where `{right}` is right"));
+                let _ = writeln!(self.out, "| {engine} | Normal | **wrong answer**: {differs} | | | | | | | |");
+                self.problems.push(format!("pandemic on {engine} gave a wrong answer"));
+            }
+        }
+        let time = |engine: &str| self.normal.get(&("pandemic".to_owned(), engine.to_owned())).copied();
+        if let (Some(wax), Some(luau)) = (time("Wax"), time("Luau (interpreter)")) {
+            let _ = writeln!(
+                self.out,
+                "\nWax takes {} of Luau's interpreter's time here, for reference: D184 sets no goal.",
+                share(wax / luau)
+            );
         }
     }
 
@@ -1175,6 +1323,9 @@ pub fn report(options: &[&str]) -> Result<String, String> {
             report.benchmark(benchmark);
         }
     }
+    if only.as_deref().is_none_or(|only| only == "pandemic") {
+        report.pandemic();
+    }
     if only.as_deref().is_none_or(|only| only == "patrol") {
         report.patrol();
     }
@@ -1196,7 +1347,7 @@ pub fn report(options: &[&str]) -> Result<String, String> {
     let _ = writeln!(text, "# Wax's benchmark results\n");
     let _ = writeln!(
         text,
-        "Written by `wax-bench report` (see `bench/run.sh`). The benchmarks are D57's, run by D58's rules: every \
+        "Written by `wax-bench report` (see `bench/run.sh`). The benchmarks are D57's and D184's, run by D58's rules: every \
          benchmark in every kind, every number saying its kind, and every answer checked before its time counts.\n"
     );
     let _ = writeln!(text, "## Setup\n");
