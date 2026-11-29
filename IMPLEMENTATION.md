@@ -139,7 +139,7 @@ prompt includes this file's rules, since the hook doesn't reach a subagent.
 ## Git
 
 From Unio's rules:
-- Branch `main`; remote `Soclets/Seal-lang` (public, no license yet).
+- Branch `main`; remote `Soclets/Wax-lang` (public, Apache 2.0).
 - Commit and push automatically, without asking each time.
 - Repo-local author: `Tankun Sriket <tankunsriket63741ecff056.invalid>`.
 - Subjects are `kind.folder.narrowing: sentence`. Kinds: `decision`, `design`, `feature`, `fix`, `test`, `house`. A
