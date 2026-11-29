@@ -80,6 +80,9 @@ fn decimal_stop(error: NumberError, when: String) -> Stop {
 /// A failed check, the memory cap or the step budget being reached, or a bug in Wax.
 #[inline(never)]
 pub fn operation(code: u8, registers: &[u64], left: Register, right: Register, heap: &mut Heap) -> Result<u64, Stop> {
+    if let Some(slot) = small_int_operation(code, registers, left, right, heap)? {
+        return Ok(slot);
+    }
     match worked_out(code, registers, left, right, heap)? {
         Answer::Bool(flag) => Ok(u64::from(flag)),
         Answer::Number(number) => {
@@ -87,6 +90,60 @@ pub fn operation(code: u8, registers: &[u64], left: Register, right: Register, h
             heap.new_number(number).map_err(Stop::from)
         }
     }
+}
+
+/// trace: D14, D115, Building rule 5. `+`, `-` or `*` on two `HugeInt`s of at most four digits each, the commonest
+/// big-number operation in a script, done as `worked_out` and `two` do it, with the same work counted before and after
+/// and the same answer, but each number looked at once. Nothing, for the general way, for anything else, and for a
+/// product that might not fit the memory left, so that it stops exactly as it would.
+#[inline]
+fn small_int_operation(
+    code: u8,
+    registers: &[u64],
+    left: Register,
+    right: Register,
+    heap: &mut Heap,
+) -> Result<Option<u64>, Stop> {
+    let int_right = code & op::INT_RIGHT != 0;
+    let plain = code & !op::INT_RIGHT;
+    let operation = plain % op::TYPE;
+    if plain / op::TYPE != 0 || !matches!(operation, op::ADD | op::SUBTRACT | op::MULTIPLY) {
+        return Ok(None);
+    }
+    let (Some(&left_slot), Some(&right_slot)) = (registers.get(usize::from(left)), registers.get(usize::from(right)))
+    else {
+        return Ok(None);
+    };
+    let pieces = |value: &Big| (value.size() as u64 / 4).max(1);
+    let (answer, work) = {
+        let Ok(NumberRef::Huge(first)) = heap.number(left_slot) else { return Ok(None) };
+        let plain_right;
+        let second = if int_right {
+            plain_right = Big::from_i64(right_slot.cast_signed());
+            &plain_right
+        } else {
+            match heap.number(right_slot) {
+                Ok(NumberRef::Huge(second)) => second,
+                _ => return Ok(None),
+            }
+        };
+        if first.size() > 16 || second.size() > 16 {
+            return Ok(None);
+        }
+        if operation == op::MULTIPLY && first.size() + second.size() > heap.room_left() {
+            return Ok(None);
+        }
+        let work = pieces(first).saturating_add(if int_right { 1 } else { pieces(second) }).saturating_pow(2);
+        let answer = match operation {
+            op::ADD => first.add(second),
+            op::SUBTRACT => first.subtract(second),
+            _ => first.multiply(second),
+        };
+        (answer, work)
+    };
+    afford(heap, work)?;
+    heap.work = heap.work.saturating_add(pieces(&answer));
+    heap.new_number(Number::Huge(answer)).map(Some).map_err(Stop::from)
 }
 
 /// The number of an operation's type that a plain `Int` stands for, when `right` holds one (`INT_RIGHT`).
