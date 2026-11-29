@@ -5646,3 +5646,37 @@ small or not languages.
 
 **Tankun's words.** "Lol, whatever. Later. If we rename Seal, what should the new name be?", "Wax. Go ahead check",
 "No mfs own the domains, though", "wax-lang.com looks better, tbh", "Rename"
+
+## D184. A pandemic simulator joins the benchmarks, measured against Luau's interpreter, with no goal yet
+
+2026-11-29.
+
+**Chosen.** An eighth benchmark, a small pandemic simulator, written plainly in Wax and in Luau, so that Wax is
+measured on the kind of script it's for, where one program mixes everything the seven isolate (D57):
+- **A town of 10,000 people,** generated from a seed so every language builds the same town. Each person is a record
+  with their health, their immune system's strength, their age, where they live on a grid, and their state, a
+  `one_of`: healthy, infected with days sick, recovered with immunity wearing off, or dead.
+- **The germ is a record the host hands over through a door,** with how catching it is, the days before symptoms,
+  how deadly it is, and how long immunity lasts. The benchmark runs three fixed germs: a mild flu that spreads wide, a
+  deadly plague that burns out, and a cold that keeps coming back as immunity fades.
+- **Each of 200 days,** people move on the grid; the infected may pass the germ to people in nearby cells, with odds
+  from the germ's catchiness and the other person's immune system; the sick get better or worse by their health; and
+  immunity fades.
+- **The answer checked before timing (D58)** is each day's count of healthy, infected, recovered and dead, which must
+  match in every language. D50 makes the same seed give the same epidemic on every machine.
+- **No goal yet.** D57's goals don't cover it. It's measured against Luau's interpreter, Normal against Normal, and
+  shown for reference, until Tankun decides otherwise.
+
+**Weighed.**
+- A game tick, with about 1,000 entities wandering, chasing and fleeing, item lookups by name, grid collision and
+  events through doors, which the design session proposed first. The pandemic simulator covers the same ingredients
+  with a clearer story and heavier work, one person at a time.
+
+**Why this won.** One realistic script that exercises records, `match`, lists of lists, a door, random numbers and
+small float maths together, as a game's scripts do.
+
+**Tankun's words.** "Wanna try a bigger game for Luau vs Wax?", "What about a pandemic simulator? Want me to explain
+the idea?", "NPCs have different health (generated), and other stuff (like their immune sys), and spreading
+mechanics. You could choose your own germ stats?", and, after the design session recommended this as D184, "So, it's
+basically a mini plague inc?"; asked "Pretty much the same idea: pick a germ, watch it spread.", the owner chose:
+"yea, this one deserves a prompt, right? To Seal Opus Claude, instead of a peer msg"
