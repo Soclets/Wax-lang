@@ -66,8 +66,11 @@ pub fn show(
     out: &mut String,
 ) -> Result<(), HeapError> {
     let start = out.len();
-    let mut tasks = vec![Task::Value(slot, type_id)];
-    while let Some(task) = tasks.pop() {
+    // The first value is shown outside the list of what's left to do, so showing a number or a name asks the system
+    // for no memory: an empty `Vec` holds none.
+    let mut tasks = Vec::new();
+    let mut first = Some(Task::Value(slot, type_id));
+    while let Some(task) = first.take().or_else(|| tasks.pop()) {
         if out.len() - start > room {
             return Err(HeapError::OutOfMemory { needed: out.len() - start, in_use: heap.in_use(), cap: heap.cap() });
         }
@@ -93,7 +96,7 @@ pub fn show(
             Type::Bool => out.push_str(if slot == 0 { "false" } else { "true" }),
             Type::Text => write_quoted(heap.text(slot)?, out),
             // trace: D115, D124, D125
-            Type::HugeInt | Type::Decimal | Type::HugeDecimal => out.push_str(&number_text(heap.number(slot)?)),
+            Type::HugeInt | Type::Decimal | Type::HugeDecimal => write_number_text(heap.number(slot)?, out),
             Type::List { item, .. } | Type::Array { item, .. } => {
                 let Object::List { items, .. } = heap.get(slot)? else {
                     return Err(HeapError::Broken("a handle that should lead to a list"));
@@ -332,10 +335,17 @@ pub fn equal(
 /// A `HugeInt`, `Decimal` or `HugeDecimal` as it's shown (D115, D124, D125).
 #[must_use]
 pub fn number_text(number: NumberRef<'_>) -> String {
+    let mut text = String::new();
+    write_number_text(number, &mut text);
+    text
+}
+
+/// A number as it's shown, written onto the end of `out`.
+pub fn write_number_text(number: NumberRef<'_>, out: &mut String) {
     match number {
-        NumberRef::Huge(value) => value.to_decimal(),
-        NumberRef::Decimal(value) => value.to_text(),
-        NumberRef::HugeDecimal(value) => value.to_text(),
+        NumberRef::Huge(value) => value.write_decimal_to(out),
+        NumberRef::Decimal(value) => value.write_text_to(out),
+        NumberRef::HugeDecimal(value) => value.write_text_to(out),
     }
 }
 

@@ -92,10 +92,10 @@ pub fn operation(code: u8, registers: &[u64], left: Register, right: Register, h
     }
 }
 
-/// trace: D14, D115, Building rule 5. `+`, `-` or `*` on two `HugeInt`s of at most four digits each, the commonest
-/// big-number operation in a script, done as `worked_out` and `two` do it, with the same work counted before and after
-/// and the same answer, but each number looked at once. Nothing, for the general way, for anything else, and for a
-/// product that might not fit the memory left, so that it stops exactly as it would.
+/// trace: D14, D115, D116, Building rule 5. `+`, `-` or `*` on two `HugeInt`s or two `HugeDecimal`s, the commonest
+/// big-number operations in a script, done as `worked_out` and `two` do them, with the same work counted before and
+/// after and the same answer, but each number looked at once. Nothing, for the general way, for anything else, and
+/// for a product that might not fit the memory left, so that it stops exactly as it would.
 #[inline]
 fn small_int_operation(
     code: u8,
@@ -107,43 +107,49 @@ fn small_int_operation(
     let int_right = code & op::INT_RIGHT != 0;
     let plain = code & !op::INT_RIGHT;
     let operation = plain % op::TYPE;
-    if plain / op::TYPE != 0 || !matches!(operation, op::ADD | op::SUBTRACT | op::MULTIPLY) {
+    if plain / op::TYPE == 1 || !matches!(operation, op::ADD | op::SUBTRACT | op::MULTIPLY) {
         return Ok(None);
     }
     let (Some(&left_slot), Some(&right_slot)) = (registers.get(usize::from(left)), registers.get(usize::from(right)))
     else {
         return Ok(None);
     };
-    let pieces = |value: &Big| (value.size() as u64 / 4).max(1);
     let (answer, work) = {
-        let Ok(NumberRef::Huge(first)) = heap.number(left_slot) else { return Ok(None) };
+        let Ok(first) = heap.number(left_slot) else { return Ok(None) };
         let plain_right;
         let second = if int_right {
-            plain_right = Big::from_i64(right_slot.cast_signed());
-            &plain_right
+            plain_right = int_as(code, right_slot.cast_signed());
+            number_ref(&plain_right)
         } else {
             match heap.number(right_slot) {
-                Ok(NumberRef::Huge(second)) => second,
-                _ => return Ok(None),
+                Ok(second) => second,
+                Err(_) => return Ok(None),
             }
         };
-        if first.size() > 16 || second.size() > 16 {
-            return Ok(None);
-        }
-        if operation == op::MULTIPLY && first.size() + second.size() > heap.room_left() {
+        if operation == op::MULTIPLY && first.size().saturating_add(second.size()) > heap.room_left() {
             return Ok(None);
         }
         let work = pieces(first).saturating_add(if int_right { 1 } else { pieces(second) }).saturating_pow(2);
-        let answer = match operation {
-            op::ADD => first.add(second),
-            op::SUBTRACT => first.subtract(second),
-            _ => first.multiply(second),
+        let answer = match (first, second, operation) {
+            (NumberRef::Huge(first), NumberRef::Huge(second), op::ADD) => Number::Huge(first.add(second)),
+            (NumberRef::Huge(first), NumberRef::Huge(second), op::SUBTRACT) => Number::Huge(first.subtract(second)),
+            (NumberRef::Huge(first), NumberRef::Huge(second), _) => Number::Huge(first.multiply(second)),
+            (NumberRef::HugeDecimal(first), NumberRef::HugeDecimal(second), op::ADD) => {
+                Number::HugeDecimal(first.add(second))
+            }
+            (NumberRef::HugeDecimal(first), NumberRef::HugeDecimal(second), op::SUBTRACT) => {
+                Number::HugeDecimal(first.subtract(second))
+            }
+            (NumberRef::HugeDecimal(first), NumberRef::HugeDecimal(second), _) => {
+                Number::HugeDecimal(first.multiply(second))
+            }
+            _ => return Ok(None),
         };
         (answer, work)
     };
     afford(heap, work)?;
-    heap.work = heap.work.saturating_add(pieces(&answer));
-    heap.new_number(Number::Huge(answer)).map(Some).map_err(Stop::from)
+    heap.work = heap.work.saturating_add((answer.size() as u64 / 4).max(1));
+    heap.new_number(answer).map(Some).map_err(Stop::from)
 }
 
 /// The number of an operation's type that a plain `Int` stands for, when `right` holds one (`INT_RIGHT`).
@@ -314,7 +320,8 @@ fn power(base: NumberRef<'_>, power: i64, room: usize) -> Result<Answer, Stop> {
                 ));
             }
             let times = power.unsigned_abs();
-            let is_small = value.abs().compare(&Big::from_u64(1)) != Ordering::Greater;
+            // 0, 1 or -1: at most one bit of magnitude.
+            let is_small = value.bits() <= 1;
             if !is_small && value.bits().saturating_mul(times) / 8 > room as u64 {
                 return Err(too_much());
             }

@@ -441,7 +441,14 @@ impl HugeDecimal {
     /// As shown: its digits, with as many after the point as its exponent says, and no `~` (D124, D125).
     #[must_use]
     pub fn to_text(&self) -> String {
-        show(self.is_negative(), &self.coefficient.abs().to_decimal(), self.exponent)
+        let mut text = String::new();
+        self.write_text_to(&mut text);
+        text
+    }
+
+    /// As it's shown, written onto the end of `out`.
+    pub fn write_text_to(&self, out: &mut String) {
+        show_into(self.is_negative(), &self.coefficient.abs().to_decimal(), self.exponent, out);
     }
 
     /// Shown to `places` digits after its point: rounded to the nearest, a tie away from zero, with no minus on
@@ -467,8 +474,14 @@ impl HugeDecimal {
 
 /// A decimal written out in full: `digits × 10^exponent`, with no `e`.
 fn show(negative: bool, digits: &str, exponent: i64) -> String {
-    let zero = digits.bytes().all(|byte| byte == b'0');
     let mut text = String::with_capacity(digits.len() + 3);
+    show_into(negative, digits, exponent, &mut text);
+    text
+}
+
+/// `show`, written onto the end of `text`.
+fn show_into(negative: bool, digits: &str, exponent: i64, text: &mut String) {
+    let zero = digits.bytes().all(|byte| byte == b'0');
     if negative && !zero {
         text.push('-');
     }
@@ -477,7 +490,7 @@ fn show(negative: bool, digits: &str, exponent: i64) -> String {
         if !zero {
             text.extend(std::iter::repeat_n('0', exponent as usize));
         }
-        return text;
+        return;
     }
     let places = exponent.unsigned_abs() as usize;
     if digits.len() <= places {
@@ -490,7 +503,6 @@ fn show(negative: bool, digits: &str, exponent: i64) -> String {
         text.push('.');
         text.push_str(fraction);
     }
-    text
 }
 
 /// IEEE 754's decimal128 (D116): `coefficient × 10^exponent`, with at most 34 digits.
@@ -777,7 +789,34 @@ impl Decimal {
     /// As shown: exactly its digits, with the places it keeps, and no `~` (D124, D125).
     #[must_use]
     pub fn to_text(&self) -> String {
-        show(self.negative, &self.coefficient.to_string(), i64::from(self.exponent))
+        let mut text = String::new();
+        self.write_text_to(&mut text);
+        text
+    }
+
+    /// As it's shown, written onto the end of `out`.
+    pub fn write_text_to(&self, out: &mut String) {
+        // The digits written into a buffer of its own, with no text made for them: the coefficient split once into
+        // two halves below 10^19, each written with 64-bit steps.
+        let mut digits = [b'0'; 40];
+        let mut start = digits.len();
+        let ten_to_19 = 10_000_000_000_000_000_000u128;
+        let (mut high, mut low) = ((self.coefficient / ten_to_19) as u64, (self.coefficient % ten_to_19) as u64);
+        for _ in 0..19 {
+            start -= 1;
+            digits[start] = b'0' + (low % 10) as u8;
+            low /= 10;
+            if low == 0 && high == 0 {
+                break;
+            }
+        }
+        while high > 0 {
+            start -= 1;
+            digits[start] = b'0' + (high % 10) as u8;
+            high /= 10;
+        }
+        let digits = std::str::from_utf8(&digits[start..]).unwrap_or("0");
+        show_into(self.negative, digits, i64::from(self.exponent), out);
     }
 }
 

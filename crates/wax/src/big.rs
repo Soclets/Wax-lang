@@ -983,6 +983,28 @@ impl Big {
         if exponent == 0 {
             return Big::from_u64(1);
         }
+        // A power that fits 128 bits, as most of a script's do, in plain `u128`s; the general way when it overflows.
+        if let Some(magnitude) = self.digits.small() {
+            let mut result = magnitude;
+            let mut fits = true;
+            for bit in (0..exponent.ilog2()).rev() {
+                let squared = result.checked_mul(result);
+                let next = if (exponent >> bit) & 1 == 1 {
+                    squared.and_then(|squared| squared.checked_mul(magnitude))
+                } else {
+                    squared
+                };
+                if let Some(next) = next {
+                    result = next;
+                } else {
+                    fits = false;
+                    break;
+                }
+            }
+            if fits {
+                return Big::from_magnitude(self.negative && exponent % 2 == 1, result);
+            }
+        }
         let mut result = self.clone();
         for bit in (0..exponent.ilog2()).rev() {
             result = result.multiply(&result);
@@ -1034,15 +1056,21 @@ impl Big {
     /// The number in decimal digits, with a `-` in front when negative.
     #[must_use]
     pub fn to_decimal(&self) -> String {
-        if self.digits.is_empty() {
-            return "0".to_owned();
-        }
         let mut text = String::with_capacity(self.digits.len() * 10 + 1);
+        self.write_decimal_to(&mut text);
+        text
+    }
+
+    /// The number in decimal digits, with a `-` in front when negative, written onto the end of `text`.
+    pub fn write_decimal_to(&self, text: &mut String) {
+        if self.digits.is_empty() {
+            text.push('0');
+            return;
+        }
         if self.negative {
             text.push('-');
         }
-        write_decimal(&self.digits, None, &mut text);
-        text
+        write_decimal(&self.digits, None, text);
     }
 
     /// A short number's decimal digits, nine at a time, the plain way the tests check the quick ways against.
