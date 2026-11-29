@@ -982,40 +982,41 @@ impl Big {
     #[must_use]
     pub fn power(&self, exponent: u64) -> Big {
         // From the exponent's top bit down: squared at each bit, and multiplied by the number itself where the bit
-        // is set, so a small number's power multiplies by one digit, not by its own growing squares.
+        // is set, so a small number's power multiplies by one digit, not by its own growing squares. While it fits
+        // 128 bits, as most of a script's powers do, in plain `u128`s, carrying on in digits from where it outgrows
+        // them.
         if exponent == 0 {
             return Big::from_u64(1);
         }
-        // A power that fits 128 bits, as most of a script's do, in plain `u128`s; the general way when it overflows.
+        let mut bits = exponent.ilog2();
+        let mut result = None;
         if let Some(magnitude) = self.digits.small() {
-            let mut result = magnitude;
-            let mut fits = true;
-            for bit in (0..exponent.ilog2()).rev() {
-                let squared = result.checked_mul(result);
-                let next = if (exponent >> bit) & 1 == 1 {
-                    squared.and_then(|squared| squared.checked_mul(magnitude))
-                } else {
-                    squared
-                };
+            let mut value = magnitude;
+            for bit in (0..bits).rev() {
+                let squared = value.checked_mul(value);
+                let set = (exponent >> bit) & 1 == 1;
+                let next = if set { squared.and_then(|squared| squared.checked_mul(magnitude)) } else { squared };
                 if let Some(next) = next {
-                    result = next;
+                    value = next;
                 } else {
-                    fits = false;
+                    result = Some(Big::from_magnitude(false, value));
+                    bits = bit + 1;
                     break;
                 }
             }
-            if fits {
-                return Big::from_magnitude(self.negative && exponent % 2 == 1, result);
+            if result.is_none() {
+                return Big::from_magnitude(self.negative && exponent % 2 == 1, value);
             }
         }
-        let mut result = self.clone();
-        for bit in (0..exponent.ilog2()).rev() {
+        let base = self.abs();
+        let mut result = result.unwrap_or_else(|| base.clone());
+        for bit in (0..bits).rev() {
             result = result.multiply(&result);
             if (exponent >> bit) & 1 == 1 {
-                result = result.multiply(self);
+                result = result.multiply(&base);
             }
         }
-        result
+        if self.negative && exponent % 2 == 1 { result.negated() } else { result }
     }
 
     /// The largest integer whose square is at most this one, which must not be negative.
