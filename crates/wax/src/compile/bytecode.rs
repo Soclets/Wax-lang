@@ -861,6 +861,14 @@ pub enum Instruction {
 
     /// A place the compiler knows can't be reached. Reaching it is a bug in Wax.
     Unreachable,
+    /// `for_each` over a list of floats whose whole body adds the item into a name, `total = total + item`, as one
+    /// instruction (D140): goes through the rest of the list in `base`, each item counted as one step as `NextItem`'s
+    /// jump counts it, then put in `to` and added into `total`, checked as `AddFloat` is (D17).
+    SumItems {
+        to: Register,
+        base: Register,
+        total: Register,
+    },
 }
 
 /// One piece of a text being joined: one of the script's own texts, or a value in a register.

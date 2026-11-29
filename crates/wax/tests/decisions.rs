@@ -675,3 +675,48 @@ fn d181_a_split_slide_holds_comment_lines_but_not_blank_ones() {
         refusal(&format!("{doubled}x = 3\n    |> doubled\n\n    |> doubled\n    |> doubled;\nshow_msg(\"{{x}}\")\n"));
     assert!(blank.contains("this blank line is inside a split slide"), "{blank}");
 }
+
+/// What a script shows, or the text of why it stopped, loaded the usual way or plainly, with none of the compiler's
+/// shortcuts, under a step limit.
+fn both_ways(source: &str, steps: u64) -> (String, String) {
+    let one = |plain: bool| {
+        let shown = Arc::new(Mutex::new(Vec::new()));
+        let mut doors = Doors::new();
+        let into = Arc::clone(&shown);
+        let added = doors.add("show_msg", move |text: String| {
+            into.lock().unwrap_or_else(std::sync::PoisonError::into_inner).push(text);
+        });
+        assert!(added.is_ok());
+        let limits = Limits { steps, memory: 1 << 20 };
+        let loaded = if plain {
+            Script::load_plainly("sum.wax", source, &doors, limits)
+        } else {
+            Script::load("sum.wax", source, &doors, limits)
+        };
+        match loaded {
+            Ok(_) => shown.lock().unwrap_or_else(std::sync::PoisonError::into_inner).join("\n"),
+            Err(Error::Stopped(message)) => message.text(),
+            Err(other) => other.to_string(),
+        }
+    };
+    (one(false), one(true))
+}
+
+// trace: D17, D14, D140
+#[test]
+fn d17_a_summing_loop_runs_and_stops_as_its_two_instructions_would() {
+    let sum = "values: List<Float> = [0.5, 1.5, 2.0]\nmut total = 0.0\nfor_each value in values\n    total = total + value\nend\nshow_msg(\"{total}\")\n";
+    let (fast, plain) = both_ways(sum, 1_000);
+    assert_eq!(fast, "4.0");
+    assert_eq!(fast, plain);
+    let overflow = "big = 10.0 ** 308.0\nvalues: List<Float> = [1.0, big, big, 2.0]\nmut total = 0.0\nfor_each value in values\n    total = total + value\nend\nshow_msg(\"{total}\")\n";
+    let (fast, plain) = both_ways(overflow, 1_000);
+    assert!(fast.contains("line 5") && fast.contains("isn't a real number"), "{fast}");
+    assert_eq!(fast, plain);
+    // Out of steps partway through the list, at the same pass either way.
+    let long = "mut values: List<Float> = []\nfor i from 1 to 50\n    values.add(0.5)\nend\nmut total = 0.0\nfor_each value in values\n    total = total + value\nend\nshow_msg(\"{total}\")\n";
+    for steps in [60, 75, 99, 100, 101, 102] {
+        let (fast, plain) = both_ways(long, steps);
+        assert_eq!(fast, plain, "with {steps} steps");
+    }
+}

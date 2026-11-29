@@ -546,6 +546,13 @@ list reversal 91.30 against 87.60 ms; n-body Normal 64.8 ms against Java's inter
   **Why not further:** that's start-up, once per process, not checking. Cutting it means laying the loading code out
   together in the program, with a linker order file, which belongs to each host's own build rather than to Wax, so
   it isn't built. Every check is kept.
+- [x] **C31. The float list loop and the in-place reversal.** The float loop was bound by its running total going to
+  memory and back for each item, as Luau's is; a `for_each` whose whole body is `total = total + item` is now one
+  instruction, `SumItems`, which goes through the rest of the list with the total in hand, counting a step a pass
+  and checking each sum as before, and is handled outside the run loop, since a case of its own there slowed `fib`
+  by about 6% on the same instructions. Spectral Purpose about 13.7 ms (was about 46 by hand). Setting a list item,
+  a key or a field to a plain number or `Bool` now reads the name's own register, with no copy first: fannkuch
+  Purpose about 78 ms (was about 85), Normal about 97 ms (was 103).
 
 ## Questions for the design session
 

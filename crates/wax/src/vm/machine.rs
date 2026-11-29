@@ -917,6 +917,40 @@ fn outside_instruction(
         };
     }
     match instruction {
+        // trace: D17, D140. The whole loop, with the total in hand: each item is taken, its pass counted as a step,
+        // as the jump back would count it, then added and checked, as `NextItem` and `AddFloat` do them in turn.
+        Instruction::SumItems { to, base: loop_base, total } => {
+            let done = get!(loop_base + 1);
+            let items = items!(get!(loop_base));
+            let mut next = usize::try_from(done).unwrap_or(usize::MAX);
+            let mut sum = f64::from_bits(get!(total));
+            let mut last = None;
+            let mut stopped = None;
+            while let Some(&item) = items.get(next) {
+                next += 1;
+                last = Some(item);
+                if *steps_left == 0 {
+                    stopped = Some((Stop::OutOfSteps, pc));
+                    break;
+                }
+                *steps_left -= 1;
+                let (left, right) = (sum, f64::from_bits(item));
+                let result = left + right;
+                if FLOAT_CHECKS && !result.is_finite() {
+                    stopped = Some(float_not_real(left, "+", right, pc));
+                    break;
+                }
+                sum = result;
+            }
+            if let Some(item) = last {
+                set!(to, item);
+                set!(loop_base + 1, next as u64);
+            }
+            set!(total, sum.to_bits());
+            if let Some(stopped) = stopped {
+                return Err(stopped);
+            }
+        }
         Instruction::EqualText { to, left, right } | Instruction::NotEqualText { to, left, right } => {
             let first = heap_try!(heap.text(get!(left)));
             let second = heap_try!(heap.text(get!(right)));
@@ -2516,6 +2550,7 @@ pub fn run(
             | Instruction::RepeatReferenceList { .. }
             | Instruction::SplitText { .. }
             | Instruction::SplitTextNoEmpty { .. }
+            | Instruction::SumItems { .. }
             | Instruction::TextLength { .. }
             | Instruction::TextToWhole { .. } => {
                 match outside_instruction(

@@ -1629,8 +1629,7 @@ impl<'p> Compiler<'p> {
                     return;
                 }
                 let reference = self.is_reference(value.type_id);
-                let value = self.held_value(value);
-                self.hand_on(value);
+                let value = self.set_value(value);
                 self.place = statement.place;
                 self.change_in_place(*variable, |compiler, record| {
                     compiler.emit(if reference {
@@ -1659,8 +1658,7 @@ impl<'p> Compiler<'p> {
                     self.function.next = register_mark;
                     return;
                 }
-                let value = self.held_value(value);
-                self.hand_on(value);
+                let value = self.set_value(value);
                 self.place = statement.place;
                 let zero_based = *zero_based;
                 self.change_in_place(*variable, |compiler, list| {
@@ -1694,8 +1692,7 @@ impl<'p> Compiler<'p> {
             }
             StatementKind::SetKey { variable, key, value } => {
                 let key = self.value(key);
-                let value = self.held_value(value);
-                self.hand_on(value);
+                let value = self.set_value(value);
                 self.place = statement.place;
                 self.change_in_place(*variable, |compiler, dict| {
                     compiler.emit(Instruction::SetKey { dict, key, value });
@@ -2093,6 +2090,28 @@ impl<'p> Compiler<'p> {
         self.function.loops.push(Loop { held_mark: self.function.held.len(), breaks: Vec::new() });
         self.block(body);
         self.place = source.place;
+        // A body that only adds the item into a name, `total = total + item`, goes with the step to the next item as
+        // one instruction; a failed check in it is placed at the addition (D140).
+        let summed = match self.out.code.get(top..) {
+            Some([Instruction::AddFloat { to, left, right }])
+                if !self.plain && !is_dict && to == left && *right == item_register =>
+            {
+                Some(*to)
+            }
+            _ => None,
+        };
+        if let Some(total) = summed {
+            let added_at = self.out.places.get(top).copied().unwrap_or(self.place);
+            self.out.code.truncate(top);
+            self.out.places.as_mut_vec().truncate(top);
+            self.out.fused_places.push((u32::try_from(top).unwrap_or(u32::MAX), added_at));
+            let fused = self.emit(Instruction::SumItems { to: item_register, base, total });
+            self.patch(enter, fused);
+            let finished = self.function.loops.pop();
+            let here = self.here();
+            self.patch_all(&finished.map(|finished| finished.breaks).unwrap_or_default(), here);
+            return;
+        }
         let next = self.emit(if is_dict {
             Instruction::NextEntry { to: item_register, base, offset: 0 }
         } else {
@@ -2256,6 +2275,17 @@ impl<'p> Compiler<'p> {
             self.hold(register);
         }
         register
+    }
+
+    /// The register a value to be set somewhere is in, its holder handed on to where it's set. A plain number or
+    /// `Bool` has no holder, so a name's own register is used as it is, with no copy (D140).
+    fn set_value(&mut self, expression: &Expression) -> Register {
+        if !self.is_reference(expression.type_id) {
+            return self.value(expression);
+        }
+        let value = self.held_value(expression);
+        self.hand_on(value);
+        value
     }
 
     /// Works out a value into a new register, making sure the register has a holder's count of its own.

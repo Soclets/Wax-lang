@@ -878,6 +878,12 @@ pub fn write(instruction: Instruction, out: &mut Writer) {
         Instruction::Unreachable => {
             out.u8(154);
         }
+        Instruction::SumItems { to, base, total } => {
+            out.u8(155);
+            out.u16(to);
+            out.u16(base);
+            out.u16(total);
+        }
     }
 }
 
@@ -1138,6 +1144,7 @@ pub fn read(input: &mut Reader) -> Result<Instruction, FileError> {
         152 => Instruction::CaseNumber { to: input.u16()?, from: input.u16()? },
         153 => Instruction::GetCaseValue { to: input.u16()?, case: input.u16()?, field: input.u16()? },
         154 => Instruction::Unreachable,
+        155 => Instruction::SumItems { to: input.u16()?, base: input.u16()?, total: input.u16()? },
         _ => return Err(FileError::Damaged("an instruction that isn't one")),
     })
 }
@@ -1532,6 +1539,9 @@ pub fn facts(instruction: Instruction) -> Facts {
         }
         Instruction::CaseNumber { to, from, .. } => Facts { registers: [to, from, 0], numbered: [None], jump: None },
         Instruction::GetCaseValue { to, case, .. } => Facts { registers: [to, case, 0], numbered: [None], jump: None },
+        Instruction::SumItems { to, base, total, .. } => {
+            Facts { registers: [to, base, total], numbered: [None], jump: None }
+        }
         _ => Facts { registers: [0; MOST_REGISTERS], numbered: [None; MOST_NUMBERED], jump: None },
     }
 }
