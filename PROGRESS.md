@@ -579,7 +579,9 @@ A new benchmark, not speed work: where it shows Wax slow goes to the design sess
 - [x] **C35. The harness.** `report.rs`'s `pandemic()`: Wax, Luau, LuaJIT `-joff` and LuaJIT's JIT, Normal only, every
   day's counts checked against `bench/programs/pandemic.answer.txt` first; `--only pandemic` runs it alone. No Node or
   Java version: they'd be new programs, not cheap.
-- [ ] **C36. `bench/RESULTS.md` re-run,** then one message to the design session.
+- [x] **C36. `bench/RESULTS.md` re-run** at dc70531, every goal still met. Pandemic, Normal, means of processes: Wax
+  1,580 ms; Luau's interpreter 1,277 (Wax 124% of it); LuaJIT `-joff` 1,482; LuaJIT's JIT 567. Then one message to
+  the design session.
 
 **The germs,** picked so each plays out as D184 says (catchiness, days before symptoms, deadliness, days immunity
 lasts): flu 0.3, 2, 0.002, 365, about 92% infected, 27 dead; plague 0.6, 1, 0.3, 400, 3,538 dead, gone by day 140;
