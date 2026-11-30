@@ -46,6 +46,8 @@ the building session's to propose.
   with no `.d.wax` file (D199).
 - **A host can turn on Wax's debugger,** which speaks DAP, so an editor can pause its running scripts; it's off unless
   turned on (D202).
+- **A breakpoint pauses only its own script;** the game and other scripts carry on, and a paused script spends no
+  steps (D203).
 
 **Not decided:** defaults on doors.
 

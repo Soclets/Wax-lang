@@ -6116,3 +6116,21 @@ and it has to happen inside the game, where the script runs.
 
 **Tankun's words.** "What is debugger?", "we could do it now, like", "that one", then, asked "Wax's debugger speaks
 DAP", the owner chose: "Y"
+
+## D203. A breakpoint pauses only its own script
+
+2026-11-30.
+
+**Chosen.** When a script reaches a breakpoint (D202), only that script pauses; the game and its other scripts carry
+on, as when a script waits on a door (D49). A paused script spends no steps, since its budget counts work, not time
+(D14), so it can't run out while it's looked at. A host that wants the whole game frozen at a breakpoint does that on
+its own side.
+
+**Weighed.**
+- Freezing the whole game. Easier to look at, but only the host can freeze its game, so it's the host's to offer.
+
+**Why this won.** Wax scripts already pause one at a time, so a breakpoint is one more way to pause, and the rest of
+the game behaves as it does without a debugger.
+
+**Tankun's words.** On what stops at a breakpoint, asked "When one script hits a breakpoint, my recommendation is that
+**only that script pauses, and the game and the other scripts keep going**.", the owner chose: "Y"
