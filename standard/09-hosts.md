@@ -47,6 +47,8 @@ the building session's to propose.
   script (D191).
 - **It starts by listing the scripts it's for,** as `scripts ["enemies/*.wax"]`, paths counted from its own folder
   with `*` for any name, written by the host from how it chooses each script's doors (D192).
+- **A script no description covers is checked against the doors `wax run` gives it,** as VS Code's ▶ runs it, and the
+  editor's status line says so (D214).
 - **A host with its own editor can build the language server in,** as a library, and hand it its doors directly,
   with no `.d.wax` file (D199).
 - **A host can turn on Wax's debugger,** which speaks DAP, so an editor can pause its running scripts; it's off unless

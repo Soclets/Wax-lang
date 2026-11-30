@@ -5904,6 +5904,8 @@ and it stays as current as the doors themselves (D189).
 **Tankun's words.** "Shou;dn't the dih say?", "What about another symbol that isn't `*`? Since... That means times",
 "Nvm,", then, asked "Do you mean keep `*` as it was, or did you have more to say?", the owner chose: "keep"
 
+(Changed by D214: a script no description covers is checked against `wax run`'s doors.)
+
 ## D193. The editor extension is "Wax" by Soclets, in VS Code's Marketplace and Open VSX
 
 2026-11-30.
@@ -6476,3 +6478,25 @@ script; the host writes it, so the `end`s cost nobody any typing.
 **Tankun's words.** "Then fuck it. Make  pause be in body", "Where's the end?", then, asked "My recommendation is
 that **every door ends with `end`**, even a one-line one, so a door looks exactly like a Wax procedure with an empty
 body:", the owner chose: "Y". On the family's shape, asked "Is the family shape fine?", the owner chose: "Y"
+
+## D214. A script no description covers is checked against the doors `wax run` gives it
+
+2026-11-30.
+
+**Chosen.** When no `.d.wax` file covers a script (D192), the editor checks its door calls against the doors the
+`wax` command's test host gives it, `show_msg`, `ask` and the rest, since that's how VS Code's ▶ button runs it
+(D200), in place of D192's leaving its door calls unchecked. A call to a door `wax run` doesn't have is marked as the
+refusal a run would give. The editor's status line says the script is being checked as `wax run` runs it.
+
+```
+show_msg("hi")
+explode(goblin)       // marked: `wax run` has no door `explode`
+```
+
+**Weighed.**
+- D192's way, no door call checked. Nothing would be marked on `explode`, and ▶ would then refuse the script.
+
+**Why this won.** The editor and a run never disagree (D196): what's marked is what a run refuses. A script meant for
+a game whose description is missing is marked too, and the status line says why.
+
+**Tankun's words.** "what", "huh", then, asked "I'd keep Wax Ngin1 Claude's way. Yes?", the owner chose: "Y"
