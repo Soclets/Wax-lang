@@ -6475,4 +6475,4 @@ script; the host writes it, so the `end`s cost nobody any typing.
 
 **Tankun's words.** "Then fuck it. Make  pause be in body", "Where's the end?", then, asked "My recommendation is
 that **every door ends with `end`**, even a one-line one, so a door looks exactly like a Wax procedure with an empty
-body:", the owner chose: "Y"
+body:", the owner chose: "Y". On the family's shape, asked "Is the family shape fine?", the owner chose: "Y"
