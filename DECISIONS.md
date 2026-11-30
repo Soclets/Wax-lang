@@ -6175,3 +6175,39 @@ can't go back.
 
 **Tankun's words.** "Fuck no, now?", then, asked "Put stepping back in the first version?", the owner chose: "Bro's
 saying like it's big. It's a small job, bro"
+
+## D206. Every mark the editor shows is a refusal, and an unused name is marked once the cursor leaves its block
+
+2026-11-30.
+
+**Chosen.**
+- **The language server marks only refusals,** as errors. It has no warnings, tips or style hints: what Wax would
+  refuse is marked, and everything else is fine. In Unio's colours (D78) that's a red wavy underline, `#e56765` on dark
+  backgrounds and `#d3302d` on light ones, the red Unio keeps for errors and nothing else (Unio D194).
+- **A name not used yet, or a `mut` not changed yet (D135), isn't marked while the text cursor is inside the block the
+  name is made in.** Once the cursor leaves that block, it's marked like any refusal if it's still unused:
+
+```
+proc heal[amount: Int]
+    bonus = 5
+    hp = hp + amount
+end
+```
+
+  While the cursor is anywhere inside `heal`, `bonus` is unmarked; once it's outside, `bonus` is underlined. Running
+  the script refuses it either way.
+
+How this applies to a name made at a script's top level, whose block is the whole script, is still to be settled.
+
+**Weighed.**
+- A yellow underline, a warning, while editing. In Unio's colours yellow means a procedure, and red alone means an
+  error.
+- Showing the name faded, as VS Code does for unused code, which makes a name look like a comment.
+- Marking it at once. Every name is unused for the moment after it's written, so the editor would nag constantly.
+
+**Why this won.** One colour means one thing: red is refused. Like spacing (D196), nothing is marked while it's still
+being written, and nothing wrong is left unmarked once it's left.
+
+**Tankun's words.** "The name is faded? What the fuck? It's not a comment", "Define the fucking colors", "So, what the
+fuck are the recommended colors/", "Red what?", "Which cursor?", then, asked "So while you're typing anywhere inside
+`heal`, `bonus` stays unmarked.", the owner chose: "Y"
