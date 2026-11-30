@@ -829,6 +829,15 @@ loading) are as built.
   list, a `Dict`, a `Maybe` and a `Float[unit: secs]` changed, and seven wrong values refused, the run then showing
   the new values.
 
+- [x] **C57. D216: Unio's colours under Solarized.** The language server's legend has a third modifier, `unio`, put
+  on every coloured piece while the setting `unioColours` is on (off unless the editor says), and when it changes
+  the server asks the editor to colour again (`workspace/semanticTokens/refresh`). The extension sends
+  `wax.unioColoursUnderSolarized` (on by default) as `unioColours`, and its `configurationDefaults` give
+  `editor.semanticTokenColorCustomizations` rules for `[Solarized Dark]` and `[Solarized Light]` only, each
+  `KIND.unio:wax` in Unio D194's colours, the same as the Unio themes'. **Chosen here:** the modifier, so the setting
+  can turn off a default VS Code can't make depend on a setting, and nothing is written into the user's own
+  settings. The modifier is declared in the manifest. Extension 0.2.0, with `try/tour.wax` for trying it. Test: `d216_unio_colours_under_solarized_follow_the_setting`.
+
 ## Questions for the design session
 
 Sent 2026-11-25 (batch 1 of this session, 21 questions): all answered by D119 to D129 and built, and n-body's Normal

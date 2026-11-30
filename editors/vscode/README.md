@@ -15,7 +15,9 @@ Wax is a sandboxed scripting language for game mods. This extension brings it to
 - **Hover** shows a name's kind and type, a procedure's or door's first line, and its `///` note.
 - **Go to definition, find every use, rename** everywhere. A door goes to its line in the game's `.d.wax` file.
 - **Colouring** from the language server: variables, procedures, narrowings, methods, doors, types and labels each
-  look different. Unio's colours come as two themes, Unio Dark and Unio Light, offered once.
+  look different. Under Solarized Dark and Solarized Light, `.wax` files take Unio's colours by default, so a
+  procedure and a name never share Solarized's one blue; the rest of the editor stays Solarized. Unio's colours also
+  come as two themes, Unio Dark and Unio Light, offered once.
 - **Lines where a script can pause** are marked in the gutter.
 - **▶ Run** saves the script and runs it with `wax run`. A script that uses a game's doors says so, since it runs
   only in its game.
@@ -35,6 +37,9 @@ the game's doors with the game closed. A script no description covers is checked
   every name.
 - `wax.blockNotes`: whether it writes a checked note after each `end` naming its block, as `end \\ if`. Off by
   default.
+
+- `wax.unioColoursUnderSolarized`: whether `.wax` files take Unio's colours under Solarized Dark and Solarized Light.
+  On by default; off gives Solarized's own colours. Other themes are never changed.
 
 Every note in a file is checked whatever these say.
 

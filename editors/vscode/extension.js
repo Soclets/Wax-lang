@@ -36,9 +36,16 @@ function sendSettings() {
     return;
   }
   const settings = vscode.workspace.getConfiguration('wax');
-  // trace: D208. The notes' settings, off by default.
+  // trace: D208. The notes' settings, off by default. D216: Unio's colours under Solarized, on by default, given
+  // by the language server marking Wax's code `unio`, which the extension's defaults for those two themes colour.
   client.sendNotification('workspace/didChangeConfiguration', {
-    settings: { wax: { typeNotes: settings.get('typeNotes'), blockNotes: settings.get('blockNotes') } },
+    settings: {
+      wax: {
+        typeNotes: settings.get('typeNotes'),
+        blockNotes: settings.get('blockNotes'),
+        unioColours: settings.get('unioColoursUnderSolarized'),
+      },
+    },
   });
 }
 

@@ -618,3 +618,38 @@ fn d199_a_host_hands_its_doors_to_the_server_directly() -> Result<(), wax::Messa
     assert!(marks.first().and_then(|mark| mark.get("message").text()).unwrap_or("").contains("show_msg"));
     Ok(())
 }
+
+// trace: D216. With the editor's setting for Unio's colours under Solarized on, every piece of Wax's code is marked
+// `unio`, which the extension's defaults for those two themes colour, and the editor is asked to colour again when it
+// changes; off, nothing is marked, and Solarized's own colours stay.
+#[test]
+fn d216_unio_colours_under_solarized_follow_the_setting() {
+    let mut editor = Editor::start();
+    let uri = "file:///tmp/wax-lsp-unsaved/solarized.wax";
+    editor.open(uri, "proc twice[n: Int] -> Int\n    return n * 2\nend\n\nshow_msg(\"{twice(4)}\")\n");
+    let unio = 1 << 2;
+    let marked = |editor: &mut Editor| -> Vec<bool> {
+        let data: Vec<u32> = editor
+            .request("textDocument/semanticTokens/full", object([("textDocument", object([("uri", uri.into())]))]))
+            .get("data")
+            .list()
+            .iter()
+            .filter_map(Json::count)
+            .collect();
+        data.chunks(5).filter_map(|token| token.get(4)).map(|modifiers| modifiers & unio != 0).collect()
+    };
+    let setting = |on: bool| object([("settings", object([("wax", object([("unioColours", on.into())]))]))]);
+    let before = marked(&mut editor);
+    assert!(!before.is_empty() && before.iter().all(|marked| !marked), "off unless the editor says");
+    editor.notify_and_wait("workspace/didChangeConfiguration", setting(true));
+    assert!(
+        editor
+            .notifications
+            .iter()
+            .any(|message| message.get("method").text() == Some("workspace/semanticTokens/refresh")),
+        "the editor is asked to colour again"
+    );
+    assert!(marked(&mut editor).iter().all(|marked| *marked));
+    editor.notify_and_wait("workspace/didChangeConfiguration", setting(false));
+    assert!(marked(&mut editor).iter().all(|marked| !marked));
+}

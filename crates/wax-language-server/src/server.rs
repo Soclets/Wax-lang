@@ -24,6 +24,8 @@ pub enum TypeNotes {
 pub struct Settings {
     pub type_notes: TypeNotes,
     pub block_notes: bool,
+    /// trace: D216. Marks Wax's code `unio`, which an editor colours with Unio's colours under Solarized.
+    pub unio_colours: bool,
 }
 
 /// A script open in the editor.
@@ -55,7 +57,9 @@ pub const TOKEN_TYPES: [&str; 13] = [
 ];
 
 /// The modifiers: a `mut` name, and a name where it's made.
-pub const TOKEN_MODIFIERS: [&str; 2] = ["mutable", "declaration"];
+/// `unio` marks every piece of Wax's code when the editor's setting for Unio's colours under Solarized is on (D216),
+/// for the editor's own colour rules to pick up; Wax's server colours nothing itself (D78).
+pub const TOKEN_MODIFIERS: [&str; 3] = ["mutable", "declaration", "unio"];
 
 /// The language server.
 #[derive(Default)]
@@ -264,8 +268,18 @@ impl Server {
                 )];
             }
             "workspace/didChangeConfiguration" => {
+                let unio_colours = self.settings.unio_colours;
                 self.configure(params.at(&["settings", "wax"]));
-                return Vec::new();
+                if self.settings.unio_colours == unio_colours {
+                    return Vec::new();
+                }
+                // trace: D216. The editor asks for every script's colours again.
+                self.next_request += 1;
+                return vec![object([
+                    ("jsonrpc", "2.0".into()),
+                    ("id", format!("wax-{}", self.next_request).into()),
+                    ("method", "workspace/semanticTokens/refresh".into()),
+                ])];
             }
             "wax/cursor" => {
                 let uri = params.get("uri").text().unwrap_or("").to_owned();
@@ -342,6 +356,7 @@ impl Server {
             _ => TypeNotes::Off,
         };
         self.settings.block_notes = wax_settings.get("blockNotes").boolean().unwrap_or(false);
+        self.settings.unio_colours = wax_settings.get("unioColours").boolean().unwrap_or(false);
     }
 
     fn open(&mut self, uri: &str, text: String) -> Vec<Json> {
@@ -694,6 +709,7 @@ impl Server {
         let Some(document) = self.documents.get(uri) else { return object([("data", Json::List(Vec::new()))]) };
         let tokens = crate::colour::tokens(&document.analysis);
         let lines = text::lines(&document.text);
+        let unio = if self.settings.unio_colours { 1 << 2 } else { 0 };
         let mut data = Vec::new();
         let (mut last_line, mut last_start) = (0u32, 0u32);
         for token in tokens {
@@ -702,7 +718,7 @@ impl Server {
             let length = text::utf16_of(written, token.start + token.length) - start;
             let delta_line = token.line - last_line;
             let delta_start = if delta_line == 0 { start - last_start } else { start };
-            data.extend([delta_line, delta_start, length, token.kind, token.modifiers].map(Json::from));
+            data.extend([delta_line, delta_start, length, token.kind, token.modifiers | unio].map(Json::from));
             last_line = token.line;
             last_start = start;
         }

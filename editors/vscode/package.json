@@ -2,7 +2,7 @@
   "name": "wax",
   "displayName": "Wax",
   "description": "Wax, the sandboxed scripting language for game mods: its language server, colouring, a Run button and a debugger.",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "publisher": "Soclets",
   "license": "SEE LICENSE IN LICENSE",
   "repository": {
@@ -12,16 +12,30 @@
   "engines": {
     "vscode": "^1.91.0"
   },
-  "categories": ["Programming Languages", "Debuggers", "Themes"],
-  "keywords": ["wax", "scripting", "modding", "games"],
+  "categories": [
+    "Programming Languages",
+    "Debuggers",
+    "Themes"
+  ],
+  "keywords": [
+    "wax",
+    "scripting",
+    "modding",
+    "games"
+  ],
   "main": "./extension.js",
   "activationEvents": [],
   "contributes": {
     "languages": [
       {
         "id": "wax",
-        "aliases": ["Wax", "wax"],
-        "extensions": [".wax"],
+        "aliases": [
+          "Wax",
+          "wax"
+        ],
+        "extensions": [
+          ".wax"
+        ],
         "configuration": "./language-configuration.json"
       }
     ],
@@ -61,13 +75,25 @@
         "description": "A label in a call, as `by:` (D41)."
       }
     ],
+    "semanticTokenModifiers": [
+      {
+        "id": "unio",
+        "description": "Wax's code under Solarized while Unio's colours are on there (D216)."
+      }
+    ],
     "semanticTokenScopes": [
       {
         "language": "wax",
         "scopes": {
-          "narrowing": ["entity.name.function.wax"],
-          "door": ["entity.name.function.wax"],
-          "label": ["variable.parameter.label.wax"]
+          "narrowing": [
+            "entity.name.function.wax"
+          ],
+          "door": [
+            "entity.name.function.wax"
+          ],
+          "label": [
+            "variable.parameter.label.wax"
+          ]
         }
       }
     ],
@@ -76,7 +102,11 @@
       "properties": {
         "wax.typeNotes": {
           "type": "string",
-          "enum": ["off", "whereNotObvious", "every"],
+          "enum": [
+            "off",
+            "whereNotObvious",
+            "every"
+          ],
           "enumDescriptions": [
             "No type notes are written.",
             "A `\\\\ Type` note is written after a line that makes a name, where the value doesn't already show its type.",
@@ -89,6 +119,11 @@
           "type": "boolean",
           "default": false,
           "markdownDescription": "Whether the editor writes a checked note after each `end` naming its block, as `end \\\\ if` (D102, D208). Every note in a file is checked whatever this says."
+        },
+        "wax.unioColoursUnderSolarized": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "Under the Solarized Dark and Solarized Light themes, colour `.wax` files with Unio's colours, so procedures, names, doors, methods, types and labels each look different, where Solarized gives procedures and names one blue (D216). Only Wax's code changes; the rest of the editor stays Solarized. Off gives Solarized's own colours. Other themes are never changed (D78)."
         },
         "wax.languageServer.path": {
           "type": "string",
@@ -139,10 +174,14 @@
       {
         "type": "wax",
         "label": "Wax",
-        "languages": ["wax"],
+        "languages": [
+          "wax"
+        ],
         "configurationAttributes": {
           "launch": {
-            "required": ["program"],
+            "required": [
+              "program"
+            ],
             "properties": {
               "program": {
                 "type": "string",
@@ -152,7 +191,9 @@
             }
           },
           "attach": {
-            "required": ["port"],
+            "required": [
+              "port"
+            ],
             "properties": {
               "port": {
                 "type": "number",
@@ -183,6 +224,64 @@
         "editor.tabSize": 4,
         "editor.insertSpaces": true,
         "editor.detectIndentation": false
+      },
+      "editor.semanticTokenColorCustomizations": {
+        "[Solarized Dark]": {
+          "enabled": true,
+          "rules": {
+            "keyword.unio:wax": {
+              "foreground": "#859900",
+              "bold": true
+            },
+            "variable.unio:wax": "#3a95d6",
+            "parameter.unio:wax": "#3a95d6",
+            "property.unio:wax": "#3a95d6",
+            "enumMember.unio:wax": "#3a95d6",
+            "function.unio:wax": "#b58900",
+            "narrowing.unio:wax": "#b58900",
+            "door.unio:wax": "#b58900",
+            "method.unio:wax": "#d7744c",
+            "type.unio:wax": "#de66a0",
+            "label.unio:wax": {
+              "foreground": "#8589ce",
+              "italic": true
+            },
+            "string.unio:wax": "#2aa198",
+            "number.unio:wax": "#2aa198",
+            "comment.unio:wax": {
+              "foreground": "#8f8f8f",
+              "italic": true
+            }
+          }
+        },
+        "[Solarized Light]": {
+          "enabled": true,
+          "rules": {
+            "keyword.unio:wax": {
+              "foreground": "#687700",
+              "bold": true
+            },
+            "variable.unio:wax": "#2073ae",
+            "parameter.unio:wax": "#2073ae",
+            "property.unio:wax": "#2073ae",
+            "enumMember.unio:wax": "#2073ae",
+            "function.unio:wax": "#8b6900",
+            "narrowing.unio:wax": "#8b6900",
+            "door.unio:wax": "#8b6900",
+            "method.unio:wax": "#c14715",
+            "type.unio:wax": "#c8337c",
+            "label.unio:wax": {
+              "foreground": "#6368b4",
+              "italic": true
+            },
+            "string.unio:wax": "#207c75",
+            "number.unio:wax": "#207c75",
+            "comment.unio:wax": {
+              "foreground": "#6e6e6e",
+              "italic": true
+            }
+          }
+        }
       }
     }
   },
