@@ -766,8 +766,10 @@ impl Debugger {
                 let mut state = self.state();
                 state.references.push((thread, Reference::Frame(frame)));
                 let names = state.references.len();
+                // "locals" has the editor open the frame's own names at once.
                 let mut scopes = vec![object([
                     ("name", "Names".into()),
+                    ("presentationHint", "locals".into()),
                     ("variablesReference", names.into()),
                     ("expensive", false.into()),
                 ])];
