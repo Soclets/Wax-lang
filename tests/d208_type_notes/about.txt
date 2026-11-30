@@ -1,0 +1,1 @@
+A line that makes a name can end in a checked \\ note giving its type. D208.

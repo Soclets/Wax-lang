@@ -3099,6 +3099,8 @@ is: something for the reader.
 **Tankun's words.** "Show `end` vs `end details`", has code, "But the comment is checked, though", "Why `//`?", "Why did
 you drop `\\`?", then, as their answer, quoting their first message back, has code.
 
+(Changed by D208: the language server writes the note only with the "Block notes" setting on, off by default.)
+
 ## D103. A type's setting can be a top-level name made from a plain number
 
 2026-11-25.
@@ -6235,3 +6237,40 @@ is written, usually on the next line, as Go's editors mark an unused name at onc
 **Tankun's words.** "What does that mean?", "Any alts?", "Bro, number one would be basicallu useless?", "Flash red?
 Or just stay solid?", then, asked "So it's a normal red underline that goes away as soon as the name is used.", the
 owner chose: "Y"
+
+## D208. Notes on types, and D102's notes on `end`, are editor settings, off by default
+
+2026-11-30.
+
+**Chosen.**
+- **A name's type can be written as a checked `\\` note after the line that makes it,** as `potions = stock[key:
+  "potion"] ?? 0 \\ Int`, as D102's note names a block. It's coloured like a comment (D78), changes nothing about the
+  script, and is checked: a note that isn't the name's type is refused, so it can't go stale, and changing `10` to
+  `10.0` under `\\ Int` is refused until the note follows. It's a note, not code: `hp: Int = 10` still declares a type
+  and can change what Wax works out, as `empty: List<Int> = []` needs.
+- **"Type notes" is an editor setting:** off; where not obvious, only where the value doesn't already show the type
+  (`hp = 10` gets none, `potions = …` gets `\\ Int`); or every name.
+- **"Block notes" is an editor setting too,** off or on, replacing D102's language server writing the note on every
+  `end` it closes.
+- **Both are off by default.** Hovering over a name or an `end` still offers to write its note, and every note in a
+  file is checked whatever the settings, so scripts shared between people with different settings never hold a wrong
+  one.
+
+**Weighed.**
+- Grey type text shown in the line but not in the file. The screen would differ from the file, as D198's grey text
+  would.
+- Type notes only on click, or written by themselves where not obvious, as the design session recommended in turn.
+  Each is a choice the person writing should make, not Wax.
+- Type notes ruled out as a second way to write a type beside `hp: Int = 10`. Wax already has two ways in places, as
+  `hp = _ - 3` beside `hp = hp - 3`, and a note never changes what the script means, as the `: Int` can.
+
+**Why this won.** A note is written by the editor, not typed, and shows a type to a reader with no editor, on GitHub,
+in a chat or a screenshot, where hover can't; whether a file carries them is the writer's taste, so it's a setting, and
+off by default keeps scripts as short as they're written, notes on `end` included.
+
+**Tankun's words.** "Isn't it supposed to be `\\`?", "What the fuck?", "Fucking remove `_`", "Every", "Fuck no, it's
+sarcastic, sherlock. It's fucking about having two ways", "Why>", "It's greyed?", "I don't understand the bad here,
+what is it", "You don't type it, though", "Why?", "Mf is doing anything but making it a setting", "The default is
+none? Just like `end \\`?", then, asked "Go with both off by default?", the owner chose: "Y. Feeling like making
+ty_infer use `x: _ = 19`
+And when it infers list: `x: List<_> = [1, 2]`"

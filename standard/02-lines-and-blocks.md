@@ -41,10 +41,14 @@ where `opening line` is the block's first line and `body` its statements.
 
 - **An `end` can carry a note naming its block,** written after `\\`: `end \\ proc on_hit`. The note is optional, it's
   coloured like a comment, and it's checked: a note naming any other block is refused, so it can't go stale (D102).
-- **The language server writes the note** when it closes a block, as `\\ if`, `\\ while`, `\\ for`, `\\ match`,
+- **With the editor's "Block notes" setting on,** off by default, **the language server writes the note** when it
+  closes a block (D208), as `\\ if`, `\\ while`, `\\ for`, `\\ match`,
   `\\ otherwise`, `\\ proc heal`, `\\ record Enemy`, `\\ one_of Event`, `\\ fam.proc spawn`,
   `\\ group.handler level_failed`, `\\ spawn.boss`, `\\ _::start_over` or `\\ comment old_scoring`: what the block is,
   with its name when it has one (D102).
+- **A line that makes a name can end in a `\\` note giving the name's type,** as `potions = stock[key: "potion"] ?? 0
+  \\ Int`. It's coloured like a comment, changes nothing, and is checked, so a wrong one is refused. The editor's
+  "Type notes" setting writes them: off (the default), where the value doesn't show the type, or on every name (D208).
 - **An `end` at the wrong depth is refused** (D20).
 - **A missing `end` is reported naming the block it should close,** as in "the `while` on line 3 has no `end`" (D20).
 
