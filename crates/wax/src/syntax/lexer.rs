@@ -1334,6 +1334,7 @@ fn check_spacing(tokens: &[Token], found: &[SpacingMistake], source: &str, descr
     let mut places = mistakes.iter().map(|mistake| Place::new(mistake.line, mistake.column, mistake.actual.max(1)));
     let first = places.next().unwrap_or_default();
     Err(Message::refused(first, "this line's spacing isn't the fixed spacing")
+        .concerning(crate::message::Concern::Spacing)
         .with_more_places(places.collect())
         .with_fix(corrected.into_iter().collect::<String>())
         .with_why(

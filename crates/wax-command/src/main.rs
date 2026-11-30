@@ -22,85 +22,17 @@
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 #![warn(clippy::pedantic)]
 
-use std::collections::VecDeque;
-use std::io::{BufRead, Write};
+use std::io::Write;
 use std::path::Path;
 use std::process::ExitCode;
 use std::sync::{Arc, Mutex};
 
 use wax::syntax::tree::{Entry, ExpressionKind, Item, StatementKind, UnaryOperator};
-use wax::{Argument, Called, Doors, Error, Limits, Message, MessageKind, Pause, Script, Value};
+use wax::{Argument, Called, Doors, Error, Limits, MessageKind, Script, Value};
+use wax_command::{Output, test_doors, with};
 
 /// tests/README.md: the test host gives every script a step budget of 1,000,000 and a memory cap of 64 MB.
 const LIMITS: Limits = Limits { steps: 1_000_000, memory: 64 * 1024 * 1024 };
-
-/// What the test host prints to, remembering whether its last line is still open.
-#[derive(Default)]
-struct Output {
-    line_open: bool,
-}
-
-impl Output {
-    fn show(&mut self, text: &str, end_line: bool) {
-        let mut out = std::io::stdout().lock();
-        // A closed pipe means nobody is reading; the script carries on regardless.
-        let _ = out.write_all(text.as_bytes());
-        if end_line {
-            let _ = out.write_all(b"\n");
-        }
-        let _ = out.flush();
-        self.line_open = !end_line;
-    }
-
-    /// Ends a line left open, so a message never starts mid-line (Unio D104).
-    fn close_line(&mut self) {
-        if self.line_open {
-            self.show("", true);
-        }
-    }
-}
-
-fn with<T, R>(shared: &Mutex<T>, change: impl FnOnce(&mut T) -> R) -> Option<R> {
-    shared.lock().ok().map(|mut guard| change(&mut guard))
-}
-
-/// The test host's doors, as tests/README.md describes them.
-fn test_doors(output: &Arc<Mutex<Output>>, random: Vec<i64>) -> Result<Doors, Message> {
-    let mut doors = Doors::new();
-    let shown = Arc::clone(output);
-    doors.add("show_msg", move |text: String| {
-        with(&shown, |output| output.show(&text, true));
-    })?;
-    let shown = Arc::clone(output);
-    doors.add("show_msg.same_line", move |text: String| {
-        with(&shown, |output| output.show(&text, false));
-    })?;
-    let shown = Arc::clone(output);
-    doors.add("ask", move |question: String| -> String {
-        with(&shown, |output| output.show(&question, false));
-        let mut line = String::new();
-        match std::io::stdin().lock().read_line(&mut line) {
-            // With no more input, the script ends there, quietly, with status 0.
-            Ok(0) | Err(_) => std::process::exit(0),
-            Ok(_) => {}
-        }
-        if line.ends_with('\n') {
-            line.pop();
-            if line.ends_with('\r') {
-                line.pop();
-            }
-        }
-        line
-    })?;
-    let numbers = Mutex::new(VecDeque::from(random));
-    doors
-        .add("rand", move |low: i64, _high: i64| -> i64 {
-            with(&numbers, VecDeque::pop_front).flatten().unwrap_or(low)
-        })?
-        .labels(["from", "to"])?;
-    doors.add("wait", |_seconds: i64| Pause::<()>::new())?.labels(["seconds"])?;
-    Ok(doors)
-}
 
 /// A plain value in a call written in `calls.txt`.
 fn plain_value(expression: &wax::syntax::tree::Expression) -> Option<Value> {

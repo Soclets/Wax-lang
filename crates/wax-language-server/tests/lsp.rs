@@ -1,0 +1,615 @@
+//! Wax's language server, driven through LSP the way an editor drives it: the program is started, sent framed JSON
+//! messages on its standard input, and its replies read from its standard output (D7, D52, D189 to D201, D206 to
+//! D208).
+
+use wax_language_server::json::{Json, object};
+use wax_language_server::server::uri_of;
+
+/// The editor's side of the tests, made only for them.
+#[cfg(test)]
+mod editor {
+    use std::io::BufReader;
+    use std::path::{Path, PathBuf};
+    use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
+
+    use wax_language_server::json::{Json, object};
+    use wax_language_server::server::uri_of;
+    use wax_language_server::{read_message, write_message};
+
+    /// An editor talking to the language server.
+    pub struct Editor {
+        child: Child,
+        input: ChildStdin,
+        output: BufReader<ChildStdout>,
+        next_id: u32,
+        /// Everything the server has sent that wasn't a reply.
+        pub notifications: Vec<Json>,
+        /// Edits the server asked the editor to make (`workspace/applyEdit`).
+        pub edits: Vec<Json>,
+    }
+
+    impl Editor {
+        pub fn start() -> Editor {
+            let Ok(mut child) = Command::new(env!("CARGO_BIN_EXE_wax-language-server"))
+                .stdin(Stdio::piped())
+                .stdout(Stdio::piped())
+                .spawn()
+            else {
+                panic!("the language server didn't start")
+            };
+            let (Some(input), Some(output)) = (child.stdin.take(), child.stdout.take()) else { panic!("no pipes") };
+            let mut editor = Editor {
+                child,
+                input,
+                output: BufReader::new(output),
+                next_id: 0,
+                notifications: Vec::new(),
+                edits: Vec::new(),
+            };
+            let reply = editor.request("initialize", object([("capabilities", object([]))]));
+            // trace: D198. Suggestions come only in the dropdown: no inline completion.
+            assert!(reply.at(&["capabilities", "inlineCompletionProvider"]).is_null());
+            assert!(!reply.at(&["capabilities", "completionProvider"]).is_null());
+            editor.notify("initialized", object([]));
+            editor
+        }
+
+        pub fn send(&mut self, message: &Json) {
+            assert!(write_message(&mut self.input, message).is_ok(), "the language server stopped reading");
+        }
+
+        pub fn notify(&mut self, method: &str, params: Json) {
+            self.send(&object([("jsonrpc", "2.0".into()), ("method", method.into()), ("params", params)]));
+        }
+
+        /// Sends a notification and gathers what comes back, by asking for something and waiting for its reply.
+        pub fn notify_and_wait(&mut self, method: &str, params: Json) {
+            self.notify(method, params);
+            let _ = self.request("wax/scriptInfo", object([("uri", "file:///nowhere.wax".into())]));
+        }
+
+        pub fn request(&mut self, method: &str, params: Json) -> Json {
+            self.next_id += 1;
+            let id = self.next_id;
+            self.send(&object([
+                ("jsonrpc", "2.0".into()),
+                ("id", id.into()),
+                ("method", method.into()),
+                ("params", params),
+            ]));
+            loop {
+                let Ok(Some(message)) = read_message(&mut self.output) else { panic!("the language server stopped") };
+                if message.get("id").count() == Some(id) && message.get("method").is_null() {
+                    if !message.get("error").is_null() {
+                        return object([("error", message.get("error").clone())]);
+                    }
+                    return message.get("result").clone();
+                }
+                if message.get("method").text() == Some("workspace/applyEdit") {
+                    self.edits.push(message.get("params").clone());
+                    let reply = object([
+                        ("jsonrpc", "2.0".into()),
+                        ("id", message.get("id").clone()),
+                        ("result", object([("applied", true.into())])),
+                    ]);
+                    self.send(&reply);
+                } else {
+                    self.notifications.push(message);
+                }
+            }
+        }
+
+        pub fn open(&mut self, uri: &str, text: &str) {
+            self.notify_and_wait(
+                "textDocument/didOpen",
+                object([(
+                    "textDocument",
+                    object([
+                        ("uri", uri.into()),
+                        ("languageId", "wax".into()),
+                        ("version", 1u32.into()),
+                        ("text", text.into()),
+                    ]),
+                )]),
+            );
+        }
+
+        pub fn change(&mut self, uri: &str, text: &str) {
+            self.notify_and_wait(
+                "textDocument/didChange",
+                object([
+                    ("textDocument", object([("uri", uri.into()), ("version", 2u32.into())])),
+                    ("contentChanges", Json::List(vec![object([("text", text.into())])])),
+                ]),
+            );
+        }
+
+        pub fn cursor(&mut self, uri: &str, line: u32) {
+            self.notify_and_wait("wax/cursor", object([("uri", uri.into()), ("line", line.into())]));
+        }
+
+        /// The last notification of a kind for a script.
+        pub fn last(&self, method: &str, uri: &str) -> Json {
+            self.notifications
+                .iter()
+                .rev()
+                .find(|message| {
+                    message.get("method").text() == Some(method) && message.at(&["params", "uri"]).text() == Some(uri)
+                })
+                .map_or(Json::Null, |message| message.get("params").clone())
+        }
+
+        /// The marks shown for a script: each one's line and message.
+        pub fn marks(&self, uri: &str) -> Vec<(u32, String)> {
+            self.last("textDocument/publishDiagnostics", uri)
+                .get("diagnostics")
+                .list()
+                .iter()
+                .map(|mark| {
+                    assert_eq!(mark.get("severity").count(), Some(1), "every mark is an error (D206)");
+                    (
+                        mark.at(&["range", "start", "line"]).count().unwrap_or(99),
+                        mark.get("message").text().unwrap_or("").to_owned(),
+                    )
+                })
+                .collect()
+        }
+
+        pub fn at(&mut self, method: &str, uri: &str, line: u32, character: u32) -> Json {
+            self.request(
+                method,
+                object([
+                    ("textDocument", object([("uri", uri.into())])),
+                    ("position", object([("line", line.into()), ("character", character.into())])),
+                ]),
+            )
+        }
+    }
+
+    impl Drop for Editor {
+        fn drop(&mut self) {
+            let _ = self.request("shutdown", Json::Null);
+            self.notify("exit", Json::Null);
+            let _ = self.child.wait();
+        }
+    }
+
+    /// A folder of its own for a test's files.
+    pub fn folder(name: &str) -> PathBuf {
+        let path = std::env::temp_dir().join(format!("wax-lsp-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&path);
+        let _ = std::fs::create_dir_all(&path);
+        path
+    }
+
+    pub fn write(path: &Path, text: &str) -> String {
+        let _ = std::fs::write(path, text);
+        uri_of(path)
+    }
+}
+
+use editor::{Editor, folder, write};
+
+const GAME: &str = "scripts [\"enemies/*.wax\"]
+
+/// A person in the world.
+record Character
+    name: Text
+    hp: Int
+end
+
+/// Moves a character, stopping at walls.
+proc move[who: Character, by: Int] ! [blocked]
+    labels [by as by]
+
+/// Waits for a while.
+proc wait[time: Int]
+    labels [time as secs]
+    pauses
+
+proc nearest -> Character
+
+fam.proc say
+    say[text: Text]
+    say.loudly[text: Text]
+end
+";
+
+// trace: D196, D206. A refusal is marked as you type, as an error, with its fix one click away.
+#[test]
+fn d196_refusals_show_as_you_type_with_their_fix_one_click_away() {
+    let mut editor = Editor::start();
+    let uri = "file:///tmp/wax-lsp-unsaved/plain.wax";
+    editor.open(uri, "mut tries: _ = 0\ntries = _ + 1\nshow_msg(\"{tries}\")\n");
+    assert!(editor.marks(uri).is_empty(), "{:?}", editor.marks(uri));
+    editor.change(uri, "mut tries: _ = 0\ntires = tries + 1\nshow_msg(\"{tries}\")\n");
+    let marks = editor.marks(uri);
+    assert!(
+        marks.iter().any(|(line, message)| *line == 1 && message.contains("there's no `tires` to change")),
+        "{marks:?}"
+    );
+    // The fix is a code action that replaces the line.
+    let diagnostics = editor.last("textDocument/publishDiagnostics", uri).get("diagnostics").clone();
+    let actions = editor.request(
+        "textDocument/codeAction",
+        object([
+            ("textDocument", object([("uri", uri.into())])),
+            (
+                "range",
+                object([
+                    ("start", object([("line", 1u32.into()), ("character", 0u32.into())])),
+                    ("end", object([("line", 1u32.into()), ("character", 0u32.into())])),
+                ]),
+            ),
+            ("context", object([("diagnostics", diagnostics)])),
+        ]),
+    );
+    let fixed = actions
+        .list()
+        .iter()
+        .find(|action| {
+            action.get("kind").text() == Some("quickfix") && action.get("title").text().unwrap_or("").contains("tires")
+        })
+        .map(|action| {
+            action
+                .at(&["edit", "changes"])
+                .get(uri)
+                .list()
+                .first()
+                .map_or(String::new(), |edit| edit.get("newText").text().unwrap_or("").to_owned())
+        });
+    assert_eq!(fixed.as_deref(), Some("tires: _ = tries + 1"));
+}
+
+// trace: D196. Spacing is never marked on the line being typed; leaving the line puts it right.
+#[test]
+fn d196_spacing_is_put_right_when_the_cursor_leaves_the_line() {
+    let mut editor = Editor::start();
+    let uri = "file:///tmp/wax-lsp-unsaved/spacing.wax";
+    editor.open(uri, "a: _ = 1\nb: _ = a+2\nshow_msg(\"{b}\")\n");
+    editor.cursor(uri, 1);
+    assert!(editor.marks(uri).is_empty(), "spacing is marked on the line being typed: {:?}", editor.marks(uri));
+    editor.cursor(uri, 2);
+    let edit = editor.edits.last().cloned().unwrap_or_default();
+    let new_text = edit
+        .at(&["edit", "changes"])
+        .get(uri)
+        .list()
+        .first()
+        .map_or("", |change| change.get("newText").text().unwrap_or(""));
+    assert_eq!(new_text, "b: _ = a + 2");
+    // A later line's other refusals are still found while a line's spacing is wrong.
+    editor.change(uri, "a: _ = 1\nb: _ = a+2\nc: _ = 3\n");
+    editor.cursor(uri, 1);
+    let marks = editor.marks(uri);
+    assert!(marks.iter().any(|(line, message)| *line == 2 && message.contains("`c` is never used")), "{marks:?}");
+}
+
+// trace: D206, D207. A name not used yet is marked once the cursor leaves its block, or its line at the top level.
+#[test]
+fn d206_d207_an_unused_name_is_marked_once_the_cursor_leaves_its_block() {
+    let mut editor = Editor::start();
+    let uri = "file:///tmp/wax-lsp-unsaved/unused.wax";
+    editor.open(uri, "proc heal[amount: Int] -> Int\n    bonus: _ = 5\n    return amount\nend\n\nlater: _ = heal(1)\nshow_msg(\"{later}\")\n");
+    editor.cursor(uri, 2);
+    assert!(editor.marks(uri).iter().all(|(_, message)| !message.contains("bonus")), "{:?}", editor.marks(uri));
+    editor.cursor(uri, 5);
+    assert!(editor.marks(uri).iter().any(|(line, message)| *line == 1 && message.contains("`bonus` is never used")));
+    // trace: D207
+    editor.change(uri, "spare: _ = 5\nshow_msg(\"hi\")\n");
+    editor.cursor(uri, 0);
+    assert!(editor.marks(uri).is_empty(), "{:?}", editor.marks(uri));
+    editor.cursor(uri, 1);
+    assert!(editor.marks(uri).iter().any(|(line, message)| *line == 0 && message.contains("`spare` is never used")));
+}
+
+// trace: D194. Suggestions: what fits first, nothing left out; members after a `.`; labels inside a call.
+#[test]
+fn d194_suggestions_put_what_fits_first_and_hide_nothing() {
+    let mut editor = Editor::start();
+    let uri = "file:///tmp/wax-lsp-unsaved/suggest.wax";
+    let text = "hp: _ = 10\nname: _ = \"Mia\"\nmut total: _ = 0\ntotal = \nshow_msg.\nx: _ = rand(\n";
+    editor.open(uri, text);
+    let suggestions = editor.at("textDocument/completion", uri, 3, 8);
+    let mut items: Vec<(String, String)> = suggestions
+        .list()
+        .iter()
+        .map(|item| {
+            (item.get("sortText").text().unwrap_or("").to_owned(), item.get("label").text().unwrap_or("").to_owned())
+        })
+        .collect();
+    items.sort();
+    let labels: Vec<&str> = items.iter().map(|(_, label)| label.as_str()).collect();
+    let hp = labels.iter().position(|label| *label == "hp");
+    let name = labels.iter().position(|label| *label == "name");
+    assert!(hp.is_some() && name.is_some() && hp < name, "{labels:?}");
+    assert!(labels.contains(&"show_msg") && labels.contains(&"sqrt"), "{labels:?}");
+    let narrowings = editor.at("textDocument/completion", uri, 4, 9);
+    assert!(
+        narrowings.list().iter().any(|item| item.get("label").text() == Some("same_line")),
+        "{}",
+        narrowings.write()
+    );
+    let labels_in_call = editor.at("textDocument/completion", uri, 5, 12);
+    assert!(
+        labels_in_call.list().iter().any(|item| item.get("label").text() == Some("from:")),
+        "{}",
+        labels_in_call.write()
+    );
+}
+
+// trace: D189, D192, D195, D200, D201. A game's description: its doors are checked, hovered, gone to and kept from
+// renames, and the scripts it covers know it.
+#[test]
+fn d189_to_d201_a_description_gives_the_editor_the_game_doors() {
+    let root = folder("game");
+    let _ = std::fs::create_dir_all(root.join("enemies"));
+    let description = root.join("game.d.wax");
+    write(&description, GAME);
+    let text = "me: _ = nearest()\nproc patrol\n    move(me, by: 3) ?? ignore\n    wait(secs: 2)\n    say.loudly(\"{me.hp}\")\nend\n";
+    let uri = write(&root.join("enemies/goblin.wax"), text);
+    let mut editor = Editor::start();
+    editor.open(&uri, text);
+    assert!(editor.marks(&uri).is_empty(), "{:?}", editor.marks(&uri));
+    let status = editor.last("wax/status", &uri);
+    assert!(status.get("text").text().unwrap_or("").contains("game.d.wax"), "{}", status.write());
+    // trace: D200
+    let info = editor.request("wax/scriptInfo", object([("uri", uri.clone().into())]));
+    assert!(info.get("description").text().unwrap_or("").ends_with("game.d.wax"));
+    // trace: D195. A door's line from the description, and its note.
+    let hover = editor.at("textDocument/hover", &uri, 2, 5);
+    let shown = hover.at(&["contents", "value"]).text().unwrap_or("").to_owned();
+    assert!(
+        shown.contains("proc move[who: Character, by: Int] ! [blocked]") && shown.contains("stopping at walls"),
+        "{shown}"
+    );
+    let on_name =
+        editor.at("textDocument/hover", &uri, 0, 0).at(&["contents", "value"]).text().unwrap_or("").to_owned();
+    assert!(on_name.contains("me: Character"), "{on_name}");
+    let on_field =
+        editor.at("textDocument/hover", &uri, 4, 20).at(&["contents", "value"]).text().unwrap_or("").to_owned();
+    assert!(on_field.contains("hp: Int") && on_field.contains("Character"), "{on_field}");
+    // trace: D201. Going to a door's definition lands on its line in the description.
+    let definition = editor.at("textDocument/definition", &uri, 3, 5);
+    assert_eq!(definition.get("uri").text(), Some(uri_of(&description).as_str()));
+    assert_eq!(definition.at(&["range", "start", "line"]).count(), Some(13));
+    let references = editor.request(
+        "textDocument/references",
+        object([
+            ("textDocument", object([("uri", uri.clone().into())])),
+            ("position", object([("line", 0u32.into()), ("character", 0u32.into())])),
+            ("context", object([("includeDeclaration", true.into())])),
+        ]),
+    );
+    assert_eq!(references.list().len(), 3, "{}", references.write());
+    // A door isn't the script's to rename.
+    let refused = editor.request(
+        "textDocument/rename",
+        object([
+            ("textDocument", object([("uri", uri.clone().into())])),
+            ("position", object([("line", 3u32.into()), ("character", 5u32.into())])),
+            ("newName", "pause".into()),
+        ]),
+    );
+    assert!(refused.get("error").get("message").text().unwrap_or("").contains("host's doors"), "{}", refused.write());
+    // trace: D52. The line calling a door that can pause is marked.
+    let pauses = editor.last("wax/pauses", &uri);
+    assert_eq!(pauses.get("lines").list(), [Json::from(3u32)]);
+    // A script no description covers is checked as `wax run` runs it.
+    let outside = write(&root.join("tool.wax"), "show_msg(\"hi\")\n");
+    editor.open(&outside, "show_msg(\"hi\")\n");
+    assert!(editor.marks(&outside).is_empty());
+    assert!(editor.last("wax/status", &outside).get("text").text().unwrap_or("").contains("wax run"));
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+// trace: D192. Two descriptions covering one script are the host's mistake, and the editor says so.
+#[test]
+fn d192_two_descriptions_for_one_script_are_named() {
+    let root = folder("twice");
+    write(&root.join("a.d.wax"), "scripts [\"*.wax\"]\nproc hop\n");
+    write(&root.join("b.d.wax"), "scripts [\"main.wax\"]\nproc skip\n");
+    let uri = write(&root.join("main.wax"), "hop()\n");
+    let mut editor = Editor::start();
+    editor.open(&uri, "hop()\n");
+    let status = editor.last("wax/status", &uri).get("text").text().unwrap_or("").to_owned();
+    assert!(status.contains("a.d.wax") && status.contains("b.d.wax") && status.contains("host's mistake"), "{status}");
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+// trace: D201. Renaming changes every use, and a rename Wax would refuse isn't made.
+#[test]
+fn d201_renaming_changes_every_use_and_refuses_a_clash() {
+    let mut editor = Editor::start();
+    let uri = "file:///tmp/wax-lsp-unsaved/rename.wax";
+    editor.open(uri, "hp: _ = 10\nmaxed: _ = hp + 1\nshow_msg(\"{hp} {maxed}\")\n");
+    let rename = |editor: &mut Editor, name: &str| {
+        editor.request(
+            "textDocument/rename",
+            object([
+                ("textDocument", object([("uri", uri.into())])),
+                ("position", object([("line", 0u32.into()), ("character", 0u32.into())])),
+                ("newName", name.into()),
+            ]),
+        )
+    };
+    let renamed = rename(&mut editor, "health");
+    assert_eq!(renamed.at(&["changes"]).get(uri).list().len(), 3, "{}", renamed.write());
+    let clash = rename(&mut editor, "maxed");
+    assert!(clash.get("error").get("message").text().unwrap_or("").contains("would be refused"), "{}", clash.write());
+    let misspelt = rename(&mut editor, "Health");
+    assert!(!misspelt.get("error").is_null(), "{}", misspelt.write());
+}
+
+// trace: D7. Variables, procedures, narrowings, methods and doors are each their own kind of code.
+#[test]
+fn d7_each_kind_of_name_is_its_own_kind_of_code() {
+    let mut editor = Editor::start();
+    let uri = "file:///tmp/wax-lsp-unsaved/colour.wax";
+    let text = "record Spot\n    x: Int\n\n    proc nudged[spot: Spot] -> Int\n        return spot.x + 1\n    end\nend\n\nproc twice[n: Int] -> Int\n    return n * 2\nend\n\nmut here: _ = Spot[x: 1]\nhere = Spot[x: twice(here.nudged())]\nshow_msg.same_line(\"{here.x}\")\n";
+    editor.open(uri, text);
+    let legend = [
+        "keyword",
+        "variable",
+        "parameter",
+        "function",
+        "method",
+        "narrowing",
+        "door",
+        "type",
+        "enumMember",
+        "property",
+        "number",
+        "string",
+        "comment",
+    ];
+    let data: Vec<u32> = editor
+        .request("textDocument/semanticTokens/full", object([("textDocument", object([("uri", uri.into())]))]))
+        .get("data")
+        .list()
+        .iter()
+        .filter_map(Json::count)
+        .collect();
+    let kinds: Vec<&str> = data
+        .chunks(5)
+        .filter_map(|token| token.get(3))
+        .filter_map(|kind| legend.get(*kind as usize).copied())
+        .collect();
+    for kind in [
+        "keyword",
+        "variable",
+        "parameter",
+        "function",
+        "method",
+        "narrowing",
+        "door",
+        "type",
+        "property",
+        "number",
+        "string",
+    ] {
+        assert!(kinds.contains(&kind), "no `{kind}` in {kinds:?}");
+    }
+}
+
+// trace: D208. Type notes and block notes are written by the editor when its settings say, off by default.
+#[test]
+fn d208_notes_are_written_when_the_settings_say() {
+    let mut editor = Editor::start();
+    let uri = "file:///tmp/wax-lsp-unsaved/notes.wax";
+    let text = "stock: Dict<key: Text, value: Int> = [\"potion\": 3]\npotions: _ = stock[key: \"potion\"] ?? 0\nhp: _ = 10\nif potions > hp\n    show_msg(\"many\")\nend\nshow_msg(\"done\")\n";
+    editor.open(uri, text);
+    editor.cursor(uri, 1);
+    editor.cursor(uri, 2);
+    assert!(editor.edits.is_empty(), "notes are written with the settings off");
+    editor.notify_and_wait(
+        "workspace/didChangeConfiguration",
+        object([(
+            "settings",
+            object([("wax", object([("typeNotes", "whereNotObvious".into()), ("blockNotes", true.into())]))]),
+        )]),
+    );
+    editor.cursor(uri, 1);
+    editor.cursor(uri, 2);
+    let written = |editor: &Editor| {
+        editor.edits.last().map_or(String::new(), |edit| {
+            edit.at(&["edit", "changes"])
+                .get(uri)
+                .list()
+                .first()
+                .map_or(String::new(), |change| change.get("newText").text().unwrap_or("").to_owned())
+        })
+    };
+    assert_eq!(written(&editor), "potions: _ = stock[key: \"potion\"] ?? 0 \\\\ Int");
+    let count = editor.edits.len();
+    editor.cursor(uri, 3);
+    assert_eq!(editor.edits.len(), count, "`hp: _ = 10` shows its type, so it gets no note");
+    editor.cursor(uri, 5);
+    editor.cursor(uri, 6);
+    assert_eq!(written(&editor), "end \\\\ if");
+    // Hovering over an `end` says what it closes.
+    let on_end = editor.at("textDocument/hover", uri, 5, 1).at(&["contents", "value"]).text().unwrap_or("").to_owned();
+    assert!(on_end.contains("closes `if`"), "{on_end}");
+    // Whatever the settings, a note is one click away.
+    let actions = editor.request(
+        "textDocument/codeAction",
+        object([
+            ("textDocument", object([("uri", uri.into())])),
+            (
+                "range",
+                object([
+                    ("start", object([("line", 2u32.into()), ("character", 0u32.into())])),
+                    ("end", object([("line", 2u32.into()), ("character", 0u32.into())])),
+                ]),
+            ),
+            ("context", object([("diagnostics", Json::List(Vec::new()))])),
+        ]),
+    );
+    assert!(
+        actions.list().iter().any(|action| action.get("title").text().unwrap_or("").contains("\\\\ Int")),
+        "{}",
+        actions.write()
+    );
+}
+
+// trace: D196. The indent after Enter and the space after `//` are put in as they're typed.
+#[test]
+fn d196_certain_spaces_go_in_as_you_type() {
+    let mut editor = Editor::start();
+    let uri = "file:///tmp/wax-lsp-unsaved/typing.wax";
+    editor.open(uri, "if true\n\nx: _ = 1 //\n");
+    let indent = editor.request(
+        "textDocument/onTypeFormatting",
+        object([
+            ("textDocument", object([("uri", uri.into())])),
+            ("position", object([("line", 1u32.into()), ("character", 0u32.into())])),
+            ("ch", "\n".into()),
+            ("options", object([])),
+        ]),
+    );
+    assert_eq!(
+        indent.list().first().map(|edit| edit.get("newText").text().unwrap_or("").to_owned()),
+        Some("    ".to_owned())
+    );
+    let comment = editor.request(
+        "textDocument/onTypeFormatting",
+        object([
+            ("textDocument", object([("uri", uri.into())])),
+            ("position", object([("line", 2u32.into()), ("character", 11u32.into())])),
+            ("ch", "/".into()),
+            ("options", object([])),
+        ]),
+    );
+    assert_eq!(
+        comment.list().first().map(|edit| edit.get("newText").text().unwrap_or("").to_owned()),
+        Some(" ".to_owned())
+    );
+}
+
+// trace: D199. A host's own editor builds the server in and hands it its doors, with no `.d.wax` file.
+#[test]
+fn d199_a_host_hands_its_doors_to_the_server_directly() -> Result<(), wax::Message> {
+    let mut doors = wax::Doors::new();
+    doors.add("jump", |_height: i64| {})?.labels(["height"])?.note("Jumps.")?;
+    let mut server = wax_language_server::Server::with_doors(&doors);
+    let opened = object([
+        ("jsonrpc", "2.0".into()),
+        ("method", "textDocument/didOpen".into()),
+        (
+            "params",
+            object([(
+                "textDocument",
+                object([("uri", "file:///game/a.wax".into()), ("text", "jump(height: 2)\nshow_msg(\"x\")\n".into())]),
+            )]),
+        ),
+    ]);
+    let replies = server.handle(&opened);
+    let marks = replies
+        .iter()
+        .find(|reply| reply.get("method").text() == Some("textDocument/publishDiagnostics"))
+        .map(|reply| reply.at(&["params", "diagnostics"]).list().to_vec())
+        .unwrap_or_default();
+    assert_eq!(marks.len(), 1, "{marks:?}");
+    assert!(marks.first().and_then(|mark| mark.get("message").text()).unwrap_or("").contains("show_msg"));
+    Ok(())
+}

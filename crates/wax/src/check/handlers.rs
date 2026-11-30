@@ -372,6 +372,10 @@ impl<'a> Checker<'a> {
                         parameter.name.text
                     ),
                 );
+                if let Some(message) = self.messages.last_mut() {
+                    // trace: D206
+                    message.concern = crate::message::Concern::NotUsedYet;
+                }
             }
         }
         Some(cases)

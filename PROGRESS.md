@@ -735,6 +735,26 @@ design session.
   labels as a `labels [ … ]` line under its first line, `pauses` likewise for a door that can pause, narrowings as a
   family with bodiless members, types sorted by name, then unit groups, then doors in the order opened. Notes and
   names are kept beside a door's signature, not in it, so they never change the key a `.waxc` file is built for.
+- [x] **C52. The language server** (`crates/wax-language-server`): a library (`Server::with_doors`, D199) and the
+  program, speaking LSP over standard input and output, JSON read and written by its own `json.rs` (no crate with
+  `unsafe`). Everything comes from the library: `wax::check::inspect` checks as `check` does and keeps the checked
+  program even when refused, and each message carries a `Concern` (`Spacing`, `NotUsedYet`, `General`); the parser
+  keeps each `end`'s note (`Script::end_notes`). How it works: a copy of the text has its spacing put right line by
+  line, so one line never hides the rest; a line that won't read is set aside as a comment, in turn, so names stay
+  known while it's half typed; names are matched to uses by name and block, which D71 makes exact. Doors: the
+  `.d.wax` files in the script's folder and every folder above it whose `scripts` covers it; none, the `wax`
+  command's own doors (`wax-command`'s new library half), as the Run button runs it; two, the first, with the status
+  saying so. Gives: refusals as errors only, fixes as code actions; spacing unmarked on the cursor's line and put
+  right by `workspace/applyEdit` when the cursor leaves it; unused names and unchanged `mut`s unmarked while the
+  cursor is in their block, or on their line at the top level; suggestions with the wanted type's first (sorted
+  `0…`), members after `.`, narrowings, cases, labels inside a call, built-ins from the standard's chapter 8; hover
+  with kind, type, first line and `///` note; definition, references, rename (spelling and a re-check, refused if new
+  refusals appear; doors, host types and built-ins refused); semantic tokens (keyword, variable, parameter, function,
+  method, narrowing, door, type, enumMember, property, number, string, comment, with `mutable`/`declaration`);
+  on-type formatting for the indent after Enter and the space after `//`; D208's notes on leaving a line when the
+  settings say, and as code actions always. **Wax's own LSP additions:** the editor sends `wax/cursor` {uri, line};
+  the server sends `wax/pauses` {uri, lines} (D52) and `wax/status` {uri, text, description}, and answers
+  `wax/scriptInfo` {uri}. Tests: `tests/lsp.rs`, 11 that run the program and talk LSP to it.
 
 ## Questions for the design session
 

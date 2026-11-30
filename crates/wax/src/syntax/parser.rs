@@ -46,6 +46,8 @@ struct Parser<'a> {
     nesting: u32,
     /// The nesting at which a bare `to` ends a value rather than measuring it: a `for` line's own (D172).
     to_ends_at: Option<u32>,
+    /// Each `end` read, by its line, with the note that names its block, for an editor that writes it (D102, D208).
+    end_notes: Vec<(u32, &'static str, std::borrow::Cow<'a, str>)>,
 }
 
 /// What a block's body ran into: the line that isn't part of it.
@@ -113,6 +115,7 @@ pub fn parse(source: &str) -> Result<Script<'_>, Message> {
         spare: SpareLists::take(),
         nesting: 0,
         to_ends_at: None,
+        end_notes: Vec::new(),
     };
     parser.enter_line();
     let mut items = parser.spare.items();
@@ -127,7 +130,8 @@ pub fn parse(source: &str) -> Result<Script<'_>, Message> {
     let expression_count = parser.next_id;
     super::lexer::keep(parser.tokens, parser.lines);
     parser.spare.give_back();
-    Ok(Script { items, expression_count, source })
+    let end_notes = parser.end_notes.drain(..).map(|(line, start, name)| (line, format!("{start}{name}"))).collect();
+    Ok(Script { items, expression_count, source, end_notes })
 }
 
 /// Reads a host's description of its doors, a `.d.wax` file (D189 to D192): its `scripts [ … ]` line first, then
@@ -154,6 +158,7 @@ pub fn parse_description(source: &str) -> Result<DescriptionTree<'_>, Message> {
         spare: SpareLists::take(),
         nesting: 0,
         to_ends_at: None,
+        end_notes: Vec::new(),
     };
     parser.enter_line();
     let scripts = parser.description_scripts()?;
@@ -538,6 +543,7 @@ impl<'a> Parser<'a> {
             return Err(self.no_end(opener));
         }
         let place = self.expect_keyword(Keyword::End)?;
+        self.end_notes.push((place.line, opener.note.start, opener.note.name.clone()));
         if let Some(Token { kind: TokenKind::Note(note), place: note_place, .. }) = self.peek() {
             if !opener.note.is(note) {
                 // trace: D102. The note is checked, so it can't go stale.
@@ -810,6 +816,7 @@ impl<'a> Parser<'a> {
                             "this `:` gives one parameter its type, so it has no space before it"
                         };
                         return Err(Message::refused(colon, what)
+                            .concerning(crate::message::Concern::Spacing)
                             .with_fix(fixed.into_iter().collect::<String>())
                             .with_why("parameters sharing a type are grouped as `[hp, amount : Int]`, with a space on each side of the group's `:`; a single name's type is written `amount: Int`."));
                     }

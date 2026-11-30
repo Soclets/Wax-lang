@@ -14,6 +14,10 @@ wax = { package = "wax-lang", path = "../wax" }
 # trace: D175. Randomness for `wax keygen`'s keys and for signing, from the system; Tankun allowed its `unsafe`.
 getrandom = "0.2"
 
+[lib]
+name = "wax_command"
+path = "src/lib.rs"
+
 [[bin]]
 name = "wax"
 path = "src/main.rs"

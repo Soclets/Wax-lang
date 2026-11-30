@@ -219,6 +219,10 @@ dependencies = [
 [[package]]
 name = "wax-language-server"
 version = "0.1.0"
+dependencies = [
+ "wax-command",
+ "wax-lang",
+]
 
 [[package]]
 name = "wax-to-unio"

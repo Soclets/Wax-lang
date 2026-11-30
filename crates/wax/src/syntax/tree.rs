@@ -10,6 +10,9 @@ pub struct Script<'a> {
     pub expression_count: u32,
     /// The script as written, for fixes that show a whole line put right.
     pub source: &'a str,
+    /// Each `end`'s line, with the note naming the block it closes, as `if` or `proc heal`, for an editor that writes
+    /// it (D102, D208).
+    pub end_notes: Vec<(u32, String)>,
 }
 
 #[derive(Clone, Debug)]

@@ -1,0 +1,230 @@
+//! Suggestions as a script is typed (D194): what exists where the cursor is, each marked with its kind, what fits
+//! first and nothing left out. Only the dropdown suggests: nothing is written into the line for Tab (D198).
+
+use crate::analysis::{Analysis, BUILT_IN_MEMBERS, Kind};
+use crate::json::Json;
+use crate::text::{self, Piece};
+
+/// LSP's completion kinds, chosen so each of Wax's kinds of name gets its own mark and colour (D7, D194).
+fn lsp_kind(kind: Kind) -> u32 {
+    match kind {
+        Kind::Variable | Kind::MutVariable | Kind::LoopName | Kind::CaseValue | Kind::Parameter => 6,
+        Kind::Procedure | Kind::Door | Kind::BuiltIn => 3,
+        Kind::Method => 2,
+        Kind::Narrowing => 4,
+        Kind::Record => 22,
+        Kind::OneOf => 13,
+        Kind::Case => 20,
+        Kind::Field => 5,
+    }
+}
+
+struct Suggestion {
+    label: String,
+    kind: u32,
+    detail: String,
+    fits: bool,
+    insert: Option<String>,
+}
+
+fn item(suggestion: Suggestion) -> Json {
+    let mut members = vec![
+        ("label".to_owned(), Json::from(suggestion.label.clone())),
+        ("kind".to_owned(), suggestion.kind.into()),
+        ("detail".to_owned(), suggestion.detail.into()),
+        // trace: D194. What fits goes first; the rest follows in the same list, by name.
+        ("sortText".to_owned(), format!("{}{}", u8::from(!suggestion.fits), suggestion.label).into()),
+    ];
+    if let Some(insert) = suggestion.insert {
+        members.push(("insertText".to_owned(), insert.into()));
+    }
+    Json::Object(members)
+}
+
+/// The type wanted where the cursor is, when it's known: after `name = ` with `name` a name of a known type.
+fn wanted_type(analysis: &Analysis, line: u32, before: &str) -> Option<String> {
+    let (left, _) = before.rsplit_once(" = ")?;
+    let target = left.trim().trim_start_matches("mut ").trim_start_matches("unused ");
+    let (name, written) = target.split_once(": ").map_or((target, None), |(name, written)| (name, Some(written)));
+    if let Some(written) = written.filter(|written| !written.contains('_')) {
+        return Some(written.to_owned());
+    }
+    analysis
+        .definitions
+        .iter()
+        .find(|definition| {
+            definition.kind.is_name()
+                && definition.name == name
+                && definition.reach.is_some_and(|(from, to)| from <= line && line <= to)
+        })
+        .and_then(|definition| definition.type_text.clone())
+}
+
+/// The suggestions for a place, counting lines and characters from 0.
+#[must_use]
+pub fn completions(analysis: &Analysis, line: u32, character: u32) -> Json {
+    let lines = text::lines(&analysis.text);
+    let written = lines.get(line as usize).copied().unwrap_or("");
+    let before: String = written.chars().take(character as usize).collect();
+    let typed_from = before.rfind(|letter: char| !(letter.is_alphanumeric() || letter == '_')).map_or(0, |at| at + 1);
+    let head = before.get(..typed_from).unwrap_or("");
+    let mut suggestions = Vec::new();
+    if let Some(receiver) = head.strip_suffix('.') {
+        members(analysis, line, receiver, &mut suggestions);
+    } else {
+        let wanted = wanted_type(analysis, line, head);
+        in_reach(analysis, line, wanted.as_deref(), &mut suggestions);
+        call_labels(analysis, line, head, &mut suggestions);
+    }
+    Json::List(suggestions.into_iter().map(item).collect())
+}
+
+/// After a `.`: a value's fields, methods and its type's members, a word's narrowings, a type's cases (D194).
+fn members(analysis: &Analysis, line: u32, receiver: &str, suggestions: &mut Vec<Suggestion>) {
+    let spans = text::scan(receiver);
+    let path = spans
+        .iter()
+        .rev()
+        .take_while(|span| {
+            span.piece == Piece::Word || (span.piece == Piece::Symbol && text::piece_text(receiver, **span) == ".")
+        })
+        .collect::<Vec<_>>();
+    let start = path.last().map_or(0, |span| span.start);
+    let written: String = receiver.chars().skip(start as usize).collect();
+    // A word's narrowings, as `show_msg.` gives `show_msg.same_line` (D13).
+    let prefix = format!("{written}.");
+    for definition in &analysis.definitions {
+        if definition.kind.is_procedure() && definition.name.starts_with(&prefix) {
+            let rest = definition.name.get(prefix.len()..).unwrap_or("");
+            suggestions.push(Suggestion {
+                label: rest.to_owned(),
+                kind: lsp_kind(Kind::Narrowing),
+                detail: definition.first_line.clone().unwrap_or_else(|| definition.name.clone()),
+                fits: false,
+                insert: None,
+            });
+        }
+    }
+    let first_word = written.split('.').next().unwrap_or("");
+    let owner = analysis
+        .definitions
+        .iter()
+        .find(|definition| {
+            definition.kind.is_name()
+                && definition.name == written
+                && definition.reach.is_some_and(|(from, to)| from <= line && line <= to)
+        })
+        .and_then(|definition| definition.type_text.clone())
+        .or_else(|| {
+            analysis
+                .definitions
+                .iter()
+                .find(|definition| definition.kind == Kind::OneOf && definition.name == first_word)
+                .map(|definition| definition.name.clone())
+        });
+    let Some(owner) = owner else { return };
+    let base = owner.split(['<', '[']).next().unwrap_or(&owner).to_owned();
+    for definition in &analysis.definitions {
+        if matches!(definition.kind, Kind::Field | Kind::Method | Kind::Case)
+            && definition.owner.as_deref() == Some(base.as_str())
+        {
+            suggestions.push(Suggestion {
+                label: definition.name.clone(),
+                kind: lsp_kind(definition.kind),
+                detail: definition.type_text.clone().map_or_else(
+                    || definition.kind.word().to_owned(),
+                    |type_text| format!("{}: {type_text}", definition.name),
+                ),
+                fits: false,
+                insert: None,
+            });
+        }
+    }
+    for (type_name, member, what) in BUILT_IN_MEMBERS {
+        if type_name == base {
+            suggestions.push(Suggestion {
+                label: member.to_owned(),
+                kind: lsp_kind(Kind::Method),
+                detail: what.to_owned(),
+                fits: false,
+                insert: None,
+            });
+        }
+    }
+}
+
+/// Everything that can be named where the cursor is: the names in reach, the procedures, the doors, the built-ins
+/// and the types, with what has the wanted type first (D194).
+fn in_reach(analysis: &Analysis, line: u32, wanted: Option<&str>, suggestions: &mut Vec<Suggestion>) {
+    for definition in &analysis.definitions {
+        let reachable = match definition.kind {
+            kind if kind.is_name() => {
+                definition.reach.is_some_and(|(from, to)| from <= line && line <= to)
+                    && definition
+                        .spot
+                        .is_some_and(|spot| spot.line < line || kind == Kind::Parameter || kind == Kind::LoopName)
+            }
+            Kind::Procedure | Kind::Narrowing | Kind::Door | Kind::BuiltIn | Kind::Record | Kind::OneOf => true,
+            _ => false,
+        };
+        if !reachable || suggestions.iter().any(|known| known.label == definition.name) {
+            continue;
+        }
+        let fits = wanted.is_some_and(|wanted| definition.type_text.as_deref() == Some(wanted));
+        let detail = match (&definition.first_line, &definition.type_text) {
+            (Some(first), _) if !definition.kind.is_name() => first.clone(),
+            (_, Some(type_text)) => format!("{}: {type_text}", definition.name),
+            _ => definition.note.clone().unwrap_or_else(|| definition.kind.word().to_owned()),
+        };
+        suggestions.push(Suggestion {
+            label: definition.name.clone(),
+            kind: lsp_kind(definition.kind),
+            detail,
+            fits,
+            insert: None,
+        });
+    }
+}
+
+/// Inside a call's brackets: the labels its procedure or door takes, as `by: ` (D41, D194).
+fn call_labels(analysis: &Analysis, line: u32, head: &str, suggestions: &mut Vec<Suggestion>) {
+    let mut depth = 0i32;
+    let mut open_at = None;
+    for (index, character) in head.char_indices().rev() {
+        match character {
+            ')' | ']' => depth += 1,
+            '(' if depth == 0 => {
+                open_at = Some(index);
+                break;
+            }
+            '(' | '[' => depth -= 1,
+            _ => {}
+        }
+    }
+    let Some(open_at) = open_at else { return };
+    let called: String = head
+        .get(..open_at)
+        .unwrap_or("")
+        .chars()
+        .rev()
+        .take_while(|letter| letter.is_alphanumeric() || *letter == '_' || *letter == '.')
+        .collect::<Vec<char>>()
+        .into_iter()
+        .rev()
+        .collect();
+    let Some(definition) =
+        analysis.definitions.iter().find(|definition| definition.kind.is_procedure() && definition.name == called)
+    else {
+        return;
+    };
+    let _ = line;
+    for label in definition.labels.iter().flatten() {
+        suggestions.push(Suggestion {
+            label: format!("{label}:"),
+            kind: 10,
+            detail: format!("a label of `{called}`"),
+            fits: true,
+            insert: Some(format!("{label}: ")),
+        });
+    }
+}

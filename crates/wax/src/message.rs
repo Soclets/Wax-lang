@@ -109,6 +109,21 @@ pub struct MessageParts {
     pub when: Option<String>,
     pub because: Option<Because>,
     pub why: Option<String>,
+    /// What the message is about, for an editor, which shows some kinds only once the cursor has moved on (D196,
+    /// D206). It changes nothing about the message.
+    pub concern: Concern,
+}
+
+/// What a message is about, for an editor (D196, D206, D207).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Concern {
+    #[default]
+    General,
+    /// A line's spacing or indentation: an editor puts it right once the cursor leaves the line (D196).
+    Spacing,
+    /// A name never used, or a `mut` never changed: an editor marks it once the cursor leaves the name's block, or
+    /// its line at the top level (D206, D207).
+    NotUsedYet,
 }
 
 impl std::ops::Deref for Message {
@@ -141,6 +156,7 @@ impl Message {
                 when: None,
                 because: None,
                 why: None,
+                concern: Concern::General,
             }),
         }
     }
@@ -187,6 +203,14 @@ impl Message {
     #[must_use]
     pub fn with_indentation_fix(mut self, spaces: u32) -> Self {
         self.fix_indentation = Some(spaces);
+        self.concern = Concern::Spacing;
+        self
+    }
+
+    /// Says what the message is about, for an editor (D196, D206).
+    #[must_use]
+    pub fn concerning(mut self, concern: Concern) -> Self {
+        self.concern = concern;
         self
     }
 

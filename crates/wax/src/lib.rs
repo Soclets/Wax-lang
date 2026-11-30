@@ -25,7 +25,7 @@ pub use host::{
     IntoArgument, IntoDoor, IntoWax, Labelled, Limits, Pause, Script, TaskId, Value, WaxType, build, describing,
     labelled, names,
 };
-pub use message::{Message, MessageKind, Messages, Place};
+pub use message::{Concern, Message, MessageKind, Messages, Place};
 pub use signature::{DoorParameter, DoorSignature, HostType, HostUnitGroup};
 /// Makes a struct a Wax record, or an enum a Wax `one_of`, at the doors (D27, D35, D48).
 pub use wax_derive::Wax;

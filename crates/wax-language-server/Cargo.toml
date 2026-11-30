@@ -10,3 +10,9 @@ license.workspace = true
 workspace = true
 
 [dependencies]
+wax = { package = "wax-lang", path = "../wax" }
+# The `wax` command's own doors, which a script no `.d.wax` file covers is checked against (D200).
+wax-command = { path = "../wax-command" }
+
+[dev-dependencies]
+wax = { package = "wax-lang", path = "../wax" }

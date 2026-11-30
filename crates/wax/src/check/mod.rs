@@ -228,6 +228,28 @@ pub fn check(
     host_types: &[HostType],
     host_units: &[HostUnitGroup],
 ) -> Result<Program, Vec<Message>> {
+    let inspected = inspect(script, doors, host_types, host_units);
+    if inspected.messages.is_empty() { Ok(inspected.program) } else { Err(inspected.messages) }
+}
+
+/// What checking a script found, for an editor (D194, D195, D199): every message, and the checked program as far as
+/// it got, with every name, its type and its place, even when the script is refused.
+#[derive(Debug, Default)]
+pub struct Inspection {
+    /// Every message, refusals first, in the script's order.
+    pub messages: Vec<Message>,
+    pub program: Program,
+}
+
+/// Checks a script as [`check`] does, keeping the checked program whether or not it's refused, for an editor: the
+/// language server works from the same checking as a run, so the two never disagree (D196, D199).
+#[must_use]
+pub fn inspect(
+    script: &syntax::Script,
+    doors: &[DoorSignature],
+    host_types: &[HostType],
+    host_units: &[HostUnitGroup],
+) -> Inspection {
     let mut spare = SPARE_TABLES.with(|spare| std::mem::take(&mut *spare.borrow_mut()));
     let mut checker = Checker {
         doors,
@@ -281,14 +303,10 @@ pub fn check(
     // The tables are emptied and kept for the next script this thread checks, when they're not too big to keep.
     spare.made = keep_set(std::mem::take(&mut checker.made));
     SPARE_TABLES.with(|kept| *kept.borrow_mut() = spare);
-    if checker.messages.is_empty() {
-        Ok(checker.program)
-    } else {
-        // Refusals first, in the script's order; one mistake's knock-on stops are still shown (Unio D54).
-        checker.messages.sort_by_key(|message| (message.place.line, message.place.column));
-        checker.messages.dedup();
-        Err(checker.messages)
-    }
+    // Refusals first, in the script's order; one mistake's knock-on stops are still shown (Unio D54).
+    checker.messages.sort_by_key(|message| (message.place.line, message.place.column));
+    checker.messages.dedup();
+    Inspection { messages: checker.messages, program: checker.program }
 }
 
 /// The failures Wax's own operations give (D32, D73, D101, D126, Unio D95).
@@ -1931,6 +1949,15 @@ impl<'a> Checker<'a> {
 
     /// trace: D2, D61, D135
     fn check_unused(&mut self, scope: &Names<'a, VariableId>) {
+        let before = self.messages.len();
+        self.check_unused_in(scope);
+        // trace: D206, D207. An editor marks these once the cursor has left the name's block.
+        for message in self.messages.iter_mut().skip(before) {
+            message.concern = crate::message::Concern::NotUsedYet;
+        }
+    }
+
+    fn check_unused_in(&mut self, scope: &Names<'a, VariableId>) {
         let mut unchanged: Vec<(Place, String)> = scope
             .values()
             .filter_map(|&id| self.variable(id))
