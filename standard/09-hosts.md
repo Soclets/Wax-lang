@@ -38,6 +38,8 @@ the building session's to propose.
   language server to read, so an editor knows them with the game closed (D189).
 - **That description is written in Wax:** each door as a procedure's first line with no body, and the host's types,
   unit groups and narrowings as Wax writes its own. A procedure line with no body is allowed only there (D190).
+- **Its file ends in `.d.wax`,** as `game.d.wax`, with the host choosing the rest of the name, and isn't loaded as a
+  script (D191).
 
 **Not decided:** defaults on doors.
 

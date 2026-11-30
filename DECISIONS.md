@@ -5842,3 +5842,20 @@ words a script uses to call it.
 
 **Tankun's words.** On each door written as a procedure's first line with no body, Tankun: "No body?", then, asked
 "That line is everything VS Code needs to suggest the door and check how you call it.", the owner chose: "Y"
+
+## D191. The doors' description ends in `.d.wax`
+
+2026-11-30.
+
+**Chosen.** The file D189's call writes ends in **`.d.wax`**, as in `game.d.wax`, with "d" for description. The host
+chooses the part before it. It still ends in `.wax` (D25), so an editor colours it as Wax with nothing set up, and the
+`.d` tells the language server it's a description, where D190's procedure lines with no body are allowed. A host
+doesn't load a `.d.wax` file as a script.
+
+**Weighed.**
+- A new extension of its own, as `.waxd`. An editor wouldn't know it as Wax until told.
+
+**Why this won.** It's the pattern TypeScript's `.d.ts` and Luau's `.d.luau` already use for the same job, so people
+who know either recognise it.
+
+**Tankun's words.** Asked "Go with `.d.wax`?", the owner chose: "Y"
