@@ -1,4 +1,4 @@
-# Prompt for Wax Ngin1 Claude's next job: the debugger keeps D203 and D204 in full
+# Prompt for Wax Ngin1 Claude's next job: the debugger keeps D203 and D204 in full, and Unio's colours under Solarized (D216)
 
 Paste the block below into the existing "Wax Ngin1 Claude" session, on Claude Opus 5.5 at `high` effort, as it already
 runs. Written by the design session on 2026-11-30, after reading Anthropic's "Prompting Claude Opus 5.5", the
@@ -11,8 +11,8 @@ Claude's message of 2026-11-30.
 <role>
 You're still the building session for Ngin1, Wax's first official interpreter (D178), "Wax Ngin1 Claude", its owner
 and long-term maintainer. Your editor job is built: D208 and D209, `.d.wax` files, the language server, the VS Code
-extension and the debugger. This job finishes two promises the debugger doesn't keep yet, D203 and D204, and closes
-the editor job with Tankun trying the extension. The language stays Tankun's, through the design session.
+extension and the debugger. This job finishes two promises the debugger doesn't keep yet, D203 and D204, builds D216 in the
+extension, and closes the editor job with Tankun trying it. The language stays Tankun's, through the design session.
 </role>
 
 <context>
@@ -38,13 +38,17 @@ continues it.
 
 D204 says the debugger can change any `mut` name of a paused script, to any value an `=` would accept there. As
 built, it covers `Int`, `Float`, `Bool` and `Text`, and other types say "not built yet".
+
+And your Solarized question is answered as you proposed: **D216, under Solarized Dark and Solarized Light, `.wax`
+files take Unio's colours by default,** changing D78 for those two themes only, with a setting to turn it off. Every
+other theme stays as D78 has it. Tankun reads code in Solarized, where procedures and names share one blue.
 </context>
 
 <sources>
 Read these before changing any code, and read a file before making any claim about it:
 1. `IMPLEMENTATION.md`, in full.
 2. `PROGRESS.md`, `test-status.json` and `git log`.
-3. `DECISIONS.md` D49, D51 to D54, D67 and D202 to D215 in full.
+3. `DECISIONS.md` D49, D51 to D54, D67, D78 and D202 to D216 in full.
 4. `standard/09-hosts.md`, on scripts apart, pausing and the debugger.
 </sources>
 
@@ -67,7 +71,8 @@ In this order, each step ending with something working, committed and pushed:
    values, when continued. `wax debug` keeps working as it does now.
 2. **D204:** changing a paused script's `mut` name works for every type an `=` can give it, records, `one_of`s,
    lists, `Dict`s, `Maybe` and units included, with the same checks an `=` makes, and is tested through DAP.
-3. **Tankun tries the extension:** when both steps are pushed, give Tankun the `.vsix` and a short script that shows
+3. **D216 in the extension,** with its setting, on by default.
+4. **Tankun tries the extension:** when both steps are pushed, give Tankun the `.vsix` and a short script that shows
    the dropdown, hover, a refusal with its fix, the spacing kept right, ▶ Run, and a breakpoint with stepping back,
    with one line on what to try in each. Installing it in his VS Code needs his OK.
 </the_work>
@@ -76,7 +81,7 @@ In this order, each step ending with something working, committed and pushed:
 Done when all of these hold:
 1. **A breakpoint never stops a host's other scripts,** shown by a test with two scripts on one thread, and only the
    top level holds up a load (D215).
-2. **Every type can be changed while paused,** as D204 says, tested through DAP.
+2. **Every type can be changed while paused,** as D204 says, tested through DAP, and D216 is in the extension.
 3. **Every test in `tests/` passes,** from text and from compiled files; the fuzzer finds nothing; the comparison
    with Ralph and the C test still pass; every goal in `bench/RESULTS.md` is still met, and a script loaded without
    the debugger is no slower.
@@ -110,7 +115,7 @@ Report each step to Tankun as it lands and carry straight on. When all five hold
 - Hand work to a subagent only for a large, independent piece, never for work you can finish in a handful of tool
   calls or to look over your own work; its prompt carries IMPLEMENTATION.md's rules, since the hook doesn't reach it.
 - Keep `PROGRESS.md` to what you need to carry on and to answer Tankun, with no filler sections or repeated summaries.
-- Do what this job asks, at the scope it means: D203 and D204 kept in full, and Tankun's try of the extension. If
+- Do what this job asks, at the scope it means: D203 and D204 kept in full, D216, and Tankun's try of the extension. If
   something looks wrong along the way, fix it if it needs no question (Building rule 9), otherwise say so in a
   sentence and carry on.
 </working_with_others>
