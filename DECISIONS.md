@@ -6402,3 +6402,30 @@ with none, as `move(goblin, by: 3)`, whatever it's named.
 
 **Tankun's words.** "Wait, no label means no label right?", then, asked "That's also why the game naming it `who` is
 nicer: hover would show `who: Character` instead of the meaningless `value: Character`.", the owner chose: "Y"
+
+## D212. A door that can pause is written `proc.pausing` in its description
+
+2026-11-30.
+
+**Chosen.** In a `.d.wax` file, a door the host declares can pause (D49) is written with the keyword narrowed to
+`proc.pausing`, in its description's first line (D210):
+
+```
+proc.pausing wait[time: Float[unit: secs]]
+```
+
+It reads "a pausing kind of procedure", as `group.unit` and `labels.any_order` narrow their keywords (D43). It never
+runs: it says what calling the door can do, beside `! [ … ]`, which says how a call can fail. It's allowed only in a
+`.d.wax` file: a script's own procedures still have their pausing worked out from their bodies (D52), and nothing is
+written at a call.
+
+**Weighed.**
+- A `pauses` line under the first line, as `labels` is written, which the building session and the design session
+  first recommended. The design session argued against the narrowing for reading as one; Wax already narrows its
+  keywords, and the first line is where `! [ … ]` already says what a call can do.
+- `proc.paused` or `proc.pauses`. `proc.pausing` reads as a kind of procedure.
+
+**Why this won.** What a call to a door can do, fail or pause, is in one line, in a form Wax already uses.
+
+**Tankun's words.** "proc.paused is a narrowing, though?", then, asked "Go with `proc.pausing`?", the owner chose:
+"Y"
