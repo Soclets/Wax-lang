@@ -1,0 +1,132 @@
+{
+  "$schema": "vscode://schemas/color-theme",
+  "name": "Unio Light",
+  "type": "light",
+  "semanticHighlighting": true,
+  "colors": {
+    "editorError.foreground": "#d3302d",
+    "errorForeground": "#d3302d"
+  },
+  "semanticTokenColors": {
+    "keyword": {
+      "foreground": "#687700",
+      "bold": true
+    },
+    "variable": "#2073ae",
+    "parameter": "#2073ae",
+    "property": "#2073ae",
+    "enumMember": "#2073ae",
+    "function": "#8b6900",
+    "narrowing": "#8b6900",
+    "door": "#8b6900",
+    "method": "#c14715",
+    "type": "#c8337c",
+    "label": {
+      "foreground": "#6368b4",
+      "italic": true
+    },
+    "string": "#207c75",
+    "number": "#207c75",
+    "comment": {
+      "foreground": "#6e6e6e",
+      "italic": true
+    }
+  },
+  "tokenColors": [
+    {
+      "scope": [
+        "keyword",
+        "keyword.control.wax",
+        "constant.language"
+      ],
+      "settings": {
+        "foreground": "#687700",
+        "fontStyle": "bold"
+      }
+    },
+    {
+      "scope": [
+        "variable",
+        "variable.other.wax",
+        "variable.parameter"
+      ],
+      "settings": {
+        "foreground": "#2073ae"
+      }
+    },
+    {
+      "scope": [
+        "entity.name.function",
+        "support.function"
+      ],
+      "settings": {
+        "foreground": "#8b6900"
+      }
+    },
+    {
+      "scope": [
+        "entity.name.function.member.wax"
+      ],
+      "settings": {
+        "foreground": "#c14715"
+      }
+    },
+    {
+      "scope": [
+        "entity.name.type",
+        "support.type"
+      ],
+      "settings": {
+        "foreground": "#c8337c"
+      }
+    },
+    {
+      "scope": [
+        "variable.parameter.label.wax"
+      ],
+      "settings": {
+        "foreground": "#6368b4",
+        "fontStyle": "italic"
+      }
+    },
+    {
+      "scope": [
+        "string",
+        "constant.numeric",
+        "constant.character.escape"
+      ],
+      "settings": {
+        "foreground": "#207c75"
+      }
+    },
+    {
+      "scope": [
+        "comment",
+        "comment.line.note.wax"
+      ],
+      "settings": {
+        "foreground": "#6e6e6e",
+        "fontStyle": "italic"
+      }
+    },
+    {
+      "scope": [
+        "punctuation",
+        "keyword.operator",
+        "meta.brace",
+        "punctuation.section.embedded.wax"
+      ],
+      "settings": {
+        "foreground": "#6e6e6e"
+      }
+    },
+    {
+      "scope": [
+        "invalid"
+      ],
+      "settings": {
+        "foreground": "#d3302d"
+      }
+    }
+  ]
+}

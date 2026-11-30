@@ -446,7 +446,7 @@ fn d201_renaming_changes_every_use_and_refuses_a_clash() {
 fn d7_each_kind_of_name_is_its_own_kind_of_code() {
     let mut editor = Editor::start();
     let uri = "file:///tmp/wax-lsp-unsaved/colour.wax";
-    let text = "record Spot\n    x: Int\n\n    proc nudged[spot: Spot] -> Int\n        return spot.x + 1\n    end\nend\n\nproc twice[n: Int] -> Int\n    return n * 2\nend\n\nmut here: _ = Spot[x: 1]\nhere = Spot[x: twice(here.nudged())]\nshow_msg.same_line(\"{here.x}\")\n";
+    let text = "record Spot\n    x: Int\n\n    proc nudged[spot: Spot] -> Int\n        return spot.x + 1\n    end\nend\n\nproc twice[n: Int] -> Int\n    return n * 2\nend\n\nmut here: _ = Spot[x: 1]\nhere = Spot[x: twice(here.nudged())]\nshow_msg.same_line(\"{here.x}\")\nunused roll: _ = rand(from: 1, to: 6)\n";
     editor.open(uri, text);
     let legend = [
         "keyword",

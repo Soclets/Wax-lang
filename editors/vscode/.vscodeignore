@@ -1,0 +1,4 @@
+package.sh
+.gitignore
+**/*.vsix
+node_modules/@vscode/vsce/**

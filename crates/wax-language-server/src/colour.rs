@@ -46,7 +46,35 @@ pub fn tokens(analysis: &Analysis) -> Vec<Token> {
     for (number, line) in lines.iter().enumerate() {
         let number = u32::try_from(number).unwrap_or(u32::MAX);
         let mut covered_to = 0u32;
-        for span in text::scan(line) {
+        let spans = text::scan(line);
+        // How many `(` are open before each piece: a word right before a `:` inside a call is a label (D41).
+        let mut open = 0i32;
+        for (index, span) in spans.iter().copied().enumerate() {
+            if span.piece == Piece::Symbol {
+                match text::piece_text(line, span).as_str() {
+                    "(" => open += 1,
+                    ")" => open -= 1,
+                    _ => {}
+                }
+            }
+            let labelled = open > 0
+                && span.piece == Piece::Word
+                && spans.get(index + 1).is_some_and(|next| {
+                    next.piece == Piece::Symbol
+                        && next.start == span.start + span.length
+                        && text::piece_text(line, *next) == ":"
+                });
+            if labelled && span.start >= covered_to {
+                covered_to = span.start + span.length;
+                tokens.push(Token {
+                    line: number,
+                    start: span.start,
+                    length: span.length,
+                    kind: type_number("label"),
+                    modifiers: 0,
+                });
+                continue;
+            }
             if span.start < covered_to {
                 continue;
             }

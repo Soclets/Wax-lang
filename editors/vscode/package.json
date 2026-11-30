@@ -1,0 +1,195 @@
+{
+  "name": "wax",
+  "displayName": "Wax",
+  "description": "Wax, the sandboxed scripting language for game mods: its language server, colouring, a Run button and a debugger.",
+  "version": "0.1.0",
+  "publisher": "Soclets",
+  "license": "SEE LICENSE IN LICENSE",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Soclets/Wax-lang"
+  },
+  "engines": {
+    "vscode": "^1.91.0"
+  },
+  "categories": ["Programming Languages", "Debuggers", "Themes"],
+  "keywords": ["wax", "scripting", "modding", "games"],
+  "main": "./extension.js",
+  "activationEvents": [],
+  "contributes": {
+    "languages": [
+      {
+        "id": "wax",
+        "aliases": ["Wax", "wax"],
+        "extensions": [".wax"],
+        "configuration": "./language-configuration.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "wax",
+        "scopeName": "source.wax",
+        "path": "./syntaxes/wax.tmLanguage.json"
+      }
+    ],
+    "themes": [
+      {
+        "label": "Unio Dark",
+        "uiTheme": "vs-dark",
+        "path": "./themes/unio-dark-color-theme.json"
+      },
+      {
+        "label": "Unio Light",
+        "uiTheme": "vs",
+        "path": "./themes/unio-light-color-theme.json"
+      }
+    ],
+    "semanticTokenTypes": [
+      {
+        "id": "narrowing",
+        "superType": "function",
+        "description": "A narrowing of a procedure or door, as `same_line` in `show_msg.same_line` (D13)."
+      },
+      {
+        "id": "door",
+        "superType": "function",
+        "description": "One of the host's doors (D11)."
+      },
+      {
+        "id": "label",
+        "superType": "property",
+        "description": "A label in a call, as `by:` (D41)."
+      }
+    ],
+    "semanticTokenScopes": [
+      {
+        "language": "wax",
+        "scopes": {
+          "narrowing": ["entity.name.function.wax"],
+          "door": ["entity.name.function.wax"],
+          "label": ["variable.parameter.label.wax"]
+        }
+      }
+    ],
+    "configuration": {
+      "title": "Wax",
+      "properties": {
+        "wax.typeNotes": {
+          "type": "string",
+          "enum": ["off", "whereNotObvious", "every"],
+          "enumDescriptions": [
+            "No type notes are written.",
+            "A `\\\\ Type` note is written after a line that makes a name, where the value doesn't already show its type.",
+            "A `\\\\ Type` note is written after every line that makes a name."
+          ],
+          "default": "off",
+          "markdownDescription": "Whether the editor writes a checked `\\\\ Type` note after a line that makes a name, as `potions: _ = stock[key: \"potion\"] ?? 0 \\\\ Int` (D208). Every note in a file is checked whatever this says."
+        },
+        "wax.blockNotes": {
+          "type": "boolean",
+          "default": false,
+          "markdownDescription": "Whether the editor writes a checked note after each `end` naming its block, as `end \\\\ if` (D102, D208). Every note in a file is checked whatever this says."
+        },
+        "wax.languageServer.path": {
+          "type": "string",
+          "default": "",
+          "description": "The Wax language server program to run. Empty runs the one that comes with the extension."
+        },
+        "wax.command.path": {
+          "type": "string",
+          "default": "",
+          "description": "The `wax` command the Run and Debug buttons use. Empty uses the one that comes with the extension."
+        }
+      }
+    },
+    "commands": [
+      {
+        "command": "wax.run",
+        "title": "Run Wax Script",
+        "category": "Wax",
+        "icon": "$(play)"
+      },
+      {
+        "command": "wax.debug",
+        "title": "Debug Wax Script",
+        "category": "Wax",
+        "icon": "$(debug-alt)"
+      }
+    ],
+    "menus": {
+      "editor/title/run": [
+        {
+          "command": "wax.run",
+          "when": "resourceLangId == wax",
+          "group": "navigation@1"
+        },
+        {
+          "command": "wax.debug",
+          "when": "resourceLangId == wax",
+          "group": "navigation@2"
+        }
+      ]
+    },
+    "breakpoints": [
+      {
+        "language": "wax"
+      }
+    ],
+    "debuggers": [
+      {
+        "type": "wax",
+        "label": "Wax",
+        "languages": ["wax"],
+        "configurationAttributes": {
+          "launch": {
+            "required": ["program"],
+            "properties": {
+              "program": {
+                "type": "string",
+                "description": "The script to run with `wax run`.",
+                "default": "${file}"
+              }
+            }
+          },
+          "attach": {
+            "required": ["port"],
+            "properties": {
+              "port": {
+                "type": "number",
+                "description": "The port a game that turned Wax's debugger on listens on (D202)."
+              },
+              "host": {
+                "type": "string",
+                "description": "The machine the game runs on.",
+                "default": "127.0.0.1"
+              }
+            }
+          }
+        },
+        "initialConfigurations": [
+          {
+            "type": "wax",
+            "request": "launch",
+            "name": "Debug the Wax script",
+            "program": "${file}"
+          }
+        ]
+      }
+    ],
+    "configurationDefaults": {
+      "[wax]": {
+        "editor.formatOnType": true,
+        "editor.semanticHighlighting.enabled": true,
+        "editor.tabSize": 4,
+        "editor.insertSpaces": true,
+        "editor.detectIndentation": false
+      }
+    }
+  },
+  "dependencies": {
+    "vscode-languageclient": "12.0.0"
+  },
+  "devDependencies": {
+    "@vscode/vsce": "4.1.1"
+  }
+}

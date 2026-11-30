@@ -1,0 +1,39 @@
+# Wax
+
+Wax is a sandboxed scripting language for game mods. This extension brings it to VS Code.
+
+## What it does
+
+- **Refusals as you type.** Everything Wax would refuse is underlined in red, saved or not, with its fix one click
+  away in the light bulb. There are no warnings or tips: red means Wax refuses it, and nothing else is marked.
+- **Spacing that can't end up wrong.** Wax fixes its spacing so every script reads alike. You never fix it by hand:
+  when you leave a line, the editor puts its spacing right.
+- **Names not used yet** are marked once you leave the block they're made in, or their line at the top level, so
+  you're never nagged while still writing.
+- **Suggestions** in the dropdown, with what fits where you are first and nothing left out. No grey text appears for
+  Tab to accept.
+- **Hover** shows a name's kind and type, a procedure's or door's first line, and its `///` note.
+- **Go to definition, find every use, rename** everywhere. A door goes to its line in the game's `.d.wax` file.
+- **Colouring** from the language server: variables, procedures, narrowings, methods, doors, types and labels each
+  look different. Unio's colours come as two themes, Unio Dark and Unio Light, offered once.
+- **Lines where a script can pause** are marked in the gutter.
+- **▶ Run** saves the script and runs it with `wax run`. A script that uses a game's doors says so, since it runs
+  only in its game.
+- **Debug** runs the script under Wax's debugger: breakpoints, stepping forwards and backwards, and changing `mut`
+  names while paused.
+
+## A game's doors
+
+A game writes a description of its doors to a `.d.wax` file when it builds, and the extension reads it, so it knows
+the game's doors with the game closed. A script no description covers is checked as `wax run` runs it, with
+`show_msg`, `ask`, `rand` and `wait`.
+
+## Settings
+
+- `wax.typeNotes`: whether the editor writes a checked type note after a line that makes a name, as
+  `potions: _ = stock[key: "potion"] ?? 0 \\ Int`: off (the default), where the value doesn't show its type, or on
+  every name.
+- `wax.blockNotes`: whether it writes a checked note after each `end` naming its block, as `end \\ if`. Off by
+  default.
+
+Every note in a file is checked whatever these say.
