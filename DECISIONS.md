@@ -5907,4 +5907,26 @@ outside Microsoft use, such as Cursor and VSCodium.
 **Why this won.** Wax's scripts are written in whatever editor a modder has, and one name in both stores reaches
 nearly every editor built from VS Code.
 
-**Tankun's words.** On the extension's name and stores, asked "Go with "Wax" by Soclets, in both stores?", the owner chose: "yea"
+**Tankun's words.** On the extension's name and stores, asked "Go with "Wax" by Soclets, in both stores?", the owner
+chose: "yea"
+
+## D194. The editor's suggestions put what fits first, and hide nothing
+
+2026-11-30.
+
+**Chosen.** As a script is typed, the language server suggests what exists where the cursor is: the names in reach,
+the procedures, the host's doors (D189) and the built-ins; after a `.`, the value's fields, methods (D164) and
+narrowings (D13); after a type's name, its cases; and inside a call, its labels. Each suggestion is marked with its
+kind, in that kind's colour (D7), so a method and a narrowing look different in the list as in the code.
+
+**What fits goes first:** where the type that's wanted is known, as after `hp = ` with `hp` an `Int`, the suggestions
+of that type come first, then everything else, in the same list. Nothing is left out.
+
+**Weighed.**
+- Only what fits. Tidier, but what's wanted next, such as a procedure that makes an `Int` from text, would be missing.
+- Plain alphabetical order. Predictable, but what fits can sit under dozens that don't.
+
+**Why this won.** The likely choice is at the top, and the rest is still one scroll away.
+
+**Tankun's words.** "fields? There's also narrowings", then, asked "The order question still stands: whatever fits
+goes first, with everything else below it. Go with that?", the owner chose: "Y"
