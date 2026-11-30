@@ -55,6 +55,7 @@ the building session's to propose.
   turned on (D202).
 - **A breakpoint pauses only its own script;** the game and other scripts carry on, and a paused script spends no
   steps (D203).
+- **A breakpoint in a script's top level pauses its loading** until the editor continues (D215).
 - **The debugger can change a paused script's `mut` names,** only to values an `=` would accept there (D204).
 - **The debugger steps backwards too,** replaying a script with the doors' results it recorded, which D50 makes
   exact; nothing is recorded without the debugger (D205).

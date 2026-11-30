@@ -6500,3 +6500,22 @@ explode(goblin)       // marked: `wax run` has no door `explode`
 a game whose description is missing is marked too, and the status line says why.
 
 **Tankun's words.** "what", "huh", then, asked "I'd keep Wax Ngin1 Claude's way. Yes?", the owner chose: "Y"
+
+## D215. A breakpoint in a script's top level pauses its loading
+
+2026-11-30.
+
+**Chosen.** A breakpoint (D202) can be on a line of a script's top level, which runs while the host loads the script
+(D4). Reaching it pauses the load: the host's call that loads the script waits until the editor continues. It happens
+only when someone debugging puts a breakpoint there, and lets them look at how the script sets itself up, as what
+`start_hp()` gave in `mut hp: _ = start_hp()`.
+
+**Weighed.**
+- Letting the load finish and running the rest of the top level later. A script would then count as loaded before
+  it's set up, against D4's promise that its top level has run once loading is done.
+- No breakpoints in the top level. A script that sets itself up wrong couldn't be paused where it does.
+
+**Why this won.** D4 keeps its promise, and the wait happens only when it's asked for.
+
+**Tankun's words.** "What is a breakp", "Why would you do that?", then, asked "Keep it the way it's built?", the
+owner chose: "Y"
