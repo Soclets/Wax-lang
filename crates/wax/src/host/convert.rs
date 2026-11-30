@@ -12,6 +12,13 @@ use crate::signature::HostType;
 pub trait WaxType {
     /// The Wax type this Rust type stands for.
     fn host_type() -> HostType;
+
+    /// The type's note, its `///` lines, which a host's description writes above it and an editor shows on hover
+    /// (D195). `#[derive(Wax)]` gives it from the struct's or enum's own `///` comments.
+    #[must_use]
+    fn note() -> Option<&'static str> {
+        None
+    }
 }
 
 /// A Rust value that can go into a script, as a copy (D15).

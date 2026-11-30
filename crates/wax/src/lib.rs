@@ -21,8 +21,9 @@ pub mod vm;
 mod wide;
 
 pub use host::{
-    Argument, Arguments, Cache, Called, DoorOptions, DoorResult, Doors, Error, Failures, FromWax, IntoArgument,
-    IntoDoor, IntoWax, Labelled, Limits, Pause, Script, TaskId, Value, WaxType, build, describing, labelled, names,
+    Argument, Arguments, Cache, Called, Description, DoorOptions, DoorResult, Doors, Error, Failures, FromWax,
+    IntoArgument, IntoDoor, IntoWax, Labelled, Limits, Pause, Script, TaskId, Value, WaxType, build, describing,
+    labelled, names,
 };
 pub use message::{Message, MessageKind, Messages, Place};
 pub use signature::{DoorParameter, DoorSignature, HostType, HostUnitGroup};

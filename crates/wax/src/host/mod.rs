@@ -3,6 +3,7 @@
 
 pub mod compiled;
 pub mod convert;
+pub mod description;
 pub mod doors;
 pub mod script;
 pub mod signing;
@@ -12,6 +13,7 @@ pub use compiled::{Cache, build, names};
 pub use convert::{
     Argument, Arguments, Failures, FromWax, IntoArgument, IntoWax, Labelled, WaxType, describing, labelled,
 };
+pub use description::Description;
 pub use doors::{DoorOptions, DoorResult, Doors, IntoDoor, Pause};
 pub use script::{Called, Error, Limits, Script, TaskId};
 pub use value::Value;

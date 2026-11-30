@@ -196,6 +196,11 @@ door_closures!(A, B, C, D, E, F, G, H);
 struct Door {
     signature: DoorSignature,
     function: DoorFunction,
+    /// The host's note on the door, written as its `///` line in a description (D195). Kept apart from the
+    /// signature, so it never changes what a compiled script was compiled against.
+    note: Option<String>,
+    /// The names its values are given in a description's first line, where the host gives them (D190).
+    names: Vec<String>,
 }
 
 /// A script's text: shared with the other scripts loaded from it, or, for one loaded from a `.waxc` file, left in
@@ -241,6 +246,8 @@ struct Inner {
     types: Vec<HostType>,
     /// The unit groups the host declares for its scripts (D111, D123).
     unit_groups: Vec<HostUnitGroup>,
+    /// Notes on the host's records and `one_of`s, by name, for its description (D195).
+    type_notes: Vec<(String, String)>,
     /// The scripts compiled against these doors, most recently used last.
     kept: Mutex<std::collections::VecDeque<Loaded>>,
     /// The scripts loaded from `.waxc` files with these doors, most recently used last (D176).
@@ -370,9 +377,9 @@ impl Doors {
             failures,
             can_pause,
         };
-        inner.doors.push(Door { signature, function: door.into_function() });
+        inner.doors.push(Door { signature, function: door.into_function(), note: None, names: Vec::new() });
         match inner.doors.last_mut() {
-            Some(door) => Ok(DoorOptions { signature: &mut door.signature }),
+            Some(door) => Ok(DoorOptions { door }),
             None => Err(Message::internal("a door went missing as it was opened")),
         }
     }
@@ -417,9 +424,9 @@ impl Doors {
             failures,
             can_pause,
         };
-        inner.doors.push(Door { signature, function: Arc::new(function) });
+        inner.doors.push(Door { signature, function: Arc::new(function), note: None, names: Vec::new() });
         match inner.doors.last_mut() {
-            Some(door) => Ok(DoorOptions { signature: &mut door.signature }),
+            Some(door) => Ok(DoorOptions { door }),
             None => Err(Message::internal("a door went missing as it was opened")),
         }
     }
@@ -445,11 +452,7 @@ impl Doors {
     /// The options of a door already opened, to give it labels or units later (D136).
     pub fn options_of(&mut self, name: &str) -> Option<DoorOptions<'_>> {
         let inner = self.inner_mut().ok()?;
-        inner
-            .doors
-            .iter_mut()
-            .find(|door| door.signature.name == name)
-            .map(|door| DoorOptions { signature: &mut door.signature })
+        inner.doors.iter_mut().find(|door| door.signature.name == name).map(|door| DoorOptions { door })
     }
 
     /// What a script sees of each door.
@@ -498,9 +501,26 @@ impl Doors {
         };
         check_type_spelling(&host_type)?;
         let inner = self.inner_mut()?;
+        if let Some(note) = T::note() {
+            inner.type_notes.retain(|(known, _)| *known != name);
+            inner.type_notes.push((name.clone(), note.to_owned()));
+        }
         if !inner.types.iter().any(|known| matches!(known, HostType::Record { name: known, .. } | HostType::OneOf { name: known, .. } if *known == name)) {
             inner.types.push(host_type);
         }
+        Ok(())
+    }
+
+    /// Gives one of the host's records or `one_of`s a note, written above it in a description and shown on hover
+    /// (D195), for a type opened with a door rather than with [`Doors::add_type`], which takes its `///` comments.
+    ///
+    /// # Errors
+    ///
+    /// Only if the doors are being used by a script while they're changed.
+    pub fn note_type(&mut self, name: &str, note: &str) -> Result<(), Message> {
+        let inner = self.inner_mut()?;
+        inner.type_notes.retain(|(known, _)| known != name);
+        inner.type_notes.push((name.to_owned(), note.to_owned()));
         Ok(())
     }
 
@@ -568,6 +588,16 @@ impl Doors {
         &self.inner.unit_groups
     }
 
+    /// Each door with its note and its values' names, for a description (D190, D195).
+    pub(crate) fn described_doors(&self) -> impl Iterator<Item = (&DoorSignature, Option<&str>, &[String])> {
+        self.inner.doors.iter().map(|door| (&door.signature, door.note.as_deref(), door.names.as_slice()))
+    }
+
+    /// The notes on the host's types, by name (D195).
+    pub(crate) fn type_notes(&self) -> &[(String, String)] {
+        &self.inner.type_notes
+    }
+
     /// The doors' own list, to change: copied first when a loaded script shares it, and with what was compiled
     /// against it forgotten.
     fn inner_mut(&mut self) -> Result<&mut Inner, Message> {
@@ -576,6 +606,7 @@ impl Doors {
                 doors: self.inner.doors.clone(),
                 types: self.inner.types.clone(),
                 unit_groups: self.inner.unit_groups.clone(),
+                type_notes: self.inner.type_notes.clone(),
                 kept: Mutex::default(),
                 kept_files: Mutex::default(),
                 signatures: OnceLock::new(),
@@ -701,21 +732,27 @@ impl DoorCaller for Doors {
     }
 }
 
-/// What more a host says about a door it just opened: its labels (D51, D55).
-#[derive(Debug)]
+/// What more a host says about a door it just opened: its labels (D51, D55), units (D111), note (D195) and its
+/// values' names (D190).
 pub struct DoorOptions<'doors> {
-    signature: &'doors mut DoorSignature,
+    door: &'doors mut Door,
+}
+
+impl std::fmt::Debug for DoorOptions<'_> {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.debug_struct("DoorOptions").field("signature", &self.door.signature).finish()
+    }
 }
 
 impl DoorOptions<'_> {
     fn set_labels(self, skip: usize, labels: &[&str]) -> Result<Self, Message> {
-        let name = self.signature.name.clone();
-        if labels.len() + skip != self.signature.parameters.len() {
+        let name = self.door.signature.name.clone();
+        if labels.len() + skip != self.door.signature.parameters.len() {
             return Err(door_refusal(
                 &name,
                 format!(
                     "`{name}` takes {} values, but {} labels are given",
-                    self.signature.parameters.len(),
+                    self.door.signature.parameters.len(),
                     labels.len() + skip
                 ),
                 "each of a door's values has one label, or none.",
@@ -731,7 +768,7 @@ impl DoorOptions<'_> {
                 ));
             }
         }
-        for (parameter, label) in self.signature.parameters.iter_mut().skip(skip).zip(labels) {
+        for (parameter, label) in self.door.signature.parameters.iter_mut().skip(skip).zip(labels) {
             parameter.label = Some((*label).to_owned());
         }
         Ok(self)
@@ -774,19 +811,19 @@ impl DoorOptions<'_> {
     ///
     /// As [`DoorOptions::units`].
     pub fn units_of(self, units: &[Option<&str>]) -> Result<Self, Message> {
-        let name = self.signature.name.clone();
-        if units.len() != self.signature.parameters.len() {
+        let name = self.door.signature.name.clone();
+        if units.len() != self.door.signature.parameters.len() {
             return Err(door_refusal(
                 &name,
                 format!(
                     "`{name}` takes {} values, but {} units are given",
-                    self.signature.parameters.len(),
+                    self.door.signature.parameters.len(),
                     units.len()
                 ),
                 "each of a door's values has one unit, or `None`.",
             ));
         }
-        for (parameter, unit) in self.signature.parameters.iter_mut().zip(units) {
+        for (parameter, unit) in self.door.signature.parameters.iter_mut().zip(units) {
             if let Some(unit) = *unit {
                 parameter.host_type = measured(&name, parameter.host_type.clone(), unit)?;
             }
@@ -800,8 +837,61 @@ impl DoorOptions<'_> {
     ///
     /// Refuses a unit on a value that isn't an `i64` or an `f64`, and one that isn't written as a script writes it.
     pub fn result_unit(self, unit: &str) -> Result<Self, Message> {
-        let name = self.signature.name.clone();
-        self.signature.result = measured(&name, self.signature.result.clone(), unit)?;
+        let name = self.door.signature.name.clone();
+        self.door.signature.result = measured(&name, self.door.signature.result.clone(), unit)?;
+        Ok(self)
+    }
+
+    /// Gives the door a note, which a description writes as the `///` line above it and an editor shows on hover,
+    /// as `"Moves a character, stopping at walls."` (D195). It changes nothing a script does.
+    ///
+    /// # Errors
+    ///
+    /// Refuses a note holding a control character other than a line break, which its `///` lines can't hold.
+    pub fn note(self, note: &str) -> Result<Self, Message> {
+        if note.chars().any(|character| character.is_control() && character != '\n') {
+            let door = self.door.signature.name.clone();
+            return Err(door_refusal(
+                &door,
+                format!("`{door}`'s note holds a control character"),
+                "a door's note is written as `///` lines, which hold text and line breaks only.",
+            ));
+        }
+        self.door.note = Some(note.to_owned());
+        Ok(self)
+    }
+
+    /// Names the door's values, in order, for its first line in a description, as `["who", "by"]` for
+    /// `proc move[who: Character, by: Float[unit: px]]` (D190). A value with no name given is named after its label,
+    /// or `value`, `value_2` and so on. Names change nothing a script does: a call writes only labels.
+    ///
+    /// # Errors
+    ///
+    /// Refuses names that don't follow Wax's spelling (D24), repeat, or don't match the door's values in number.
+    pub fn names<const COUNT: usize>(self, names: [&str; COUNT]) -> Result<Self, Message> {
+        let door = self.door.signature.name.clone();
+        if names.len() != self.door.signature.parameters.len() {
+            return Err(door_refusal(
+                &door,
+                format!(
+                    "`{door}` takes {} values, but {} names are given",
+                    self.door.signature.parameters.len(),
+                    names.len()
+                ),
+                "each of a door's values has one name in its description.",
+            ));
+        }
+        for (position, name) in names.iter().enumerate() {
+            check_spelling(&door, name)?;
+            if names.iter().take(position).any(|earlier| earlier == name) {
+                return Err(door_refusal(
+                    &door,
+                    format!("two of `{door}`'s values are named `{name}`"),
+                    "each name names one value.",
+                ));
+            }
+        }
+        self.door.names = names.iter().map(|name| (*name).to_owned()).collect();
         Ok(self)
     }
 

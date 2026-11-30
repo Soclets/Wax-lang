@@ -24,6 +24,25 @@ pub enum Item<'a> {
     Requirement(RequirementDeclaration<'a>),
 }
 
+/// A host's description of its doors, read from a `.d.wax` file (D189 to D192): the scripts it's for, its doors,
+/// each a procedure's first line with no body, and its types and unit groups, written as a script writes them.
+#[derive(Clone, Debug)]
+pub struct DescriptionTree<'a> {
+    /// The `scripts [ … ]` line's paths, each with where it's written (D192).
+    pub scripts: Vec<(String, Place)>,
+    pub doors: Vec<DescribedDoor<'a>>,
+    /// The host's records, `one_of`s and unit groups.
+    pub items: Vec<Item<'a>>,
+}
+
+/// One door in a description: its first line, with its `labels` line under it when it has labels (D190, D41), and
+/// whether it can pause (D52). A family's members are doors as well, each with its full name.
+#[derive(Clone, Debug)]
+pub struct DescribedDoor<'a> {
+    pub procedure: Procedure<'a>,
+    pub pauses: bool,
+}
+
 /// `requirement Name` and the first lines of the methods a type meeting it has (D168).
 #[derive(Clone, Debug)]
 pub struct RequirementDeclaration<'a> {

@@ -6,11 +6,11 @@
 use super::lexer::{Gap, Keyword, Line, Symbol, Token, TokenKind, lex};
 use super::spare::SpareLists;
 use super::tree::{
-    BinaryOperator, Block, CaseDeclaration, DefaultDeclaration, Entry, Expression, ExpressionKind, Fallback, Family,
-    FieldDeclaration, Handler, HandlerGroup, HandlerUse, Item, LabelDeclaration, Marker, MatchCase, OneOfDeclaration,
-    OtherwiseCase, Parameter, PositionKind, Procedure, RecordDeclaration, RequirementDeclaration, Script, SlideStep,
-    Statement, StatementKind, TypeExpression, TypeParameter, UnaryOperator, UnitGroup, UnitMember, UnitName,
-    UnitWritten, Word,
+    BinaryOperator, Block, CaseDeclaration, DefaultDeclaration, DescribedDoor, DescriptionTree, Entry, Expression,
+    ExpressionKind, Fallback, Family, FieldDeclaration, Handler, HandlerGroup, HandlerUse, Item, LabelDeclaration,
+    Marker, MatchCase, OneOfDeclaration, OtherwiseCase, Parameter, PositionKind, Procedure, RecordDeclaration,
+    RequirementDeclaration, Script, SlideStep, Statement, StatementKind, TypeExpression, TypeParameter, UnaryOperator,
+    UnitGroup, UnitMember, UnitName, UnitWritten, Word,
 };
 use crate::message::{Message, Place};
 
@@ -130,7 +130,158 @@ pub fn parse(source: &str) -> Result<Script<'_>, Message> {
     Ok(Script { items, expression_count, source })
 }
 
+/// Reads a host's description of its doors, a `.d.wax` file (D189 to D192): its `scripts [ … ]` line first, then
+/// its doors, each a procedure's first line with no body (D190), its narrowings as families whose members have none
+/// either, and its records, `one_of`s and unit groups, as a script writes them.
+///
+/// # Errors
+///
+/// Returns the first thing that can't be read, or that has no place in a description, as a message.
+pub fn parse_description(source: &str) -> Result<DescriptionTree<'_>, Message> {
+    let lexed = super::lexer::lex_description(source)?;
+    let mut parser = Parser {
+        lines: lexed.lines,
+        tokens: lexed.tokens,
+        source,
+        line_index: 0,
+        line_start: 0,
+        line_end: 0,
+        position: 0,
+        next_id: 0,
+        block_depth: 0,
+        expression_depth: 0,
+        pending: None,
+        spare: SpareLists::take(),
+        nesting: 0,
+        to_ends_at: None,
+    };
+    parser.enter_line();
+    let scripts = parser.description_scripts()?;
+    let mut doors = Vec::new();
+    let mut items = Vec::new();
+    while parser.line_index < parser.lines.len() {
+        if parser.indentation() != 0 {
+            return Err(Message::refused(parser.line_place(), "this line is indented, but it isn't inside a block")
+                .with_why("only a block's body is indented."));
+        }
+        match parser.first_keyword() {
+            Some(Keyword::Proc) => {
+                let procedure = parser.procedure_written(false, true)?;
+                let (labels, pauses) = parser.door_extras(0)?;
+                doors.push(DescribedDoor { procedure: Procedure { labels, ..procedure }, pauses });
+            }
+            Some(Keyword::Fam) => doors.extend(parser.described_family()?),
+            Some(Keyword::Record | Keyword::OneOf) => items.push(parser.item()?),
+            _ if parser.at_unit_group() => items.push(parser.item()?),
+            _ => {
+                return Err(Message::refused(
+                    parser.line_place(),
+                    "a description of doors holds only doors, types and unit groups",
+                )
+                .with_why("a `.d.wax` file describes what a host opens to its scripts: each door as a procedure's first line, and its records, `one_of`s and unit groups; it's never run."));
+            }
+        }
+    }
+    super::lexer::keep(parser.tokens, parser.lines);
+    parser.spare.give_back();
+    Ok(DescriptionTree { scripts, doors, items })
+}
+
 impl<'a> Parser<'a> {
+    /// trace: D192. A description's first line: `scripts [ … ]`, the paths of the scripts whose doors it describes.
+    fn description_scripts(&mut self) -> Result<Vec<(String, Place)>, Message> {
+        let starts_right = matches!(self.peek_kind(), Some(TokenKind::Name("scripts")));
+        if !starts_right {
+            return Err(Message::refused(self.line_place(), "a description of doors starts with its `scripts [ … ]` line")
+                .with_why("a `.d.wax` file's first line lists the scripts whose doors it describes, as `scripts [\"enemies/*.wax\"]`, counted from its own folder, with `*` for any name."));
+        }
+        self.advance();
+        self.expect_symbol(Symbol::OpenSquare)?;
+        let mut scripts = Vec::new();
+        loop {
+            match self.peek() {
+                Some(Token { kind: TokenKind::Text(text), place, .. }) => {
+                    scripts.push((super::lexer::cook_text(text), *place));
+                    self.advance();
+                }
+                _ => return Err(self.unexpected("a script's path in quotes")),
+            }
+            if self.at_symbol(Symbol::Comma) {
+                self.advance();
+            } else {
+                break;
+            }
+        }
+        self.expect_symbol(Symbol::CloseSquare)?;
+        self.end_line()?;
+        Ok(scripts)
+    }
+
+    /// Whether the line opens a `group.unit` (D123).
+    fn at_unit_group(&self) -> bool {
+        matches!(self.peek_kind(), Some(TokenKind::Name("group")))
+            && matches!(self.peek_at(2).map(|token| &token.kind), Some(TokenKind::Name("unit")))
+    }
+
+    /// trace: D190, D41, D52. The lines under a door's first line in a description: its `labels` line, and `pauses`
+    /// when it can pause, each one level deeper than `indentation`, the first line's own.
+    fn door_extras(&mut self, indentation: u32) -> Result<(Vec<LabelDeclaration<'a>>, bool), Message> {
+        let mut labels = Vec::new();
+        let mut pauses = false;
+        while self.line().is_some_and(|line| line.indentation == indentation + LEVEL) {
+            if self.first_keyword() == Some(Keyword::Labels) && labels.is_empty() {
+                self.advance();
+                self.expect_symbol(Symbol::OpenSquare)?;
+                loop {
+                    let parameter = self.expect_name("a parameter's name")?;
+                    self.expect_keyword(Keyword::As)?;
+                    let label = self.expect_name("a label")?;
+                    labels.push(LabelDeclaration { parameter, label });
+                    if self.at_symbol(Symbol::Comma) {
+                        self.advance();
+                    } else {
+                        break;
+                    }
+                }
+                self.expect_symbol(Symbol::CloseSquare)?;
+                self.end_line()?;
+            } else if matches!(self.peek_kind(), Some(TokenKind::Name("pauses"))) && !pauses {
+                self.advance();
+                self.end_line()?;
+                pauses = true;
+            } else {
+                return Err(Message::refused(self.line_place(), "under a door's first line, a description has only its `labels` line and `pauses`")
+                    .with_why("a door has no body: its code is the host's own, so its description has only its first line, the labels its calls write, and whether it can pause."));
+            }
+        }
+        Ok((labels, pauses))
+    }
+
+    /// trace: D43, D190. `fam.proc word` in a description: its members' first lines, each with no body.
+    fn described_family(&mut self) -> Result<Vec<DescribedDoor<'a>>, Message> {
+        let mut opener = self.opener("fam");
+        self.expect_keyword(Keyword::Fam)?;
+        self.expect_symbol(Symbol::Dot)?;
+        self.expect_keyword(Keyword::Proc)?;
+        let word = self.expect_name("the family's word")?;
+        opener.note = Note::new("fam.proc ", word.text);
+        self.end_line()?;
+        let mut doors = Vec::new();
+        while self.in_body(&opener)? {
+            if !matches!(self.peek_kind(), Some(TokenKind::Name(_))) {
+                return Err(Message::refused(self.line_place(), "a `fam.proc` block holds only procedures")
+                    .with_why("a family holds only the kind of thing it's declared for."));
+            }
+            self.block_depth += 1;
+            let procedure = self.procedure_written(true, true)?;
+            let (labels, pauses) = self.door_extras(opener.indentation + LEVEL)?;
+            self.block_depth -= 1;
+            doors.push(DescribedDoor { procedure: Procedure { labels, ..procedure }, pauses });
+        }
+        self.end_of(&opener)?;
+        Ok(doors)
+    }
+
     // ---- tokens ----
 
     fn line(&self) -> Option<&Line> {

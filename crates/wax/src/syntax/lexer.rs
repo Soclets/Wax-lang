@@ -377,6 +377,9 @@ struct Lexer<'a> {
     documented: Option<Place>,
     /// Whether the statement being read ended its slide with `;` (D180).
     slide_ended: bool,
+    /// Whether this is a host's description of its doors, whose `scripts [ … ]` line is spaced as `labels [ … ]`
+    /// is (D192).
+    description: bool,
     /// Whether the statement carries a slide on to its next line, which starts with `|>` (D180).
     carrying: bool,
 }
@@ -386,8 +389,21 @@ struct Lexer<'a> {
 /// # Errors
 ///
 /// Returns the first thing that can't be read, as a message.
-#[allow(clippy::too_many_lines)] // one pass over a script's lines: each kind of line is dealt with where it's met
 pub fn lex(source: &str) -> Result<Lexed<'_>, Message> {
+    lex_as(source, false)
+}
+
+/// Reads a host's description of its doors, a `.d.wax` file, as [`lex`] reads a script (D190, D192).
+///
+/// # Errors
+///
+/// As [`lex`].
+pub fn lex_description(source: &str) -> Result<Lexed<'_>, Message> {
+    lex_as(source, true)
+}
+
+#[allow(clippy::too_many_lines)] // one pass over a script's lines: each kind of line is dealt with where it's met
+fn lex_as(source: &str, description: bool) -> Result<Lexed<'_>, Message> {
     let SpareRoom { tokens, lines, mut characters, mut offsets, mut pending_comments, open_brackets } = SPARE_ROOM
         .with(|spare| spare.try_borrow_mut().map(|mut spare| std::mem::take(&mut *spare)).unwrap_or_default());
     let mut lexer = Lexer {
@@ -402,6 +418,7 @@ pub fn lex(source: &str) -> Result<Lexed<'_>, Message> {
         documented: None,
         slide_ended: false,
         carrying: false,
+        description,
     };
     lexer.tokens.reserve(source.len() / 3);
     lexer.lines.reserve(source.len() / 24);
@@ -540,7 +557,7 @@ pub fn lex(source: &str) -> Result<Lexed<'_>, Message> {
             if continued {
                 // A comment line inside a statement keeps the statement's own spacing mistakes waiting.
             } else {
-                check_spacing(&[], &std::mem::take(&mut lexer.mistakes), source)?;
+                check_spacing(&[], &std::mem::take(&mut lexer.mistakes), source, lexer.description)?;
             }
             pending_comments.push((number, leading));
             continue;
@@ -551,7 +568,7 @@ pub fn lex(source: &str) -> Result<Lexed<'_>, Message> {
                 return Err(doc_without_declaration(doc));
             }
             check_comment_indentation(&mut pending_comments, leading, rest)?;
-            check_spacing(&[], &std::mem::take(&mut lexer.mistakes), source)?;
+            check_spacing(&[], &std::mem::take(&mut lexer.mistakes), source, lexer.description)?;
             comment_block = Some((leading, name, Place::new(number, column_of(leading), 7)));
             continue;
         }
@@ -716,7 +733,7 @@ fn column_of(index: usize) -> u32 {
 impl<'a> Lexer<'a> {
     fn finish_line(&mut self, source: &str) -> Result<(), Message> {
         let mistakes = std::mem::take(&mut self.mistakes);
-        check_spacing(self.current(), &mistakes, source)?;
+        check_spacing(self.current(), &mistakes, source, self.description)?;
         self.type_depth = 0;
         let documented = self.documented.take();
         let (start, end) =
@@ -1249,7 +1266,7 @@ pub fn cook_text(written: &str) -> String {
 ///
 /// Spacing is fixed, as Unio's table has it (D63, Unio D98). Every mistake on a line makes one message, with a `^`
 /// under each gap and the whole corrected line as the fix (Unio D100).
-fn check_spacing(tokens: &[Token], found: &[SpacingMistake], source: &str) -> Result<(), Message> {
+fn check_spacing(tokens: &[Token], found: &[SpacingMistake], source: &str, description: bool) -> Result<(), Message> {
     let mut mistakes = if found.is_empty() { Vec::new() } else { found.to_vec() };
     let header = header_brackets(tokens);
     for (index, pair) in tokens.windows(2).enumerate() {
@@ -1275,7 +1292,8 @@ fn check_spacing(tokens: &[Token], found: &[SpacingMistake], source: &str) -> Re
         // `one_of`'s, are spaced as `labels [ … ]` is.
         let after_handles = index == 0
             && matches!(after.kind, TokenKind::Symbol(Symbol::OpenSquare))
-            && matches!(&before.kind, TokenKind::Name(word) if *word == "handles" || *word == "meets");
+            && matches!(&before.kind, TokenKind::Name(word) if *word == "handles" || *word == "meets"
+                || (description && *word == "scripts"));
         // trace: D172. On a `for` line, `from`, `to`, `before` and `step_by` stand apart from what follows them.
         let after_counting_word =
             matches!(tokens.first().map(|token| &token.kind), Some(TokenKind::Keyword(Keyword::For)))

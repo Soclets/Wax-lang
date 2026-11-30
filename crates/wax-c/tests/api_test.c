@@ -301,11 +301,36 @@ static int bench(long count) {
     return 0;
 }
 
+/* D189 to D192, D195: a description of the doors, with a note, written where an editor reads it. */
+static void test_description(void) {
+    game the_game = {0};
+    wax_doors *doors = make_doors(&the_game);
+    CHECK(wax_doors_note(doors, "shout", "Shouts the text back.") == WAX_OK);
+    CHECK(wax_doors_note(doors, "no_such_door", "Nothing.") == WAX_HOST_MISTAKE);
+    const char *scripts[] = {"*.wax"};
+    CHECK(wax_doors_write_description(doors, "api-test.wax", scripts, 1) == WAX_HOST_MISTAKE);
+    CHECK(wax_doors_write_description(doors, "api-test.d.wax", scripts, 1) == WAX_OK);
+    FILE *file = fopen("api-test.d.wax", "r");
+    CHECK(file != NULL);
+    if (file != NULL) {
+        char text[4096] = {0};
+        size_t read = fread(text, 1, sizeof text - 1, file);
+        fclose(file);
+        CHECK(read > 0);
+        CHECK(strstr(text, "scripts [\"*.wax\"]") != NULL);
+        CHECK(strstr(text, "/// Shouts the text back.\nproc shout[value: Text] -> Text") != NULL);
+        CHECK(strstr(text, "proc wait[seconds: Int]\n    labels [seconds as seconds]\n    pauses") != NULL);
+    }
+    remove("api-test.d.wax");
+    wax_doors_free(doors);
+}
+
 int main(int argc, char **argv) {
     if (argc == 3 && strcmp(argv[1], "bench") == 0) return bench(atol(argv[2]));
     test_calls();
     test_messages();
     test_threads();
+    test_description();
     if (failures > 0) {
         fprintf(stderr, "%d checks failed\n", failures);
         return 1;

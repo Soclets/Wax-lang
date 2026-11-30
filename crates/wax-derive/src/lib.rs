@@ -138,10 +138,52 @@ fn read_cases(stream: TokenStream) -> Result<Vec<Case>, &'static str> {
     Ok(cases)
 }
 
-fn read_item(input: TokenStream) -> Result<(String, Shape), &'static str> {
+/// The text of a `#[doc = "…"]` attribute's string, as a `///` line becomes: its quotes taken off and its escapes read.
+fn doc_text(literal: &str) -> Option<String> {
+    let inner = literal.strip_prefix('"')?.strip_suffix('"')?;
+    let mut text = String::new();
+    let mut characters = inner.chars();
+    while let Some(character) = characters.next() {
+        if character != '\\' {
+            text.push(character);
+            continue;
+        }
+        match characters.next() {
+            Some('n') => text.push('\n'),
+            Some('t') => text.push('\t'),
+            Some(other) => text.push(other),
+            None => {}
+        }
+    }
+    Some(text)
+}
+
+/// The `///` lines on the type, joined, as its note in a host's description of its doors (D195).
+fn read_note(attribute: &proc_macro::Group) -> Option<String> {
+    let mut inside = attribute.stream().into_iter();
+    let (Some(TokenTree::Ident(word)), Some(TokenTree::Punct(equals)), Some(TokenTree::Literal(text))) =
+        (inside.next(), inside.next(), inside.next())
+    else {
+        return None;
+    };
+    if word.to_string() != "doc" || equals.as_char() != '=' {
+        return None;
+    }
+    let line = doc_text(&text.to_string())?;
+    Some(line.strip_prefix(' ').unwrap_or(&line).to_owned())
+}
+
+fn read_item(input: TokenStream) -> Result<(String, Shape, Option<String>), &'static str> {
     let mut tokens = input.into_iter();
     let mut kind = None;
+    let mut note_lines: Vec<String> = Vec::new();
     for token in tokens.by_ref() {
+        if let TokenTree::Group(group) = &token
+            && group.delimiter() == Delimiter::Bracket
+            && let Some(line) = read_note(group)
+        {
+            note_lines.push(line);
+        }
         if let TokenTree::Ident(ident) = &token {
             let word = ident.to_string();
             if word == "struct" || word == "enum" {
@@ -163,7 +205,8 @@ fn read_item(input: TokenStream) -> Result<(String, Shape), &'static str> {
             } else {
                 Shape::OneOf(read_cases(group.stream())?)
             };
-            Ok((name.to_string(), shape))
+            let note = if note_lines.is_empty() { None } else { Some(note_lines.join("\n")) };
+            Ok((name.to_string(), shape, note))
         }
         Some(TokenTree::Punct(punct)) if punct.as_char() == '<' => {
             Err("`#[derive(Wax)]` can't read a type with `< >`: Wax's records and `one_of`s have no blanks to fill in")
@@ -198,12 +241,24 @@ fn fields_from(fields: &[Field]) -> String {
     out
 }
 
-fn record(name: &str, fields: &[Field]) -> String {
+/// `WaxType::note`, giving the type's `///` lines when it has any (D195).
+fn note_function(note: Option<&str>) -> String {
+    match note {
+        Some(note) => {
+            format!("fn note() -> ::core::option::Option<&'static str> {{ ::core::option::Option::Some({note:?}) }}")
+        }
+        None => String::new(),
+    }
+}
+
+fn record(name: &str, fields: &[Field], note: Option<&str>) -> String {
+    let note = note_function(note);
     format!(
         "impl ::wax::WaxType for {name} {{
             fn host_type() -> ::wax::HostType {{
                 ::wax::describing({name:?}, || ::wax::HostType::Record {{ name: {name:?}.to_owned(), fields: {types} }})
             }}
+            {note}
         }}
         impl ::wax::IntoWax for {name} {{
             fn into_wax(self) -> ::wax::Value {{
@@ -223,7 +278,8 @@ fn record(name: &str, fields: &[Field]) -> String {
     )
 }
 
-fn one_of(name: &str, cases: &[Case]) -> String {
+fn one_of(name: &str, cases: &[Case], note: Option<&str>) -> String {
+    let note = note_function(note);
     let mut case_types = String::from("vec![");
     let mut into_arms = String::new();
     let mut from_arms = String::new();
@@ -265,6 +321,7 @@ fn one_of(name: &str, cases: &[Case]) -> String {
             fn host_type() -> ::wax::HostType {{
                 ::wax::describing({name:?}, || ::wax::HostType::OneOf {{ name: {name:?}.to_owned(), cases: {case_types} }})
             }}
+            {note}
         }}
         impl ::wax::IntoWax for {name} {{
             fn into_wax(self) -> ::wax::Value {{
@@ -297,8 +354,8 @@ fn one_of(name: &str, cases: &[Case]) -> String {
 #[proc_macro_derive(Wax)]
 pub fn derive_wax(input: TokenStream) -> TokenStream {
     let generated = match read_item(input) {
-        Ok((name, Shape::Record(fields))) => record(&name, &fields),
-        Ok((name, Shape::OneOf(cases))) => one_of(&name, &cases),
+        Ok((name, Shape::Record(fields), note)) => record(&name, &fields, note.as_deref()),
+        Ok((name, Shape::OneOf(cases), note)) => one_of(&name, &cases, note.as_deref()),
         Err(message) => return error(message),
     };
     generated.parse().unwrap_or_else(|_| error("`#[derive(Wax)]` made code that doesn't read; please report it"))

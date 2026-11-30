@@ -724,6 +724,17 @@ design session.
   fuzzer's generator, and `bench/programs/*.wax` (only `: _` inserted, so what they run is unchanged). Found on the
   way: the fuzzer closed `for` counting loops with `end \\ for_each`, refused, so 650 of 3,000 "valid" scripts never
   ran; fixed.
+- [x] **C51. `.d.wax` descriptions** (`crates/wax/src/host/description.rs`). Writing: `Doors::description(scripts)`
+  gives the text, `Doors::write_description(path, scripts)` writes it (the path must end in `.d.wax`), and the C
+  API's `wax_doors_write_description`; notes from `DoorOptions::note` / `wax_doors_note`, from a type's own `///`
+  comments through `#[derive(Wax)]` (`WaxType::note`), or `Doors::note_type`; values' names from
+  `DoorOptions::names`, else the label, else `value`, `value_2`. Reading: `Description::read(text)` (its own lexer
+  mode, so `scripts [ … ]` keeps its space, and `parse_description`) gives the same `DoorSignature`s, `HostType`s
+  and `HostUnitGroup`s a running host gives the checker, with each name's line; `covers(path)` matches `scripts`,
+  `*` any run of characters inside one folder's name. **Chosen here, sent as questions (still open):** a door's
+  labels as a `labels [ … ]` line under its first line, `pauses` likewise for a door that can pause, narrowings as a
+  family with bodiless members, types sorted by name, then unit groups, then doors in the order opened. Notes and
+  names are kept beside a door's signature, not in it, so they never change the key a `.waxc` file is built for.
 
 ## Questions for the design session
 

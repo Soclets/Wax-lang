@@ -814,6 +814,74 @@ pub unsafe extern "C" fn wax_doors_labels(
     })
 }
 
+/// `wax_doors_note` (D195).
+///
+/// # Safety
+///
+/// `name` and `note` are NUL-ended strings.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn wax_doors_note(doors: *mut wax_doors, name: *const c_char, note: *const c_char) -> wax_status {
+    guarded(|| {
+        const NOTE: &str = "wax_doors_note";
+        // SAFETY: the header's rules for every pointer.
+        let read = unsafe { (text_in(NOTE, "name", name), text_in(NOTE, "note", note)) };
+        let (name, note) = match read {
+            (Ok(name), Ok(note)) => (name, note),
+            (Err(status), _) | (_, Err(status)) => return status,
+        };
+        let noted = DOORS.with(|table| {
+            let mut table = table.borrow_mut();
+            let doors = table.get_mut(number_of(doors))?;
+            Some(doors.options_of(name).map(|options| options.note(note).map(|_| ())))
+        });
+        match noted {
+            Some(Some(Ok(()))) => WAX_OK,
+            Some(Some(Err(message))) => {
+                say(&message);
+                WAX_REFUSED
+            }
+            Some(None) => mistake(&format!("`{NOTE}`: there's no open door named `{name}`")),
+            None => not_a_handle(NOTE, "doors"),
+        }
+    })
+}
+
+/// `wax_doors_write_description` (D189 to D192).
+///
+/// # Safety
+///
+/// `path` is a NUL-ended string, and `scripts` an array of `count` of them.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn wax_doors_write_description(
+    doors: *const wax_doors,
+    path: *const c_char,
+    scripts: *const *const c_char,
+    count: usize,
+) -> wax_status {
+    guarded(|| {
+        const WRITE: &str = "wax_doors_write_description";
+        // SAFETY: the header's rules for every pointer.
+        let read = unsafe { (text_in(WRITE, "path", path), array_in(WRITE, "scripts", "count", scripts, count)) };
+        let (path, scripts) = match read {
+            (Ok(path), Ok(scripts)) => (path, scripts),
+            (Err(status), _) | (_, Err(status)) => return status,
+        };
+        let mut written = Vec::with_capacity(scripts.len());
+        for (place, &script) in scripts.iter().enumerate() {
+            // SAFETY: as above.
+            match unsafe { text_in(WRITE, &format!("scripts[{place}]"), script) } {
+                Ok(script) => written.push(script),
+                Err(status) => return status,
+            }
+        }
+        let Some(doors) = doors_of(doors) else { return not_a_handle(WRITE, "doors") };
+        match doors.write_description(path, &written) {
+            Ok(()) => WAX_OK,
+            Err(problem) => mistake(&format!("`{WRITE}`: {problem}")),
+        }
+    })
+}
+
 fn doors_of(doors: *const wax_doors) -> Option<Doors> {
     DOORS.with(|table| table.borrow().get(number_of(doors)).cloned())
 }

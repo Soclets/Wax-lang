@@ -72,6 +72,12 @@ wax_status wax_doors_add(wax_doors *doors, const char *name, const char *const *
                            const char *result_type, const char *const *failures, size_t failure_count,
                            int can_pause, wax_door_function function, void *host_data);
 wax_status wax_doors_labels(wax_doors *doors, const char *name, const char *const *labels, size_t count);
+/* D195: a note on a door, written as the `///` line above it in a description and shown on hover in an editor. */
+wax_status wax_doors_note(wax_doors *doors, const char *name, const char *note);
+/* D189 to D192: writes a description of these doors to `path`, which ends in `.d.wax`, for the scripts `scripts`
+ * names, counted from the file's folder with `*` for any name, as "enemies/*.wax". An editor reads it. */
+wax_status wax_doors_write_description(const wax_doors *doors, const char *path, const char *const *scripts,
+                                       size_t count);
 /* D169: every .waxc file loaded with these doors must be signed with the secret key matching this ML-DSA-44 public
  * key, as `wax keygen` makes it (1312 bytes). A file that isn't is refused. */
 wax_status wax_doors_require_signature(wax_doors *doors, const uint8_t *public_key, size_t length);
