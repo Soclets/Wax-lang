@@ -53,7 +53,12 @@ pub enum Kind {
     Variable,
     MutVariable,
     Parameter,
-    LoopName,
+    /// A `for` line's counter (D172).
+    Counter,
+    /// A `for_each` line's item.
+    Item,
+    /// A `for_each` line's `at pos` position.
+    Position,
     CaseValue,
     Procedure,
     Method,
@@ -75,7 +80,10 @@ impl Kind {
             Kind::Variable => "variable",
             Kind::MutVariable => "mutable variable",
             Kind::Parameter => "parameter",
-            Kind::LoopName => "loop variable",
+            // The standard's own words for them (chapter 5).
+            Kind::Counter => "counter",
+            Kind::Item => "item",
+            Kind::Position => "position",
             Kind::CaseValue => "case value",
             Kind::Procedure => "procedure",
             Kind::Method => "method",
@@ -91,7 +99,16 @@ impl Kind {
 
     #[must_use]
     pub fn is_name(self) -> bool {
-        matches!(self, Kind::Variable | Kind::MutVariable | Kind::Parameter | Kind::LoopName | Kind::CaseValue)
+        matches!(
+            self,
+            Kind::Variable
+                | Kind::MutVariable
+                | Kind::Parameter
+                | Kind::Counter
+                | Kind::Item
+                | Kind::Position
+                | Kind::CaseValue
+        )
     }
 
     #[must_use]
@@ -577,7 +594,9 @@ impl Analysis {
                 VariableKind::Named if variable.mutable => Kind::MutVariable,
                 VariableKind::Named => Kind::Variable,
                 VariableKind::Parameter => Kind::Parameter,
-                VariableKind::LoopItem | VariableKind::LoopCounter | VariableKind::LoopPosition => Kind::LoopName,
+                VariableKind::LoopItem => Kind::Item,
+                VariableKind::LoopCounter => Kind::Counter,
+                VariableKind::LoopPosition => Kind::Position,
                 VariableKind::CaseValue => Kind::CaseValue,
             };
             // trace: D56. A top-level name can be used anywhere, procedures included (D4); one made in a block, from
@@ -793,8 +812,10 @@ impl Analysis {
                     text::block_opened_by(&lines, line)
                         .filter(|_| {
                             self.definitions.iter().any(|definition| {
-                                matches!(definition.kind, Kind::Parameter | Kind::LoopName | Kind::CaseValue)
-                                    && definition.spot.is_some_and(|spot| spot.line == line)
+                                matches!(
+                                    definition.kind,
+                                    Kind::Parameter | Kind::Counter | Kind::Item | Kind::Position | Kind::CaseValue
+                                ) && definition.spot.is_some_and(|spot| spot.line == line)
                             })
                         })
                         .unwrap_or((line, line))

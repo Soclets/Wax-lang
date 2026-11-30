@@ -653,3 +653,39 @@ fn d216_unio_colours_under_solarized_follow_the_setting() {
     editor.notify_and_wait("workspace/didChangeConfiguration", setting(false));
     assert!(marked(&mut editor).iter().all(|marked| !marked));
 }
+
+// trace: D179, D209, D147. `_` where a type goes is coloured as a type, and as a name where it stands for one; a `for`
+// line's name is called its counter on hover, as the standard calls it (D172).
+#[test]
+fn d209_an_assumed_type_is_coloured_as_a_type() {
+    let mut editor = Editor::start();
+    let uri = "file:///tmp/wax-lsp-unsaved/assumed.wax";
+    let text = "mut hp: _ = 40\nbag: List<_> = [1]\nhp = _ + bag.len\nfor round from 1 to 2\n    hp = _ + round\nend\n";
+    editor.open(uri, text);
+    let data: Vec<u32> = editor
+        .request("textDocument/semanticTokens/full", object([("textDocument", object([("uri", uri.into())]))]))
+        .get("data")
+        .list()
+        .iter()
+        .filter_map(Json::count)
+        .collect();
+    // Back to each piece's line and column, to find the `_`s.
+    let (mut line, mut start) = (0, 0);
+    let mut kinds = Vec::new();
+    for token in data.chunks(5) {
+        let [delta_line, delta_start, _, kind, _] = token else { continue };
+        if *delta_line > 0 {
+            start = 0;
+        }
+        line += delta_line;
+        start += delta_start;
+        kinds.push(((line, start), *kind));
+    }
+    let kind_at = |at: (u32, u32)| kinds.iter().find(|(place, _)| *place == at).map(|(_, kind)| *kind);
+    let (variable, type_kind) = (Some(1), Some(7));
+    assert_eq!(kind_at((0, 8)), type_kind, "`hp: _`");
+    assert_eq!(kind_at((1, 10)), type_kind, "`List<_>`");
+    assert_eq!(kind_at((2, 5)), variable, "`hp = _ + …`");
+    let hover = editor.at("textDocument/hover", uri, 3, 5);
+    assert!(hover.write().contains("counter"), "{}", hover.write());
+}

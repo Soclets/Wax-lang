@@ -8,7 +8,13 @@ use crate::text::{self, Piece};
 /// LSP's completion kinds, chosen so each of Wax's kinds of name gets its own mark and colour (D7, D194).
 fn lsp_kind(kind: Kind) -> u32 {
     match kind {
-        Kind::Variable | Kind::MutVariable | Kind::LoopName | Kind::CaseValue | Kind::Parameter => 6,
+        Kind::Variable
+        | Kind::MutVariable
+        | Kind::Counter
+        | Kind::Item
+        | Kind::Position
+        | Kind::CaseValue
+        | Kind::Parameter => 6,
         Kind::Procedure | Kind::Door | Kind::BuiltIn => 3,
         Kind::Method => 2,
         Kind::Narrowing => 4,
@@ -160,9 +166,10 @@ fn in_reach(analysis: &Analysis, line: u32, wanted: Option<&str>, suggestions: &
         let reachable = match definition.kind {
             kind if kind.is_name() => {
                 definition.reach.is_some_and(|(from, to)| from <= line && line <= to)
-                    && definition
-                        .spot
-                        .is_some_and(|spot| spot.line < line || kind == Kind::Parameter || kind == Kind::LoopName)
+                    && definition.spot.is_some_and(|spot| {
+                        spot.line < line
+                            || matches!(kind, Kind::Parameter | Kind::Counter | Kind::Item | Kind::Position)
+                    })
             }
             Kind::Procedure | Kind::Narrowing | Kind::Door | Kind::BuiltIn | Kind::Record | Kind::OneOf => true,
             _ => false,

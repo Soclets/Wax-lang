@@ -26,7 +26,9 @@ fn modifier_bit(name: &str) -> u32 {
 
 fn kind_name(kind: Kind) -> &'static str {
     match kind {
-        Kind::Variable | Kind::MutVariable | Kind::LoopName | Kind::CaseValue => "variable",
+        Kind::Variable | Kind::MutVariable | Kind::Counter | Kind::Item | Kind::Position | Kind::CaseValue => {
+            "variable"
+        }
         Kind::Parameter => "parameter",
         Kind::Procedure | Kind::BuiltIn => "function",
         Kind::Method => "method",
@@ -35,6 +37,17 @@ fn kind_name(kind: Kind) -> &'static str {
         Kind::Record | Kind::OneOf => "type",
         Kind::Case => "enumMember",
         Kind::Field => "property",
+    }
+}
+
+/// trace: D179, D209. `_` after a name's `:` or inside `< >` is the type Wax assumes, and anywhere else the value it
+/// stands for, as the left of `hp = _ - 1` (D147).
+fn underscore_kind(line: &str, spans: &[text::Span], index: usize, open: i32) -> &'static str {
+    let before = index.checked_sub(1).and_then(|at| spans.get(at)).map(|span| text::piece_text(line, *span));
+    match before.as_deref() {
+        Some("<") => "type",
+        Some(":") if open == 0 => "type",
+        _ => "variable",
     }
 }
 
@@ -132,6 +145,8 @@ pub fn tokens(analysis: &Analysis) -> Vec<Token> {
                         ("keyword", 0, span.length)
                     } else if word.starts_with(|first: char| first.is_ascii_uppercase()) {
                         ("type", 0, span.length)
+                    } else if word == "_" {
+                        (underscore_kind(line, &spans, index, open), 0, span.length)
                     } else {
                         continue;
                     }

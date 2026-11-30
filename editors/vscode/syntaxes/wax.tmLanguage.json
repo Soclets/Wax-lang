@@ -26,6 +26,9 @@
       "include": "#type"
     },
     {
+      "include": "#assumed_type"
+    },
+    {
       "include": "#label"
     },
     {
@@ -120,6 +123,11 @@
           "include": "$self"
         }
       ]
+    },
+    "assumed_type": {
+      "comment": "D179, D209: `_` after a name's `:` or inside `< >` is the type Wax assumes.",
+      "name": "entity.name.type.wax",
+      "match": "(?:(?<=: )|(?<=<))_\\b"
     }
   }
 }
