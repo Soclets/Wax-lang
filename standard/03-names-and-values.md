@@ -90,6 +90,8 @@ beyond plain English, as in `café`, are refused in any name for now (D93).
 - **The editor's suggestions put what fits first:** names, procedures, doors and built-ins in reach; after a `.`,
   fields, methods and narrowings; a type's cases; a call's labels. Those of the wanted type come first, and nothing is
   left out (D194).
+- **Hovering over a name shows its kind and type,** worked out or written, its whole first line, and its `///` note;
+  a host's description carries its doors' notes as `///` lines (D195).
 - **A name can't be made where its spelling already means something,** a top-level name, another name in use, a
   procedure, a door or a built-in, whether as a name, a parameter, a `for_each` name or a `case` value: there's no
   shadowing (D71). A procedure can't take a built-in's or a door's name either (D93).

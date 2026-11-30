@@ -5930,3 +5930,34 @@ of that type come first, then everything else, in the same list. Nothing is left
 
 **Tankun's words.** "fields? There's also narrowings", then, asked "The order question still stands: whatever fits
 goes first, with everything else below it. Go with that?", the owner chose: "Y"
+
+## D195. Hovering over a name shows its kind and type, its first line, and its `///` note
+
+2026-11-30.
+
+**Chosen.** Hovering over a name in an editor shows:
+1. **What it is and its type,** the type Wax worked out included, so `hp` in `hp = 10` shows `hp: Int`. It comes from
+   the same checking that refuses scripts, so it's always what Wax really worked out.
+2. **Its whole first line,** for a procedure, a door (D190), a record or a `one_of`.
+3. **Its `///` note** (D91), if it has one.
+
+A host's description (D189) carries its doors' and types' notes as `///` lines above them, written from the host's own
+notes each time it builds, so hovering over a door shows what the game's makers wrote about it:
+
+```
+/// Moves a character, stopping at walls.
+proc move[who: Character, by: Float[unit: px]] ! [blocked]
+```
+
+A `///` note is prose: where it sits is checked (D91), what it says can't be.
+
+**Weighed.**
+- The type only, as some editors show it. Most Wax names never have their type written, so the type is the most
+  useful line, but a door's note is often what a modder needs most.
+
+**Why this won.** Wax works out most types and gets most of its doors from the host, so hovering is where a reader
+learns both.
+
+**Tankun's words.** On hovering showing a name's kind and type, its first line and its `///` note, Tankun: "Is it
+checked?", then, asked "For the game's notes in the description, the game writes them from its own code comments every
+time it builds, so they're as current as the game's makers keep them.", the owner chose: "Y"
