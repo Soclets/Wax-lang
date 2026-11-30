@@ -6134,3 +6134,22 @@ the game behaves as it does without a debugger.
 
 **Tankun's words.** On what stops at a breakpoint, asked "When one script hits a breakpoint, my recommendation is that
 **only that script pauses, and the game and the other scripts keep going**.", the owner chose: "Y"
+
+## D204. A paused script's `mut` names can be changed, checked as an `=` is
+
+2026-11-30.
+
+**Chosen.** While a script is paused (D203), the debugger can change the value of a `mut` name, and only a `mut` name,
+since every other name is fixed in the script too. The new value must have the name's type, units included, and
+passes the same checks an `=` in the script would (D17, D111). A change that would be refused isn't made, and the
+debugger says why, in Wax's words. So the debugger never puts a script in a state Wax itself couldn't reach.
+
+**Weighed.**
+- Looking only, with no changes. Safer still, but trying "what if `hp` were 100" would mean editing the script and
+  running it again.
+
+**Why this won.** A checked change is exactly a line of Wax run at that moment, so it tests a real case without
+opening a way round Wax's rules.
+
+**Tankun's words.** On changing values while paused, asked "**Only `mut` names can be changed,** since anything
+else is fixed in the script too.", the owner chose: "Y"

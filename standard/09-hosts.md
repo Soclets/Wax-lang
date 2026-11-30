@@ -48,6 +48,7 @@ the building session's to propose.
   turned on (D202).
 - **A breakpoint pauses only its own script;** the game and other scripts carry on, and a paused script spends no
   steps (D203).
+- **The debugger can change a paused script's `mut` names,** only to values an `=` would accept there (D204).
 
 **Not decided:** defaults on doors.
 
