@@ -6091,3 +6091,28 @@ need (D194, D195), and with no shadowing none of them can pick the wrong thing.
 
 **Tankun's words.** On jumping around the code, asked "Wax refuses shadowing (D71), so a name always means exactly one
 thing, and renaming it everywhere is always safe.", the owner chose: "Y"
+
+## D202. A debugger in Wax's library, speaking DAP, off unless the host turns it on
+
+2026-11-30.
+
+**Chosen.** Wax has a debugger, for pausing a running script at a line and looking at its values.
+- **It speaks DAP,** the Debug Adapter Protocol, which is to debugging what LSP is to the language server (D7), so VS
+  Code and most other editors can drive it.
+- **It's part of Wax's library,** since a script runs inside its host: a host turns it on, and an editor connects to
+  the running game and pauses its scripts there, doors and all.
+- **It's off unless the host turns it on,** so a finished game never lets a player connect one.
+- **`wax run` has it too,** and VS Code shows a Debug button beside the Run button (D200) for a script that needs no
+  game.
+- **A host with its own editor builds it in,** as it does the language server (D199).
+
+**Weighed.**
+- Leaving a debugger for a later version, as the design session first recommended. It's a large piece of work for
+  Ngin1, which has to stop at exactly the right line and report every value.
+- A debugger in `wax run` only. Most scripts use a game's doors and can't run outside it.
+
+**Why this won.** Stopping a script and looking inside it replaces putting `show_msg` everywhere and running again,
+and it has to happen inside the game, where the script runs.
+
+**Tankun's words.** "What is debugger?", "we could do it now, like", "that one", then, asked "Wax's debugger speaks
+DAP", the owner chose: "Y"

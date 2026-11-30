@@ -44,6 +44,8 @@ the building session's to propose.
   with `*` for any name, written by the host from how it chooses each script's doors (D192).
 - **A host with its own editor can build the language server in,** as a library, and hand it its doors directly,
   with no `.d.wax` file (D199).
+- **A host can turn on Wax's debugger,** which speaks DAP, so an editor can pause its running scripts; it's off unless
+  turned on (D202).
 
 **Not decided:** defaults on doors.
 
