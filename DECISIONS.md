@@ -2435,6 +2435,8 @@ their own editor has a look forced on them.
 **Tankun's words.** Asked "Should Seal recommend Unio's colours and font, used in its docs and offered as an optional
 editor theme, without forcing either?", the owner chose: "yea"
 
+(Changed by D216: under Solarized Dark and Solarized Light, `.wax` files take Unio's colours by default.)
+
 ## D79. `?? crash` works on a `Maybe`; `?? ignore` on one is refused
 
 2026-11-24.
@@ -6519,3 +6521,24 @@ only when someone debugging puts a breakpoint there, and lets them look at how t
 
 **Tankun's words.** "What is a breakp", "Why would you do that?", then, asked "Keep it the way it's built?", the
 owner chose: "Y"
+
+## D216. Under Solarized, Wax's code takes Unio's colours by default
+
+2026-11-30.
+
+**Chosen.** When the editor's theme is Solarized Dark or Solarized Light, the Wax extension colours `.wax` files with
+Unio's colours (Unio D194, D197), in place of D78's leaving every theme's colours alone. Only Wax's code changes;
+the rest of the editor stays Solarized. A setting turns it off, for anyone who wants Solarized's own colours. Every
+other theme stays as D78 has it.
+
+**Weighed.**
+- A setting off by default. A Solarized user would see procedures and names in one blue until they found it.
+- D78 as it was: switching the whole editor to the extension's Unio Dark or Unio Light theme.
+
+**Why this won.** Unio's colours are Solarized's own, each moved only as far as it takes to be readable (Unio D194),
+so under Solarized they don't look foreign, and Wax's kinds of code (D7) get colours of their own, where Solarized
+gives procedures and names one blue. Under another theme they'd clash, so it stays limited to Solarized.
+
+**Tankun's words.** "Don't we already use Unio's colors", "The fuck does that mean", "does that force?", "Why the
+fuck does Solarized auto?", "Then why the fuck did you make it build non-Solarized", "So, why the fuck is Solarized
+gonna be auto?", then, asked "Automatic under Solarized,** with a setting to turn it off.", the owner chose: "Y"

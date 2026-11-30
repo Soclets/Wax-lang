@@ -90,6 +90,8 @@ beyond plain English, as in `café`, are refused in any name for now (D93).
   D197, D198), and Wax's editor extension offers Unio's colours as a theme, suggested once when it's installed. The
   language server only says what kind each piece of code is, for any theme, and a host shows Wax's messages however
   it likes (D7, D78). The extension is "Wax" by Soclets, in VS Code's Marketplace and Open VSX (D193).
+- **Under Solarized Dark and Solarized Light, `.wax` files take Unio's colours by default,** with a setting to turn
+  it off; other themes are left alone (D216).
 - **The editor's suggestions put what fits first:** names, procedures, doors and built-ins in reach; after a `.`,
   fields, methods and narrowings; a type's cases; a call's labels. Those of the wanted type come first, and nothing is
   left out (D194).
