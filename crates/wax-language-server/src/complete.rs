@@ -77,12 +77,104 @@ pub fn completions(analysis: &Analysis, line: u32, character: u32) -> Json {
     let mut suggestions = Vec::new();
     if let Some(receiver) = head.strip_suffix('.') {
         members(analysis, line, receiver, &mut suggestions);
+    } else if let Some(place) = type_place(head) {
+        types(analysis, place, &mut suggestions);
     } else {
         let wanted = wanted_type(analysis, line, head);
         in_reach(analysis, line, wanted.as_deref(), &mut suggestions);
         call_labels(analysis, line, head, &mut suggestions);
     }
     Json::List(suggestions.into_iter().map(item).collect())
+}
+
+/// A place where a type is written, not a value.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum TypePlace {
+    /// After a name made on its own line, as `hp: `, where `_` is the type Wax assumes (D209).
+    Making,
+    /// Anywhere else a type goes: after `->`, a parameter's `:`, or inside `< >`.
+    Other,
+}
+
+/// Whether the cursor is where a type is written: after `->`, after a parameter's `:` in a procedure's first line,
+/// after a name's `:` at a line's start, as a making line or a record's field writes it, or inside `< >`.
+fn type_place(head: &str) -> Option<TypePlace> {
+    let trimmed = head.trim_end();
+    if trimmed.ends_with("->") {
+        return Some(TypePlace::Other);
+    }
+    // Inside `< >` still open, right after a type's name, as `List<` or `Dict<key: Text, value: `: a comparison's `<`
+    // always has a space before it (D63).
+    if head.matches('<').count() > head.matches('>').count()
+        && let Some(open) = head.rfind('<')
+        && head.get(..open).is_some_and(|before| before.ends_with(|letter: char| letter.is_ascii_alphanumeric()))
+        && !head.get(open..).is_some_and(|after| after.contains(['(', '"']))
+    {
+        return Some(TypePlace::Other);
+    }
+    let before_colon = trimmed.strip_suffix(':')?;
+    let name_starts =
+        before_colon.rfind(|letter: char| !(letter.is_alphanumeric() || letter == '_')).map_or(0, |at| at + 1);
+    let rest = before_colon.get(..name_starts).unwrap_or("");
+    let at_start = rest.trim().is_empty() || matches!(rest.trim(), "mut" | "unused" | "mut unused" | "unused mut");
+    if at_start {
+        return Some(TypePlace::Making);
+    }
+    // A parameter in a procedure's first line: `proc heal[amount: `, not a record's value as `Enemy[hp: `.
+    let first = head.trim_start();
+    let opens_procedure = ["proc ", "proc.", "fam."].iter().any(|start| first.starts_with(start))
+        && head.matches('[').count() > head.matches(']').count()
+        && !head.contains('(');
+    opens_procedure.then_some(TypePlace::Other)
+}
+
+/// trace: D194, D209. Where a type is written, the dropdown has types: Wax's own, the script's and the host's
+/// records and `one_of`s, and `_` where a name is made.
+fn types(analysis: &Analysis, place: TypePlace, suggestions: &mut Vec<Suggestion>) {
+    for (name, what) in [
+        ("Int", "a whole number"),
+        ("Float", "a number with a fraction"),
+        ("Bool", "`true` or `false`"),
+        ("Text", "text"),
+        ("List", "a list of items, as `List<Text>`"),
+        ("Dict", "a dictionary, as `Dict<key: Text, value: Int>`"),
+        ("Maybe", "a value that may be missing, as `Maybe<Int>`"),
+        ("Array", "a list of a fixed length, as `Array<Int>[len: 3]`"),
+        ("HugeInt", "a whole number of any size"),
+        ("Decimal", "an exact decimal number"),
+        ("HugeDecimal", "an exact decimal number of any size"),
+    ] {
+        suggestions.push(Suggestion {
+            label: name.to_owned(),
+            kind: 25,
+            detail: what.to_owned(),
+            fits: true,
+            insert: None,
+        });
+    }
+    for definition in
+        analysis.definitions.iter().filter(|definition| matches!(definition.kind, Kind::Record | Kind::OneOf))
+    {
+        if suggestions.iter().any(|known| known.label == definition.name) {
+            continue;
+        }
+        suggestions.push(Suggestion {
+            label: definition.name.clone(),
+            kind: lsp_kind(definition.kind),
+            detail: definition.first_line.clone().unwrap_or_else(|| definition.kind.word().to_owned()),
+            fits: true,
+            insert: None,
+        });
+    }
+    if place == TypePlace::Making {
+        suggestions.push(Suggestion {
+            label: "_".to_owned(),
+            kind: 25,
+            detail: "the type Wax assumes from the value".to_owned(),
+            fits: true,
+            insert: None,
+        });
+    }
 }
 
 /// After a `.`: a value's fields, methods and its type's members, a word's narrowings, a type's cases (D194).

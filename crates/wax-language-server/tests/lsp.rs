@@ -689,3 +689,31 @@ fn d209_an_assumed_type_is_coloured_as_a_type() {
     let hover = editor.at("textDocument/hover", uri, 3, 5);
     assert!(hover.write().contains("counter"), "{}", hover.write());
 }
+
+// trace: D194, D209. Where a type is written, the dropdown has types, not values: after `->`, a parameter's `:`, a
+// making line's `:` (with `_`) and inside `< >`; a comparison's `<` and a record's values stay values.
+#[test]
+fn d194_a_type_place_suggests_types() {
+    let mut editor = Editor::start();
+    let uri = "file:///tmp/wax-lsp-unsaved/types.wax";
+    let text = "record Enemy\n    hp: Int\nend\n\nproc greet[name: Text] -> \nhp: \nbag: List<\nif 3 < \ngoblin: _ = Enemy[hp: \n";
+    editor.open(uri, text);
+    let labels = |editor: &mut Editor, line: u32, character: u32| -> Vec<String> {
+        editor
+            .at("textDocument/completion", uri, line, character)
+            .list()
+            .iter()
+            .filter_map(|item| item.get("label").text().map(str::to_owned))
+            .collect()
+    };
+    for (line, character, underscore) in [(4, 26, false), (4, 16, false), (5, 4, true), (6, 10, false)] {
+        let found = labels(&mut editor, line, character);
+        assert!(found.contains(&"Int".to_owned()) && found.contains(&"Enemy".to_owned()), "{line}: {found:?}");
+        assert!(!found.contains(&"acos".to_owned()), "values where a type goes, line {line}: {found:?}");
+        assert_eq!(found.contains(&"_".to_owned()), underscore, "{line}: {found:?}");
+    }
+    for (line, character) in [(7, 7), (8, 22)] {
+        let found = labels(&mut editor, line, character);
+        assert!(found.contains(&"acos".to_owned()), "a value's place, line {line}: {found:?}");
+    }
+}

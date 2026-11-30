@@ -10,8 +10,9 @@ Wax is a sandboxed scripting language for game mods. This extension brings it to
   when you leave a line, the editor puts its spacing right.
 - **Names not used yet** are marked once you leave the block they're made in, or their line at the top level, so
   you're never nagged while still writing.
-- **Suggestions** in the dropdown, with what fits where you are first and nothing left out. No grey text appears for
-  Tab to accept.
+- **Suggestions** in the dropdown, with what fits where you are first and nothing left out: where a type goes, as
+  after `->`, it has types. No grey text appears for Tab to accept, from Wax or another extension such as Copilot,
+  in `.wax` files (D198).
 - **Hover** shows a name's kind and type, a procedure's or door's first line, and its `///` note.
 - **Go to definition, find every use, rename** everywhere. A door goes to its line in the game's `.d.wax` file.
 - **Colouring** from the language server: variables, procedures, narrowings, methods, doors, types and labels each
