@@ -5815,3 +5815,30 @@ TypeScript's `.d.ts` files do.
 **Tankun's words.** "So, what's the idea?", then, asked "So the game writes a list of its doors into a file, and VS
 Code reads that list. Then VS Code can suggest doors as you type, and it stops marking them as errors.", the owner
 chose: "Y"
+
+## D190. The doors' description is written in Wax, each door as a procedure's first line with no body
+
+2026-11-30.
+
+**Chosen.** The file D189's call writes reads as Wax. Each door is the first line of a procedure, with nothing below
+it and no `end`, since its code is the host's own, not Wax:
+
+```
+proc play_sound[file: Text]
+proc move[who: Character, by: Float[unit: px]] ! [blocked]
+proc wait[time: Float[unit: secs]]
+```
+
+The host's types, unit groups and narrowings are written as Wax writes its own. A procedure line with no body is
+allowed only in this file; in a script it's refused, as before. The language server shows a door's line from the file
+on hover, as it stands.
+
+**Weighed.**
+- JSON, which programs read easily and people don't. Wax's library reads the file for the language server either
+  way, so nothing needs it in JSON.
+
+**Why this won.** Anyone who reads Wax can read the file, and it says what a door takes and what can fail in the same
+words a script uses to call it.
+
+**Tankun's words.** On each door written as a procedure's first line with no body, Tankun: "No body?", then, asked
+"That line is everything VS Code needs to suggest the door and check how you call it.", the owner chose: "Y"

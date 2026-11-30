@@ -36,6 +36,8 @@ the building session's to propose.
 - **A door can have labels,** chosen by its host, as `wait(seconds: 2)` (D55).
 - **A host writes a description of its doors and types to a file,** generated from them when it builds, for the
   language server to read, so an editor knows them with the game closed (D189).
+- **That description is written in Wax:** each door as a procedure's first line with no body, and the host's types,
+  unit groups and narrowings as Wax writes its own. A procedure line with no body is allowed only there (D190).
 
 **Not decided:** defaults on doors.
 
