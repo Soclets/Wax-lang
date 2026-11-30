@@ -6374,3 +6374,31 @@ Currently, we have procedure description", "Define running", "How would we class
 happened?", "So, where would it be classified? Defaults", then, asked "So:
 - **Description:** the first line, `labels`, `defaults`
 - **Body:** what runs", the owner chose: "Yes"
+
+## D211. A host can name its doors' parameters; otherwise each is named after its label, or `value`
+
+2026-11-30.
+
+**Chosen.** A door is the host's code, whose parameter names Wax can't see, but its description's first line needs
+names (D190, D210). So:
+- **A host can name a door's parameters** when it opens the door. How it says so is the building session's to
+  choose.
+- **Otherwise each is named after its label,** as `by`, or `value`, `value_2` and on, when it has none.
+
+```
+proc move[value: Character, by: Float]
+    labels [by as by]
+```
+
+The names show only in the description and on hover (D195), never in a call: a parameter with no label is called
+with none, as `move(goblin, by: 3)`, whatever it's named.
+
+**Weighed.**
+- Requiring a host to name every parameter. Every description would read well, but each door would cost its host
+  more to open, for names that only hover shows.
+
+**Why this won.** A fallback can't break a call, since calls never write the names, and a host that wants
+`who: Character` on hover in place of `value: Character` names it.
+
+**Tankun's words.** "Wait, no label means no label right?", then, asked "That's also why the game naming it `who` is
+nicer: hover would show `who: Character` instead of the meaningless `value: Character`.", the owner chose: "Y"

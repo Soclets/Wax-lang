@@ -39,6 +39,8 @@ the building session's to propose.
 - **That description is written in Wax:** each door as a procedure's first line with no body, and the host's types,
   unit groups and narrowings as Wax writes its own. Each door is a procedure description, its first line with its
   `labels` and `defaults` lines, with no body, which is allowed only there (D190, D210).
+- **A host can name its doors' parameters;** otherwise each is named after its label, or `value`, `value_2` and on.
+  The names show only in the description and on hover, never in a call (D211).
 - **Its file ends in `.d.wax`,** as `game.d.wax`, with the host choosing the rest of the name, and isn't loaded as a
   script (D191).
 - **It starts by listing the scripts it's for,** as `scripts ["enemies/*.wax"]`, paths counted from its own folder
