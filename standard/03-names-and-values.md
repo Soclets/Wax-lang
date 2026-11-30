@@ -99,6 +99,8 @@ beyond plain English, as in `café`, are refused in any name for now (D93).
 - **The dropdown is the only way the editor suggests:** no grey text ahead of the cursor for Tab to accept (D198).
 - **VS Code's ▶ button saves a script and runs it with `wax run`;** a script that uses a game's doors is told to run
   from its game (D200).
+- **The editor goes to a name's definition, finds every use, and renames it everywhere,** checking the new name;
+  doors, a host's types and built-ins aren't renamed (D201).
 - **A name can't be made where its spelling already means something,** a top-level name, another name in use, a
   procedure, a door or a built-in, whether as a name, a parameter, a `for_each` name or a `case` value: there's no
   shadowing (D71). A procedure can't take a built-in's or a door's name either (D93).

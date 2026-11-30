@@ -6068,5 +6068,26 @@ so run it from its game", in place of a refusal over an unknown door. A host's o
 **Why this won.** Trying a script is one click, saving included, and a script that can't run outside its game says
 why, rather than failing in a way that looks like the script's fault.
 
-**Tankun's words.** On a Run button, asked "Back to the **Run button in VS Code:** a ▶ at the top of every `.wax` file runs it with
-`wax run` in the terminal, saving first.", the owner chose: "Y"
+**Tankun's words.** On a Run button, asked "Back to the **Run button in VS Code:** a ▶ at the top of every `.wax`
+file runs it with `wax run` in the terminal, saving first.", the owner chose: "Y"
+
+## D201. The editor goes to a name's definition, finds every use, and renames it everywhere
+
+2026-11-30.
+
+**Chosen.** The language server gives three ways round a script:
+- **Go to definition:** a name leads to where it's made; a door leads to its line in its `.d.wax` file (D190).
+- **Find every use** of a name.
+- **Rename everywhere:** a name changed once changes at every use. The new name is checked as any name is, for Wax's
+  spelling (D24) and for clashes (D71), and a rename that would be refused isn't made. A door, a host's type and a
+  built-in aren't the script's to rename.
+
+**Weighed.**
+- Leaving renaming for later. In a language that lets two things share a name, a rename can change the wrong one;
+  Wax refuses shadowing (D71), so each name means one thing and renaming it everywhere is safe.
+
+**Why this won.** All three follow from the same knowledge of what each name means that suggestions and hover already
+need (D194, D195), and with no shadowing none of them can pick the wrong thing.
+
+**Tankun's words.** On jumping around the code, asked "Wax refuses shadowing (D71), so a name always means exactly one
+thing, and renaming it everywhere is always safe.", the owner chose: "Y"
