@@ -6,6 +6,8 @@ Wax is a sandboxed scripting language for game mods. This extension brings it to
 
 - **Refusals as you type.** Everything Wax would refuse is underlined in red, saved or not, with its fix one click
   away in the light bulb. There are no warnings or tips: red means Wax refuses it, and nothing else is marked.
+- **Blocks close themselves:** press Enter after a line that opens a block, as `proc heal[amount: Int]` or `if hp < 10`,
+  and its `end` is written under it. A procedure picked from the dropdown comes with its `()`.
 - **Spacing that can't end up wrong.** Wax fixes its spacing so every script reads alike. You never fix it by hand:
   when you leave a line, the editor puts its spacing right.
 - **Names not used yet** are marked once you leave the block they're made in, or their line at the top level, so

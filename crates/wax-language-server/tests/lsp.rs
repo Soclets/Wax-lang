@@ -717,3 +717,57 @@ fn d194_a_type_place_suggests_types() {
         assert!(found.contains(&"acos".to_owned()), "a value's place, line {line}: {found:?}");
     }
 }
+
+// trace: D102, D20. Enter after a line that opens a block writes the block's `end` under it, unless it has one.
+#[test]
+fn d102_an_opened_block_gets_its_end() {
+    let mut editor = Editor::start();
+    let enter = |editor: &mut Editor, uri: &str, line: u32| -> String {
+        let edits = editor.request(
+            "textDocument/onTypeFormatting",
+            object([
+                ("textDocument", object([("uri", uri.into())])),
+                ("position", object([("line", line.into()), ("character", 0u32.into())])),
+                ("ch", "\n".into()),
+                ("options", object([])),
+            ]),
+        );
+        edits.list().iter().filter_map(|edit| edit.get("newText").text()).collect()
+    };
+    let cases = [
+        ("open.wax", "proc greet[name: Text]\n\nshow_msg(\"hi\")\n", 1, true),
+        ("at_end.wax", "if true\n", 1, true),
+        ("closed.wax", "proc greet[name: Text]\n\n    show_msg(name)\nend\n", 1, false),
+        ("with_else.wax", "if true\n\nelse\n    show_msg(\"no\")\nend\n", 1, false),
+        ("nested.wax", "proc go\n    while true\n\nend\n", 2, true),
+        ("carry_on.wax", "if true\n    show_msg(\"yes\")\nelse\n\nend\n", 3, false),
+    ];
+    for (name, text, line, wanted) in cases {
+        let uri = format!("file:///tmp/wax-lsp-unsaved/{name}");
+        editor.open(&uri, text);
+        let written = enter(&mut editor, &uri, line);
+        assert_eq!(written.contains("end"), wanted, "{name}: {written:?}");
+    }
+}
+
+// trace: D60. A procedure, door or built-in picked from the dropdown comes with its `()`, the cursor inside when it
+// takes values; `len`, which is read, comes without.
+#[test]
+fn d60_a_call_picked_from_the_dropdown_has_its_brackets() {
+    let mut editor = Editor::start();
+    let uri = "file:///tmp/wax-lsp-unsaved/brackets.wax";
+    editor.open(uri, "proc tick\n    show_msg(\"tick\")\nend\n\nbag: List<Text> = [\"a\"]\nsho\nbag.\ntic\n");
+    let insert = |editor: &mut Editor, line: u32, character: u32, label: &str| -> String {
+        editor
+            .at("textDocument/completion", uri, line, character)
+            .list()
+            .iter()
+            .find(|item| item.get("label").text() == Some(label))
+            .map(|item| item.get("insertText").text().unwrap_or("").to_owned())
+            .unwrap_or_default()
+    };
+    assert_eq!(insert(&mut editor, 5, 3, "show_msg"), "show_msg($0)");
+    assert_eq!(insert(&mut editor, 7, 3, "tick"), "tick()$0");
+    assert_eq!(insert(&mut editor, 6, 4, "add"), "add($0)");
+    assert_eq!(insert(&mut editor, 6, 4, "len"), "");
+}

@@ -741,13 +741,34 @@ impl Server {
                 let above = lines.get(previous as usize).copied().unwrap_or("");
                 let wanted = text::indentation(above) + if opens_block(above) { 4 } else { 0 };
                 let have = text::indentation(written);
-                if have == wanted {
-                    return Json::List(Vec::new());
+                let mut edits = Vec::new();
+                if have != wanted {
+                    edits.push(object([
+                        ("range", object([("start", position(line, 0)), ("end", position(line, have))])),
+                        ("newText", " ".repeat(wanted as usize).into()),
+                    ]));
                 }
-                Json::List(vec![object([
-                    ("range", object([("start", position(line, 0)), ("end", position(line, have))])),
-                    ("newText", " ".repeat(wanted as usize).into()),
-                ])])
+                // trace: D102, D20. A block just opened gets its `end` written under the line being typed.
+                if needs_end(&lines, previous, line) {
+                    let closing = format!("{}end", " ".repeat(text::indentation(above) as usize));
+                    let edit = if lines.get(line as usize + 1).is_some() {
+                        object([
+                            ("range", object([("start", position(line + 1, 0)), ("end", position(line + 1, 0))])),
+                            ("newText", format!("{closing}\n").into()),
+                        ])
+                    } else {
+                        let end_of_line = text::utf16_of(written, u32::try_from(written.chars().count()).unwrap_or(0));
+                        object([
+                            (
+                                "range",
+                                object([("start", position(line, end_of_line)), ("end", position(line, end_of_line))]),
+                            ),
+                            ("newText", format!("\n{closing}").into()),
+                        ])
+                    };
+                    edits.push(edit);
+                }
+                Json::List(edits)
             }
             Some("/") => {
                 let at = text::character_of(written, params.at(&["position", "character"]).count().unwrap_or(0));
@@ -764,6 +785,29 @@ impl Server {
             }
             _ => Json::List(Vec::new()),
         }
+    }
+}
+
+/// Whether the block the line `opener` opens has no `end` yet, Enter having just been pressed on `line` under it: the
+/// first line after, at or left of the opener's depth, isn't the block's `end`, `elif`, `else` or `case`. Lines that
+/// carry on a block, as `else`, never get one of their own.
+fn needs_end(lines: &[&str], opener: u32, line: u32) -> bool {
+    let Some(above) = lines.get(opener as usize) else { return false };
+    let first = above.trim().split([' ', '[', '.']).next().unwrap_or("");
+    if !opens_block(above) || matches!(first, "elif" | "else" | "case") || above.trim().starts_with("_::") {
+        return false;
+    }
+    let depth = text::indentation(above);
+    let next = lines
+        .iter()
+        .skip(line as usize + 1)
+        .find(|written| !written.trim().is_empty() && text::indentation(written) <= depth);
+    match next {
+        Some(written) => {
+            let word = written.trim().split([' ', '/']).next().unwrap_or("");
+            !(text::indentation(written) == depth && matches!(word, "end" | "elif" | "else" | "case"))
+        }
+        None => true,
     }
 }
 

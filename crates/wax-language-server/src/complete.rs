@@ -42,7 +42,12 @@ fn item(suggestion: Suggestion) -> Json {
         ("sortText".to_owned(), format!("{}{}", u8::from(!suggestion.fits), suggestion.label).into()),
     ];
     if let Some(insert) = suggestion.insert {
+        // A snippet, so a call's cursor lands inside its brackets.
+        let snippet = insert.contains("$0");
         members.push(("insertText".to_owned(), insert.into()));
+        if snippet {
+            members.push(("insertTextFormat".to_owned(), 2u32.into()));
+        }
     }
     Json::Object(members)
 }
@@ -74,14 +79,23 @@ pub fn completions(analysis: &Analysis, line: u32, character: u32) -> Json {
     let before: String = written.chars().take(character as usize).collect();
     let typed_from = before.rfind(|letter: char| !(letter.is_alphanumeric() || letter == '_')).map_or(0, |at| at + 1);
     let head = before.get(..typed_from).unwrap_or("");
+    // A word already followed by `(`, as when one is changed in place, keeps its brackets.
+    let bracketed =
+        written.chars().skip(character as usize).find(|letter| !(letter.is_alphanumeric() || *letter == '_'))
+            == Some('(');
     let mut suggestions = Vec::new();
     if let Some(receiver) = head.strip_suffix('.') {
         members(analysis, line, receiver, &mut suggestions);
+        if bracketed {
+            for suggestion in &mut suggestions {
+                suggestion.insert = None;
+            }
+        }
     } else if let Some(place) = type_place(head) {
         types(analysis, place, &mut suggestions);
     } else {
         let wanted = wanted_type(analysis, line, head);
-        in_reach(analysis, line, wanted.as_deref(), &mut suggestions);
+        in_reach(analysis, line, wanted.as_deref(), bracketed, &mut suggestions);
         call_labels(analysis, line, head, &mut suggestions);
     }
     Json::List(suggestions.into_iter().map(item).collect())
@@ -199,7 +213,7 @@ fn members(analysis: &Analysis, line: u32, receiver: &str, suggestions: &mut Vec
                 kind: lsp_kind(Kind::Narrowing),
                 detail: definition.first_line.clone().unwrap_or_else(|| definition.name.clone()),
                 fits: false,
-                insert: None,
+                insert: Some(call(rest, takes_values(definition, 0))),
             });
         }
     }
@@ -226,6 +240,7 @@ fn members(analysis: &Analysis, line: u32, receiver: &str, suggestions: &mut Vec
         if matches!(definition.kind, Kind::Field | Kind::Method | Kind::Case)
             && definition.owner.as_deref() == Some(base.as_str())
         {
+            let insert = (definition.kind == Kind::Method).then(|| call(&definition.name, takes_values(definition, 1)));
             suggestions.push(Suggestion {
                 label: definition.name.clone(),
                 kind: lsp_kind(definition.kind),
@@ -234,18 +249,20 @@ fn members(analysis: &Analysis, line: u32, receiver: &str, suggestions: &mut Vec
                     |type_text| format!("{}: {type_text}", definition.name),
                 ),
                 fits: false,
-                insert: None,
+                insert,
             });
         }
     }
     for (type_name, member, what) in BUILT_IN_MEMBERS {
         if type_name == base {
+            // `len` is read, as `bag.len`; the rest are called.
+            let insert = (member != "len").then(|| call(member, true));
             suggestions.push(Suggestion {
                 label: member.to_owned(),
                 kind: lsp_kind(Kind::Method),
                 detail: what.to_owned(),
                 fits: false,
-                insert: None,
+                insert,
             });
         }
     }
@@ -253,7 +270,7 @@ fn members(analysis: &Analysis, line: u32, receiver: &str, suggestions: &mut Vec
 
 /// Everything that can be named where the cursor is: the names in reach, the procedures, the doors, the built-ins
 /// and the types, with what has the wanted type first (D194).
-fn in_reach(analysis: &Analysis, line: u32, wanted: Option<&str>, suggestions: &mut Vec<Suggestion>) {
+fn in_reach(analysis: &Analysis, line: u32, wanted: Option<&str>, bracketed: bool, suggestions: &mut Vec<Suggestion>) {
     for definition in &analysis.definitions {
         let reachable = match definition.kind {
             kind if kind.is_name() => {
@@ -275,14 +292,45 @@ fn in_reach(analysis: &Analysis, line: u32, wanted: Option<&str>, suggestions: &
             (_, Some(type_text)) => format!("{}: {type_text}", definition.name),
             _ => definition.note.clone().unwrap_or_else(|| definition.kind.word().to_owned()),
         };
+        // trace: D60. A procedure, door or built-in is only ever called, so it comes with its `()`.
+        let callable = matches!(definition.kind, Kind::Procedure | Kind::Narrowing | Kind::Door | Kind::BuiltIn);
+        let insert = (callable && !bracketed).then(|| call(&definition.name, takes_values(definition, 0)));
         suggestions.push(Suggestion {
             label: definition.name.clone(),
             kind: lsp_kind(definition.kind),
             detail,
             fits,
-            insert: None,
+            insert,
         });
     }
+}
+
+/// A call's text, with the cursor inside its brackets when it takes values, and after them when it takes none.
+fn call(name: &str, takes_values: bool) -> String {
+    if takes_values { format!("{name}($0)") } else { format!("{name}()$0") }
+}
+
+/// Whether calling it takes values, beyond the first `skipped` (a method's own value): its first line has more
+/// parameters than that. A built-in with no first line takes values.
+fn takes_values(definition: &crate::analysis::Definition, skipped: usize) -> bool {
+    let Some(first) = &definition.first_line else { return definition.kind == Kind::BuiltIn };
+    let Some(open) = first.find('[') else { return false };
+    let mut depth = 0i32;
+    let mut parameters = 1usize;
+    let mut empty = true;
+    for letter in first.get(open + 1..).unwrap_or("").chars() {
+        match letter {
+            '[' | '<' | '(' => depth += 1,
+            ']' if depth == 0 => break,
+            ']' | '>' | ')' => depth -= 1,
+            ',' if depth == 0 => parameters += 1,
+            _ => {}
+        }
+        if !letter.is_whitespace() {
+            empty = false;
+        }
+    }
+    !empty && parameters > skipped
 }
 
 /// Inside a call's brackets: the labels its procedure or door takes, as `by: ` (D41, D194).

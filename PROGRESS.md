@@ -848,6 +848,16 @@ loading) are as built.
   Bisected: not the script's size, the task's new field, the VM's `DebugLine` arm or `Outcome`'s new case, or `Clone`
   on the heap; the shared `act`/`drive`/`run` route itself.
 
+- [x] **C58. What Tankun found trying the extension** (2026-11-30), each fixed: `_` where a type goes coloured as a
+  type, and a `for` line's name called its counter on hover, a `for_each`'s its item and position (the standard's
+  words); the debugger's names open at once (`presentationHint: locals`); where a type goes (after `->`, a
+  parameter's `:`, a making line's `:`, inside `List<`) the dropdown has only types, with `_` on a making line; no
+  grey text from other extensions such as Copilot in `.wax` files (`editor.inlineSuggest.enabled` off for `[wax]`,
+  D198); a procedure, door, built-in, narrowing or method picked from the dropdown comes with `()`, the cursor inside
+  when it takes values (D60, `len` without); Enter after a line that opens a block writes its `end` under it unless
+  the block has one (D102's "the language server writes when it closes a block"). **Chosen here:** the last two, as
+  D60 and D102 imply; told to the design session.
+
 ## Questions for the design session
 
 Sent 2026-11-25 (batch 1 of this session, 21 questions): all answered by D119 to D129 and built, and n-body's Normal
