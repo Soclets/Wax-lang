@@ -54,7 +54,7 @@ impl Probe {
     }
 }
 
-#[derive(Debug, Default)]
+#[derive(Clone, Debug, Default)]
 pub struct Dict {
     /// For each place a hash can land, which pair is there.
     places: Vec<u32>,

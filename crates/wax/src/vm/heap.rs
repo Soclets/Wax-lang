@@ -49,7 +49,7 @@ impl TextHash {
     }
 }
 
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub enum Object {
     /// A freed place, waiting to be used again.
     Free,
@@ -77,13 +77,13 @@ pub enum Object {
     Taken,
 }
 
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 struct Entry {
     holders: u32,
     object: Object,
 }
 
-#[derive(Debug, Default)]
+#[derive(Clone, Debug, Default)]
 pub struct Heap {
     entries: Vec<Entry>,
     free: Vec<u32>,

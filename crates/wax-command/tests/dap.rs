@@ -20,6 +20,8 @@ mod editor {
         seq: u32,
         /// Every event the debugger has sent, in order.
         pub events: Vec<Json>,
+        /// The thread that paused last: 1 for the top level, more for a host's call (D203).
+        pub thread: u32,
     }
 
     impl Editor {
@@ -40,7 +42,8 @@ mod editor {
                 std::thread::sleep(std::time::Duration::from_mins(1));
                 let _ = Command::new("kill").args(["-9", &id]).status();
             });
-            let mut editor = Editor { child, input, output: BufReader::new(output), seq: 0, events: Vec::new() };
+            let mut editor =
+                Editor { child, input, output: BufReader::new(output), seq: 0, events: Vec::new(), thread: 1 };
             let capabilities = editor.request("initialize", object([("adapterID", "wax".into())]));
             assert_eq!(capabilities.at(&["body", "supportsStepBack"]).boolean(), Some(true), "D205");
             editor.wait_for("initialized");
@@ -84,16 +87,27 @@ mod editor {
 
         /// Reads until an event of the kind given, giving it.
         pub fn wait_for(&mut self, event: &str) -> Json {
-            if let Some(at) = self.events.iter().position(|known| known.get("event").text() == Some(event)) {
-                return self.events.remove(at);
-            }
-            loop {
-                let message = self.read();
-                if message.get("event").text() == Some(event) {
-                    return message;
+            let found = if let Some(at) = self.events.iter().position(|known| known.get("event").text() == Some(event))
+            {
+                self.events.remove(at)
+            } else {
+                loop {
+                    let message = self.read();
+                    if message.get("event").text() == Some(event) {
+                        break message;
+                    }
+                    self.events.push(message);
                 }
-                self.events.push(message);
+            };
+            if event == "stopped" {
+                self.thread = found.at(&["body", "threadId"]).count().unwrap_or(1);
             }
+            found
+        }
+
+        /// The paused thread's innermost frame, by the number the debugger gives it.
+        fn frame(&self) -> u32 {
+            (self.thread - 1) << 16
         }
 
         /// Everything shown in the debug console so far, in order.
@@ -110,7 +124,7 @@ mod editor {
 
         /// The innermost frame's line, and each frame's name, innermost first.
         pub fn where_paused(&mut self) -> (u32, Vec<String>) {
-            let trace = self.request("stackTrace", object([("threadId", 1u32.into())]));
+            let trace = self.request("stackTrace", object([("threadId", self.thread.into())]));
             let frames = trace.at(&["body", "stackFrames"]).list().to_vec();
             let line = frames.first().and_then(|frame| frame.get("line").count()).unwrap_or(0);
             (line, frames.iter().map(|frame| frame.get("name").text().unwrap_or("").to_owned()).collect())
@@ -118,7 +132,7 @@ mod editor {
 
         /// The innermost frame's names, each with its value.
         pub fn names(&mut self) -> Vec<(String, String)> {
-            let scopes = self.request("scopes", object([("frameId", 0u32.into())]));
+            let scopes = self.request("scopes", object([("frameId", self.frame().into())]));
             let reference = scopes
                 .at(&["body", "scopes"])
                 .list()
@@ -140,7 +154,7 @@ mod editor {
 
         /// Changes a name in the innermost frame, giving the response.
         pub fn set(&mut self, name: &str, value: &str) -> Json {
-            let scopes = self.request("scopes", object([("frameId", 0u32.into())]));
+            let scopes = self.request("scopes", object([("frameId", self.frame().into())]));
             let reference = scopes
                 .at(&["body", "scopes"])
                 .list()
@@ -154,14 +168,14 @@ mod editor {
 
         /// Moves the script on with `command`, and waits for it to pause again.
         pub fn step(&mut self, command: &str) -> Json {
-            let response = self.request(command, object([("threadId", 1u32.into())]));
+            let response = self.request(command, object([("threadId", self.thread.into())]));
             assert_eq!(response.get("success").boolean(), Some(true), "{}", response.write());
             self.wait_for("stopped")
         }
 
         /// Lets the script run to its end, giving its exit status.
         pub fn finish(&mut self) -> Option<u32> {
-            self.request("continue", object([("threadId", 1u32.into())]));
+            self.request("continue", object([("threadId", self.thread.into())]));
             let exited = self.wait_for("exited");
             self.wait_for("terminated");
             self.request("disconnect", object([]));
@@ -336,4 +350,41 @@ show_msg(\"{name} and {other}\")
     );
     assert_eq!(editor.finish(), Some(0));
     assert_eq!(editor.shown(), "Who? And? Mia and Zoe\n");
+}
+
+// trace: D203, D205. A breakpoint in a procedure the host calls pauses that call, on a thread of its own; going back
+// before the call, `wax debug` runs the whole script again, as it can, and nothing is shown twice.
+#[test]
+fn d203_a_breakpoint_in_a_hosts_call_pauses_that_call() {
+    let text = "mut total: _ = 0
+
+proc add[amount: Int]
+    total = _ + amount
+    show_msg(\"total {total}\")
+end
+";
+    let path = script("calls", text);
+    let _ = std::fs::write(path.with_file_name("calls.txt"), "add(2)\nadd(3)\n");
+    let mut editor = Editor::launch(&path_text(&path), &[5]);
+    let stopped = editor.wait_for("stopped");
+    assert_eq!(stopped.at(&["body", "reason"]).text(), Some("breakpoint"));
+    assert!(editor.thread > 1, "a host's call is a thread of its own: {}", stopped.write());
+    assert_eq!(editor.where_paused(), (5, vec!["add".to_owned()]));
+    assert!(editor.names().contains(&("total".to_owned(), "2".to_owned())), "{:?}", editor.names());
+    editor.step("continue");
+    assert_eq!(editor.where_paused().0, 5);
+    assert!(editor.names().contains(&("total".to_owned(), "5".to_owned())), "{:?}", editor.names());
+    // Back within this call, then back past its start, into the first call.
+    editor.step("stepBack");
+    assert_eq!(editor.where_paused().0, 4);
+    assert!(editor.names().contains(&("total".to_owned(), "2".to_owned())), "{:?}", editor.names());
+    editor.step("stepBack");
+    assert_eq!(editor.where_paused().0, 5);
+    assert!(editor.names().contains(&("amount".to_owned(), "2".to_owned())), "{:?}", editor.names());
+    editor.request(
+        "setBreakpoints",
+        object([("source", object([("path", path_text(&path).into())])), ("breakpoints", Json::List(Vec::new()))]),
+    );
+    assert_eq!(editor.finish(), Some(0));
+    assert_eq!(editor.shown(), "total 2\ntotal 5\n");
 }

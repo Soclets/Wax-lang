@@ -75,7 +75,7 @@ wax_status wax_doors_labels(wax_doors *doors, const char *name, const char *cons
 /* D195: a note on a door, written as the `///` line above it in a description and shown on hover in an editor. */
 wax_status wax_doors_note(wax_doors *doors, const char *name, const char *note);
 /* D189 to D192: writes a description of these doors to `path`, which ends in `.d.wax`, for the scripts `scripts`
- * names, counted from the file's folder with `*` for any name, as "enemies/*.wax". An editor reads it. */
+ * names, counted from the file's folder with `*` for any name, as "*.wax" inside "enemies". An editor reads it. */
 wax_status wax_doors_write_description(const wax_doors *doors, const char *path, const char *const *scripts,
                                        size_t count);
 /* D169: every .waxc file loaded with these doors must be signed with the secret key matching this ML-DSA-44 public

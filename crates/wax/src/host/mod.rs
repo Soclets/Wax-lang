@@ -15,5 +15,5 @@ pub use convert::{
 };
 pub use description::Description;
 pub use doors::{DoorOptions, DoorResult, Doors, IntoDoor, Pause};
-pub use script::{Called, Error, Limits, Script, TaskId};
+pub use script::{Called, Error, Limits, PausedBy, Script, TaskId};
 pub use value::Value;

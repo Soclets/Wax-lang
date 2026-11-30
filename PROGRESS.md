@@ -778,6 +778,43 @@ design session.
   shows `show_msg` in the debug console and reads `ask`'s lines from `input.txt`; a game uses `Debugger::listen(port)`.
   Tests: `crates/wax-command/tests/dap.rs`, 5 through DAP; `crates/wax/tests/debugger.rs`, 2.
 
+## Plan from 2026-11-30, afternoon (Wax Ngin1 Claude): the debugger keeps D203 and D204 in full, D216
+
+Steps, each committed and pushed: (1) D203, a breakpoint hands control back to the host as a pausing door does;
+(2) D204 for every type; (3) D216 in the extension; (4) Tankun tries the extension; one message to the design session.
+D214 (a script no description covers is checked against `wax run`'s doors) and D215 (a top-level breakpoint pauses
+loading) are as built.
+
+- [x] **C55. D203: a breakpoint pauses only its own script.** In a host's call or resume, a breakpoint, a step or the
+  end of stepping back makes the VM's `DebugLine` return `Outcome::DebugPaused { site, steps_left }`, saving the task
+  as a door's pause does; the call comes back `Called::Paused(task)` and the host carries on. `Script::paused_by(task)`
+  gives `PausedBy::Door` or `PausedBy::Debugger`; `Script::resume_debugged(task)` answers what the editor asked since
+  and goes on once the editor says so, else gives `Paused` at once, so a game calls it each frame; `Debugger::wait`
+  blocks for a host with nothing else to do (`wax debug`). `resume` on a task the debugger paused is refused; `cancel`
+  works, its values freed through pause maps the debug compile now records at each `DebugLine` and every call. Only
+  the top level still holds its host, inside its load (D215). The editor's requests are answered whenever the host
+  calls in; while a task runs, those needing no pause (breakpoints, `pause`, `threads`, `continue`) are answered at
+  each statement and the rest kept. **Chosen here:**
+  - Each task is a DAP thread: the top level 1, a host's call its task's place plus 2; frame ids carry the thread in
+    their high 16 bits. `continue` and the steps let every paused thread go on, as DAP says.
+  - Going on after a debugger's pause spends the steps left of that run, not a fresh budget, so a breakpoint never
+    changes whether a script runs out of steps (D14, D53). A host's resume of a door still gets a fresh one.
+  - Stepping back (D205) without the host's help: at each host call or resume under the debugger, the script's
+    memory (`Machine`, now `Clone`) and the task are kept; going back puts them back and runs that call again, quietly,
+    with the recorded door answers, to the earlier statement. It reaches back to the host's last call or resume,
+    whose result the host has used; further back is refused, unless the host said `Debugger::can_run_again`, as `wax
+    debug` does, which then runs the whole script again (as before). Door answers recorded before the last call are
+    dropped then, so a long game session's record stays small. Stepping back inside the top level runs the top level
+    again inside the load.
+  - When the editor disconnects, every paused task goes on and the script carries on without pausing, as in a game
+    the debugger leaves; before, it stopped the script.
+  - A step that runs past the end of a host's call pauses at the next call's first statement; one over a door that
+    pauses carries on when that task is resumed.
+  Tests: `crates/wax/tests/debugger.rs` (two scripts on one thread, one paused at a breakpoint while the other runs,
+  names, stepping, stepping back within the call and refused past it, the same values when it goes on; cancelling a
+  paused task frees everything); `crates/wax-command/tests/dap.rs` (a breakpoint in a call from `calls.txt`, back
+  within it and past its start).
+
 ## Questions for the design session
 
 Sent 2026-11-25 (batch 1 of this session, 21 questions): all answered by D119 to D129 and built, and n-body's Normal

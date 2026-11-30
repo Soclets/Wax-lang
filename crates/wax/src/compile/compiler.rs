@@ -1672,26 +1672,23 @@ impl<'p> Compiler<'p> {
             }
         }
         names.sort_by_key(|(variable, _)| variable.0);
-        let names: Vec<super::bytecode::DebugName> = names
-            .into_iter()
-            .filter_map(|(variable, location)| {
-                let found = self.program.variable(variable)?;
-                if !found.name.starts_with(|first: char| first.is_ascii_lowercase()) {
-                    return None;
-                }
-                let place = match location {
-                    Location::Register(register) => super::bytecode::DebugPlace::Register(register),
-                    Location::Global(global) => super::bytecode::DebugPlace::Global(global),
-                    Location::InRegisters(register) => super::bytecode::DebugPlace::Fields(register),
-                };
-                Some(super::bytecode::DebugName {
-                    name: found.name.clone(),
-                    place,
-                    type_id: found.type_id,
-                    mutable: found.mutable,
-                })
-            })
-            .collect();
+        let mut debug_names: Vec<super::bytecode::DebugName> = Vec::with_capacity(names.len());
+        for (variable, location) in names {
+            let Some(found) = self.program.variable(variable) else { continue };
+            if !found.name.starts_with(|first: char| first.is_ascii_lowercase()) {
+                continue;
+            }
+            let (name, type_id, mutable) = (found.name.clone(), found.type_id, found.mutable);
+            let place = match location {
+                Location::Register(register) => super::bytecode::DebugPlace::Register(register),
+                Location::Global(global) => super::bytecode::DebugPlace::Global(global),
+                Location::InRegisters(register) => super::bytecode::DebugPlace::Fields(register),
+            };
+            // trace: D204. How a new value for a `mut` name goes into the script, as a host's value would.
+            let crossing = if mutable { Some(self.crossing(type_id)) } else { None };
+            debug_names.push(super::bytecode::DebugName { name, place, type_id, mutable, crossing });
+        }
+        let names = debug_names;
         let site = self.debug.as_ref().map_or(0, |debug| debug.sites.len());
         let pc = u32::try_from(self.here()).unwrap_or(u32::MAX);
         let procedure = self.current;
@@ -1699,6 +1696,8 @@ impl<'p> Compiler<'p> {
             debug.sites.push(super::bytecode::DebugSite { line: statement.place.line, procedure, pc, names });
         }
         self.emit(Instruction::DebugLine { site: u32::try_from(site).unwrap_or(u32::MAX) });
+        // trace: D203, D54. A task the debugger pauses here can be cancelled, freeing what its frame holds.
+        self.pause_map();
         let before: std::collections::HashSet<VariableId> = self.function.locations.keys().copied().collect();
         self.compile_statement(statement);
         let made = match &statement.kind {
@@ -2714,7 +2713,8 @@ impl<'p> Compiler<'p> {
                     let index = u32::try_from(self.here()).unwrap_or(u32::MAX);
                     self.out.fused_places.push((index, maths));
                     self.emit(Instruction::CallAdding { base, procedure: number, from, add });
-                    if can_pause {
+                    // trace: D203. Under the debugger, any procedure can pause at a breakpoint inside it.
+                    if can_pause || self.debug.is_some() {
                         self.pause_map();
                     }
                     if !matches!(self.kind(expression.type_id), Type::Nothing) && base != to {
@@ -2729,7 +2729,8 @@ impl<'p> Compiler<'p> {
                 };
                 self.place = expression.place;
                 self.emit(Instruction::Call { base, procedure: procedure.0 });
-                if can_pause {
+                // trace: D203. Under the debugger, any procedure can pause at a breakpoint inside it.
+                if can_pause || self.debug.is_some() {
                     self.pause_map();
                 }
                 // trace: D165. A method that changes its value leaves it where its first argument went, and the

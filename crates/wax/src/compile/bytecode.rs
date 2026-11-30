@@ -1363,6 +1363,8 @@ pub struct DebugName {
     pub type_id: crate::check::types::TypeId,
     /// Made with `mut`: the only names the debugger may change (D204).
     pub mutable: bool,
+    /// For a `mut` name, how a new value crosses into the script (D204).
+    pub crossing: Option<Crossing>,
 }
 
 /// Where a name's value is, as the debugger reads it.

@@ -29,4 +29,6 @@ pub enum DebugAction {
     /// Stops the run, so the debugger can run the script again from its start, quietly, up to an earlier line
     /// (D205).
     Rewind,
+    /// trace: D203. Pauses the task here and hands control back to the host, as a door that pauses does (D49).
+    Pause,
 }

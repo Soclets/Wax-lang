@@ -30,7 +30,7 @@ use std::process::ExitCode;
 use std::sync::{Arc, Mutex};
 
 use wax::syntax::tree::{Entry, ExpressionKind, Item, StatementKind, UnaryOperator};
-use wax::{Argument, Called, Doors, Error, Limits, MessageKind, Script, Value};
+use wax::{Argument, Called, Doors, Error, Limits, MessageKind, PausedBy, Script, Value};
 use wax_command::{Output, test_doors, with};
 
 /// tests/README.md: the test host gives every script a step budget of 1,000,000 and a memory cap of 64 MB.
@@ -143,13 +143,27 @@ fn debug_run(debugger: &wax::debug::Debugger, path: &str, source: &str, folder: 
         Ok(script) => script,
         Err(error) => return fail(&error),
     };
+    if debugger.ended() {
+        return 0;
+    }
     let calls = std::fs::read_to_string(folder.join("calls.txt")).unwrap_or_default();
     for line in calls.lines().filter(|line| !line.trim().is_empty()) {
         let Some((name, arguments)) = read_call(line) else { return 6 };
         let mut called = script.call_values(&name, &arguments);
-        // The test host resumes a paused script at once.
+        // The test host resumes a script a door paused at once; one the debugger paused goes on once the editor says
+        // so, which is all there is to wait for (D203).
         while let Ok(Called::Paused(task)) = called {
-            called = script.resume_with_value(task, &Value::Nothing);
+            called = if script.paused_by(task) == Some(PausedBy::Debugger) {
+                if !debugger.wait() {
+                    return 0;
+                }
+                script.resume_debugged_values(task)
+            } else {
+                script.resume_with_value(task, &Value::Nothing)
+            };
+        }
+        if debugger.ended() {
+            return 0;
         }
         if let Err(error) = called {
             return fail(&error);
@@ -186,6 +200,8 @@ fn debug_command() -> ExitCode {
         return ExitCode::from(2);
     };
     let folder = Path::new(&path).parent().unwrap_or(Path::new(".")).to_path_buf();
+    // trace: D205. Going back before a call runs the whole script again from its start, its calls and all.
+    debugger.can_run_again();
     loop {
         debugger.begin_run();
         let status = debug_run(&debugger, &path, &source, &folder);

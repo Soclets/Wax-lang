@@ -1,13 +1,13 @@
-//! Wax's debugger from a host's side (D202, D203): off unless the host turns it on, and a breakpoint pauses only its
-//! own script.
+//! Wax's debugger from a host's side (D202 to D205): off unless the host turns it on; a breakpoint pauses only its own
+//! script, handing control back to its host as a door that pauses does; stepping back stays within the host's last
+//! call.
 
-use std::io::{BufReader, Read, Write};
+use std::io::{Read, Write};
 use std::sync::mpsc;
 
 use wax::compile::bytecode::Instruction;
-use wax::debug::Debugger;
-use wax::json::{Json, object, read_message, write_message};
-use wax::{Doors, Limits, Script};
+use wax::json::{Json, object};
+use wax::{Called, Doors, Limits, PausedBy, Script};
 
 const LIMITS: Limits = Limits { steps: 1_000_000, memory: 16 * 1024 * 1024 };
 
@@ -68,54 +68,239 @@ fn d202_the_debugger_is_off_unless_the_host_turns_it_on() -> Result<(), Vec<wax:
     Ok(())
 }
 
-// trace: D203. While one script is paused at a breakpoint, the host's other scripts carry on.
-#[test]
-fn d203_a_breakpoint_pauses_only_its_own_script() -> Result<(), wax::Error> {
-    let (to_debugger, from_editor) = mpsc::channel::<Vec<u8>>();
-    let (to_editor, from_debugger) = mpsc::channel::<Vec<u8>>();
-    let debugger =
-        Debugger::new(BufReader::new(Incoming { receiver: from_editor, waiting: Vec::new() }), Outgoing(to_editor));
-    let mut editor_reads = BufReader::new(Incoming { receiver: from_debugger, waiting: Vec::new() });
-    let send = |message: &Json| {
-        let mut bytes = Vec::new();
-        let _ = write_message(&mut bytes, message);
-        let _ = to_debugger.send(bytes);
-    };
-    send(&request(1, "initialize", object([])));
-    send(&request(2, "setBreakpoints", object([("breakpoints", Json::List(vec![object([("line", 2u32.into())])]))])));
-    send(&request(3, "launch", object([])));
-    send(&request(4, "configurationDone", object([])));
-    let mut doors = Doors::new();
-    assert!(doors.add("note", |_value: i64| {}).is_ok());
-    let paused_thread = std::thread::spawn({
-        let debugger = debugger.clone();
-        let doors = doors.clone();
-        move || -> Result<(), wax::Error> {
-            assert!(debugger.start().is_ok());
-            debugger.begin_run();
-            let script =
-                Script::load_for_debugger("paused.wax", "a: _ = 1\nnote(a)\nnote(a + 1)\n", &doors, LIMITS, &debugger)?;
-            drop(script);
-            Ok(())
+/// The editor's side of a debugging session, made only for the tests.
+#[cfg(test)]
+mod editor {
+    use std::io::BufReader;
+    use std::sync::mpsc;
+    use std::time::Duration;
+
+    use wax::debug::Debugger;
+    use wax::json::{Json, object, read_message, write_message};
+    use wax::{Called, Script, TaskId};
+
+    use super::{Incoming, Outgoing, request};
+
+    /// The editor's end of a debugger, talking DAP to it, and a game that runs scripts on one thread.
+    pub struct Editor {
+        to_debugger: mpsc::Sender<Vec<u8>>,
+        from_debugger: mpsc::Receiver<Json>,
+        seq: u32,
+        /// Events read while waiting for something else.
+        events: Vec<Json>,
+    }
+
+    impl Editor {
+        /// A debugger and its editor, with the editor's setup sent: a breakpoint on each of `lines`.
+        pub fn new(lines: &[u32]) -> (Debugger, Editor) {
+            let (to_debugger, from_editor) = mpsc::channel::<Vec<u8>>();
+            let (to_editor, from_debugger_bytes) = mpsc::channel::<Vec<u8>>();
+            let debugger = Debugger::new(
+                BufReader::new(Incoming { receiver: from_editor, waiting: Vec::new() }),
+                Outgoing(to_editor),
+            );
+            let (sender, from_debugger) = mpsc::channel();
+            std::thread::spawn(move || {
+                let mut reads = BufReader::new(Incoming { receiver: from_debugger_bytes, waiting: Vec::new() });
+                while let Ok(Some(message)) = read_message(&mut reads) {
+                    if sender.send(message).is_err() {
+                        break;
+                    }
+                }
+            });
+            let mut editor = Editor { to_debugger, from_debugger, seq: 0, events: Vec::new() };
+            editor.send("initialize", object([]));
+            let breakpoints = lines.iter().map(|line| object([("line", (*line).into())])).collect();
+            editor.send("setBreakpoints", object([("breakpoints", Json::List(breakpoints))]));
+            editor.send("launch", object([]));
+            editor.send("configurationDone", object([]));
+            (debugger, editor)
         }
-    });
-    // Wait for the debugged script to pause.
-    loop {
-        let Ok(Some(message)) = read_message(&mut editor_reads) else { panic!("the debugger stopped") };
-        if message.get("event").text() == Some("stopped") {
-            break;
+
+        fn send(&mut self, command: &str, arguments: Json) -> u32 {
+            self.seq += 1;
+            let mut bytes = Vec::new();
+            let _ = write_message(&mut bytes, &request(self.seq, command, arguments));
+            let _ = self.to_debugger.send(bytes);
+            self.seq
+        }
+
+        /// The next message, waiting at most a few seconds.
+        fn next(&mut self) -> Option<Json> {
+            self.from_debugger.recv_timeout(Duration::from_secs(10)).ok()
+        }
+
+        /// The `stopped` event the debugger sends next, skipping what comes before it.
+        pub fn stopped(&mut self) -> Json {
+            if let Some(at) = self.events.iter().position(|event| event.get("event").text() == Some("stopped")) {
+                return self.events.remove(at);
+            }
+            loop {
+                let Some(message) = self.next() else { return Json::Null };
+                if message.get("event").text() == Some("stopped") {
+                    return message;
+                }
+            }
+        }
+
+        /// Asks the paused script something: the game polls it, as it would each frame, until the answer comes.
+        pub fn ask(
+            &mut self,
+            script: &mut Script,
+            task: TaskId,
+            command: &str,
+            arguments: Json,
+        ) -> (Json, Called<i64>) {
+            let seq = self.send(command, arguments);
+            let mut called = Called::Paused(task);
+            for _ in 0..1000 {
+                if let Called::Paused(task) = called {
+                    called = match script.resume_debugged::<i64>(task) {
+                        Ok(called) => called,
+                        Err(error) => panic!("{error}"),
+                    };
+                }
+                while let Ok(message) = self.from_debugger.try_recv() {
+                    if message.get("request_seq").count() == Some(seq) {
+                        return (message, called);
+                    }
+                    self.events.push(message);
+                }
+                std::thread::sleep(Duration::from_millis(2));
+            }
+            panic!("no answer to `{command}`");
+        }
+
+        /// The paused thread's innermost names and their values, as the editor shows them.
+        pub fn names(&mut self, script: &mut Script, task: TaskId, thread: u32) -> Vec<(String, String)> {
+            let frame = (thread - 1) << 16;
+            let (scopes, _) = self.ask(script, task, "scopes", object([("frameId", frame.into())]));
+            let reference = scopes
+                .at(&["body", "scopes"])
+                .list()
+                .first()
+                .map_or(0, |scope| scope.get("variablesReference").count().unwrap_or(0));
+            let (names, _) = self.ask(script, task, "variables", object([("variablesReference", reference.into())]));
+            names
+                .at(&["body", "variables"])
+                .list()
+                .iter()
+                .map(|name| {
+                    (
+                        name.get("name").text().unwrap_or("").to_owned(),
+                        name.get("value").text().unwrap_or("").to_owned(),
+                    )
+                })
+                .collect()
+        }
+
+        pub fn line(&mut self, script: &mut Script, task: TaskId, thread: u32) -> u32 {
+            let (trace, _) = self.ask(script, task, "stackTrace", object([("threadId", thread.into())]));
+            trace.at(&["body", "stackFrames"]).list().first().and_then(|frame| frame.get("line").count()).unwrap_or(0)
         }
     }
-    // Another script, with the same doors, loads and runs to its end meanwhile.
-    let other = Script::load(
-        "other.wax",
-        "mut total: _ = 0\nfor round from 1 to 1000\n    total = _ + round\nend\nnote(total)\n",
-        &doors,
-        LIMITS,
-    )?;
-    drop(other);
-    send(&request(5, "continue", object([])));
-    let finished = paused_thread.join();
-    assert!(matches!(finished, Ok(Ok(()))), "{finished:?}");
+}
+
+use editor::Editor;
+
+const TICKING: &str = "mut total: _ = 0
+
+proc tick[amount: Int] -> Int
+    before: _ = total
+    total = _ + amount
+    return before * 100 + total
+end
+";
+
+const COUNTING: &str = "proc count[to: Int] -> Int
+    mut sum: _ = 0
+    for number from 1 to to
+        sum = _ + number
+    end
+    return sum
+end
+";
+
+fn value_of(names: &[(String, String)], wanted: &str) -> String {
+    names.iter().find(|(name, _)| name == wanted).map(|(_, value)| value.clone()).unwrap_or_default()
+}
+
+// trace: D203. A game runs two scripts on one thread. While one is paused at a breakpoint, its call has come back
+// paused, as a door's pause would, and the other runs to its end; the paused one goes on from the same place, with the
+// same values, once the editor continues it.
+#[test]
+fn d203_a_breakpoint_hands_control_back_to_its_host() -> Result<(), wax::Error> {
+    let (debugger, mut editor) = Editor::new(&[5]);
+    assert!(debugger.start().is_ok());
+    debugger.begin_run();
+    let doors = Doors::new();
+    let mut ticking = Script::load_for_debugger("ticking.wax", TICKING, &doors, LIMITS, &debugger)?;
+    let mut counting = Script::load("counting.wax", COUNTING, &doors, LIMITS)?;
+    let Called::Paused(task) = ticking.call::<i64>("tick", (5,))? else { panic!("the breakpoint didn't pause") };
+    assert_eq!(ticking.paused_by(task), Some(PausedBy::Debugger));
+    let stopped = editor.stopped();
+    assert_eq!(stopped.at(&["body", "reason"]).text(), Some("breakpoint"));
+    let thread = stopped.at(&["body", "threadId"]).count().unwrap_or(0);
+    assert_eq!(thread, 2);
+    // The other script runs on the same thread meanwhile, again and again.
+    for _ in 0..3 {
+        assert_eq!(counting.call::<i64>("count", (1000,))?, Called::Finished(500_500));
+    }
+    // Polling before the editor says anything leaves it paused.
+    assert_eq!(ticking.resume_debugged::<i64>(task)?, Called::Paused(task));
+    assert_eq!(editor.line(&mut ticking, task, thread), 5);
+    let names = editor.names(&mut ticking, task, thread);
+    assert_eq!(value_of(&names, "amount"), "5");
+    assert_eq!(value_of(&names, "before"), "0");
+    // A step pauses it again at the next line.
+    let (_, called) = editor.ask(&mut ticking, task, "next", object([("threadId", thread.into())]));
+    assert_eq!(called, Called::Paused(task));
+    assert_eq!(editor.stopped().at(&["body", "reason"]).text(), Some("step"));
+    assert_eq!(editor.line(&mut ticking, task, thread), 6);
+    assert_eq!(value_of(&editor.names(&mut ticking, task, thread), "total"), "5");
+    // trace: D205. Back a step, `total` is as it was before the line that changed it.
+    let (_, called) = editor.ask(&mut ticking, task, "stepBack", object([("threadId", thread.into())]));
+    assert_eq!(called, Called::Paused(task));
+    editor.stopped();
+    assert_eq!(editor.line(&mut ticking, task, thread), 5);
+    assert_eq!(value_of(&editor.names(&mut ticking, task, thread), "total"), "0");
+    // Going on finishes the call, with the values it had.
+    let (_, called) = editor.ask(&mut ticking, task, "continue", object([("threadId", thread.into())]));
+    assert_eq!(called, Called::Finished(5));
+    // The script's names kept what the first call left them.
+    let Called::Paused(task) = ticking.call::<i64>("tick", (7,))? else { panic!("the breakpoint didn't pause") };
+    editor.stopped();
+    assert_eq!(value_of(&editor.names(&mut ticking, task, thread), "total"), "5");
+    // Back past the host's call, whose result the host has used, is refused.
+    let (back, _) = editor.ask(&mut ticking, task, "stepBack", object([("threadId", thread.into())]));
+    assert_eq!(back.get("success"), &Json::Bool(true));
+    editor.stopped();
+    assert_eq!(editor.line(&mut ticking, task, thread), 4);
+    let (back, _) = editor.ask(&mut ticking, task, "stepBack", object([("threadId", thread.into())]));
+    assert_eq!(back.get("success"), &Json::Bool(false));
+    // Going on from line 4 meets the breakpoint on line 5 again.
+    let (_, called) = editor.ask(&mut ticking, task, "continue", object([("threadId", thread.into())]));
+    assert_eq!(called, Called::Paused(task));
+    assert_eq!(editor.stopped().at(&["body", "reason"]).text(), Some("breakpoint"));
+    let (_, called) = editor.ask(&mut ticking, task, "continue", object([("threadId", thread.into())]));
+    assert_eq!(called, Called::Finished(512));
+    ticking.audit().map_err(|why| wax::Error::Stopped(wax::Message::internal(why)))?;
+    Ok(())
+}
+
+// trace: D203, D54. A task the debugger paused can be cancelled like any paused task, freeing what it held.
+#[test]
+fn d203_a_task_paused_by_the_debugger_can_be_cancelled() -> Result<(), wax::Error> {
+    let (debugger, mut editor) = Editor::new(&[5]);
+    assert!(debugger.start().is_ok());
+    debugger.begin_run();
+    let doors = Doors::new();
+    let source = "mut names: _ = [\"a\"]\n\nproc add[name: Text] -> Int\n    longer: _ = \"{name}!\"\n    names.add(longer)\n    return names.len\nend\n";
+    let mut script = Script::load_for_debugger("names.wax", source, &doors, LIMITS, &debugger)?;
+    let Called::Paused(task) = script.call::<i64>("add", ("b".to_owned(),))? else { panic!("no pause") };
+    editor.stopped();
+    script.cancel(task)?;
+    assert_eq!(script.paused_by(task), None);
+    script.audit().map_err(|why| wax::Error::Stopped(wax::Message::internal(why)))?;
     Ok(())
 }

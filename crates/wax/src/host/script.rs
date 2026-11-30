@@ -78,14 +78,48 @@ impl TaskId {
 pub enum Called<R> {
     /// The procedure ran to its end, giving this.
     Finished(R),
-    /// A door paused the script (D49). The host resumes the task, or cancels it, whenever it likes.
+    /// A door paused the script (D49), or the debugger did (D203); [`Script::paused_by`] says which. The host resumes
+    /// the task, or cancels it, whenever it likes.
     Paused(TaskId),
 }
 
+/// What paused a task.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum PausedBy {
+    /// A door that pauses (D49): the host resumes it with the door's value.
+    Door,
+    /// trace: D203. The debugger, at a breakpoint or a step: the host calls [`Script::resume_debugged`], which goes
+    /// on once the editor says so.
+    Debugger,
+}
+
+/// Where the debugger paused a task (D203).
+#[derive(Clone, Copy, Debug)]
+struct DebugPause {
+    /// The statement's debug site.
+    site: u32,
+    /// The steps left of the run it paused in: a paused script spends none (D14).
+    steps_left: u64,
+}
+
+#[derive(Clone)]
 struct Running {
     task: Task,
     /// The procedure the host called, by its place among the script's procedures.
     procedure: usize,
+    /// Set while the debugger has it paused.
+    debug: Option<DebugPause>,
+}
+
+/// trace: D205. The script as the host last called or resumed it, while debugging: going back puts it back so and
+/// runs that call or resume again, quietly, up to the earlier statement.
+struct Snapshot {
+    machine: Machine,
+    running: Running,
+    /// The statement count and the place in the doors' record then.
+    events: u64,
+    replayed: usize,
 }
 
 #[derive(Default)]
@@ -155,6 +189,8 @@ pub struct Script {
     from_file: bool,
     /// The debugger it runs under, when its host turned the debugger on (D202).
     debugger: Option<crate::debug::Debugger>,
+    /// While debugging, the script as the host last called or resumed it (D205).
+    snapshot: Option<Box<Snapshot>>,
 }
 
 impl fmt::Debug for Script {
@@ -166,6 +202,9 @@ impl fmt::Debug for Script {
             .finish_non_exhaustive()
     }
 }
+
+/// What a run the debugger stopped to go back says (D205).
+const REWOUND: &str = "the debugger went back to an earlier line";
 
 fn refusal(file: &str, what: impl Into<String>) -> Error {
     let mut message = Message::new(MessageKind::Refused, Place::default(), what);
@@ -227,6 +266,11 @@ fn fits(host: &HostType, crossing: &Crossing) -> bool {
         }
         _ => false,
     }
+}
+
+/// A task's DAP thread, for the debugger: the top level is 1 (D203).
+fn thread_of(task: TaskId) -> u32 {
+    task.index.saturating_add(2)
 }
 
 impl Script {
@@ -332,6 +376,7 @@ impl Script {
             failures,
             from_file,
             debugger: None,
+            snapshot: None,
         };
         script.start()?;
         Ok(script)
@@ -386,6 +431,7 @@ impl Script {
             failures,
             from_file: false,
             debugger: Some(debugger.clone()),
+            snapshot: None,
         };
         script.start()?;
         Ok(script)
@@ -440,8 +486,34 @@ impl Script {
         compile_taking(program?, &signatures, shortcuts).map_err(|message| vec![message])
     }
 
-    /// Sets the script's memory up and runs its top level (D4).
+    /// Sets the script's memory up and runs its top level (D4). Under the debugger, stepping back inside the top level
+    /// sets it up and runs it again, quietly, up to the earlier statement (D205, D215).
     fn start(&mut self) -> Result<(), Error> {
+        loop {
+            match self.start_once() {
+                Err(Error::Stopped(_))
+                    if self
+                        .debugger
+                        .as_ref()
+                        .is_some_and(|debugger| debugger.wants_another_run() && self.stopped_by_rewinding()) =>
+                {
+                    self.stopped = None;
+                    self.machine = Machine { heap: Heap::new(self.limits.memory), ..Machine::default() };
+                    if let Some(debugger) = &self.debugger {
+                        debugger.begin_run();
+                    }
+                }
+                ended => return ended,
+            }
+        }
+    }
+
+    /// Whether the script stopped because the debugger went back to an earlier statement (D205).
+    fn stopped_by_rewinding(&self) -> bool {
+        self.stopped.as_ref().is_some_and(|message| message.what.as_deref() == Some(REWOUND))
+    }
+
+    fn start_once(&mut self) -> Result<(), Error> {
         let globals = self.compiled.global_count as usize;
         let mut set_up = || -> Result<(), crate::vm::heap::HeapError> {
             self.machine.heap.charge(globals.saturating_mul(crate::vm::heap::SLOT_COST))?;
@@ -465,7 +537,13 @@ impl Script {
         {
             return Err(self.stop(Stop::from(error), 0));
         }
-        let outcome = self.run(&mut task);
+        if let Some(debugger) = &self.debugger {
+            debugger.enter(Some(crate::debug::TOP_LEVEL));
+        }
+        let outcome = self.run(&mut task, self.limits.steps, true);
+        if let Some(debugger) = &self.debugger {
+            debugger.left(None, crate::debug::RunEnd::Finished);
+        }
         match outcome {
             Ok(Outcome::Finished) => {
                 task.finish(&mut self.machine.heap);
@@ -473,17 +551,18 @@ impl Script {
                 self.spare_task = Some(task);
                 Ok(())
             }
-            Ok(Outcome::Paused | Outcome::Failed(_)) => Err(self
+            Ok(Outcome::Paused | Outcome::Failed(_) | Outcome::DebugPaused { .. }) => Err(self
                 .stop(Stop::Internal("the top level paused or failed, which checking rules out".to_owned()), task.pc)),
             Err((stop, pc)) => Err(self.stop(stop, pc)),
         }
     }
 
-    /// Runs a task until it finishes, pauses or stops, with a fresh step budget (D53).
-    fn run(&mut self, task: &mut Task) -> Result<Outcome, (Stop, usize)> {
+    /// Runs a task until it finishes, pauses or stops, with `steps` to spend: a fresh step budget (D53), or what a
+    /// pause for the debugger left (D203). `loading` is for the top level.
+    fn run(&mut self, task: &mut Task, steps: u64, loading: bool) -> Result<Outcome, (Stop, usize)> {
         let (machine, compiled, doors) = (&mut self.machine, &self.compiled, &self.doors);
-        let (steps, failures) = (self.limits.steps, self.failures);
-        let debugging = self.debugger.as_ref().map(|debugger| crate::debug::DebugCaller { doors, debugger });
+        let failures = self.failures;
+        let debugging = self.debugger.as_ref().map(|debugger| crate::debug::DebugCaller { doors, debugger, loading });
         let caller: &dyn crate::vm::machine::DoorCaller = match &debugging {
             Some(debugging) => debugging,
             None => doors,
@@ -530,10 +609,8 @@ impl Script {
             }
             Stop::NotDesigned(what) => Message::not_designed_yet(place, what),
             // trace: D205. Only the debugger asks for this, and it runs the script again itself.
-            Stop::Rewound => {
-                Message::new(MessageKind::LimitReached, place, "the debugger went back to an earlier line")
-                    .with_why("stepping back runs the script again from its start, quietly, up to the earlier line.")
-            }
+            Stop::Rewound => Message::new(MessageKind::LimitReached, place, REWOUND)
+                .with_why("stepping back runs the script again from its start, quietly, up to the earlier line."),
             Stop::HostMistake(detail) => {
                 let mut message =
                     Message::new(MessageKind::Internal, place, format!("the host's own code went wrong: {detail}"));
@@ -718,12 +795,26 @@ impl Script {
                 }
             }
         }
-        self.drive(Running { task, procedure: index }, None)
+        self.act(Running { task, procedure: index, debug: None }, None)
     }
 
-    /// Runs a task on, and deals with how it ends. `reuse` is the task's place when it was paused before.
-    fn drive(&mut self, mut running: Running, reuse: Option<TaskId>) -> Result<Called<Value>, Error> {
-        let outcome = self.run(&mut running.task);
+    /// The host calls or resumes a task: while debugging, the script is kept as it is now, for stepping back (D205).
+    fn act(&mut self, running: Running, reuse: Option<TaskId>) -> Result<Called<Value>, Error> {
+        if let Some(debugger) = &self.debugger {
+            let (events, replayed) = debugger.host_acts();
+            self.snapshot =
+                Some(Box::new(Snapshot { machine: self.machine.clone(), running: running.clone(), events, replayed }));
+        }
+        self.drive(running, reuse, self.limits.steps)
+    }
+
+    /// Runs a task on, with `steps` to spend, and deals with how it ends. `reuse` is the task's place when it was
+    /// paused before.
+    fn drive(&mut self, mut running: Running, reuse: Option<TaskId>, steps: u64) -> Result<Called<Value>, Error> {
+        if let Some(debugger) = &self.debugger {
+            debugger.enter(reuse.map(thread_of));
+        }
+        let outcome = self.run(&mut running.task, steps, false);
         self.settle(outcome, running, reuse)
     }
 
@@ -736,6 +827,21 @@ impl Script {
     ) -> Result<Called<Value>, Error> {
         let Some(procedure) = self.compiled.procedures.get(running.procedure) else {
             return Err(self.stop(Stop::Internal("a task lost its procedure".to_owned()), 0));
+        };
+        if let Some(debugger) = &self.debugger {
+            let end = match outcome {
+                Ok(Outcome::Paused) => crate::debug::RunEnd::Door,
+                Ok(Outcome::DebugPaused { .. }) => crate::debug::RunEnd::Debugger,
+                _ => crate::debug::RunEnd::Finished,
+            };
+            debugger.left(reuse.map(thread_of), end);
+        }
+        let outcome = match outcome {
+            Ok(Outcome::DebugPaused { site, steps_left }) => {
+                running.debug = Some(DebugPause { site, steps_left });
+                Ok(Outcome::Paused)
+            }
+            other => other,
         };
         match outcome {
             Ok(Outcome::Paused) => {
@@ -750,8 +856,13 @@ impl Script {
                     let generation = self.tasks.get(index).map_or(0, |slot| slot.generation);
                     TaskId { index: u32::try_from(index).unwrap_or(u32::MAX), generation }
                 };
+                let debugged = running.debug.is_some();
+                let name = procedure.name.clone();
                 if let Some(slot) = self.tasks.get_mut(id.index as usize) {
                     slot.running = Some(running);
+                }
+                if debugged && let Some(debugger) = &self.debugger {
+                    debugger.stopped(thread_of(id), &name);
                 }
                 Ok(Called::Paused(id))
             }
@@ -776,6 +887,9 @@ impl Script {
             Ok(Outcome::Failed(failure)) => {
                 self.end_task(&mut running, reuse);
                 Err(Error::Failed(self.compiled.failure_name(failure).to_owned()))
+            }
+            Ok(Outcome::DebugPaused { .. }) => {
+                Err(self.stop(Stop::Internal("a debugger's pause left unhandled".to_owned()), 0))
             }
             Err((stop, pc)) => Err(self.stop(stop, pc)),
         }
@@ -826,9 +940,18 @@ impl Script {
     /// [`Script::call_values`].
     pub fn resume_with_value(&mut self, task: TaskId, value: &Value) -> Result<Called<Value>, Error> {
         self.check_running()?;
-        // The usual resume gives a plain value and the task pauses again: it's run where it sits, nothing moved.
-        let in_place = {
-            let Script { tasks, machine, compiled, doors, limits, failures, debugger, .. } = self;
+        if self.debugger.is_some() && self.paused_by(task) == Some(PausedBy::Debugger) {
+            return Err(refusal(
+                &self.name,
+                "the debugger paused this task, not a door, so it goes on with `resume_debugged`, once the editor says so",
+            ));
+        }
+        // The usual resume gives a plain value and the task pauses again: it's run where it sits, nothing moved. Under
+        // the debugger, every resume is kept for stepping back, so none is run in place.
+        let in_place = if self.debugger.is_some() {
+            None
+        } else {
+            let Script { tasks, machine, compiled, doors, limits, failures, .. } = self;
             let slot = tasks.get_mut(task.index as usize).filter(|slot| slot.generation == task.generation);
             let running = slot.and_then(|slot| slot.running.as_mut());
             let plain = running.and_then(|running| {
@@ -842,13 +965,8 @@ impl Script {
             plain.map(|running| {
                 let (steps, failures) = (limits.steps, *failures);
                 let doors: &Doors = doors;
-                let debugging = debugger.as_ref().map(|debugger| crate::debug::DebugCaller { doors, debugger });
-                let caller: &dyn crate::vm::machine::DoorCaller = match &debugging {
-                    Some(debugging) => debugging,
-                    None => doors,
-                };
                 let pc = running.task.pc;
-                catch_unwind(AssertUnwindSafe(|| run(machine, &mut running.task, compiled, caller, steps, failures)))
+                catch_unwind(AssertUnwindSafe(|| run(machine, &mut running.task, compiled, doors, steps, failures)))
                     .unwrap_or_else(|_| Err((Stop::Internal("the VM went wrong while running".to_owned()), pc)))
             })
         };
@@ -893,7 +1011,7 @@ impl Script {
             }
         }
         running.task.waiting = None;
-        self.drive(running, Some(task))
+        self.act(running, Some(task))
     }
 
     /// Cancels a paused task: it ends right at its pause, and the script's other tasks carry on (D54).
@@ -909,7 +1027,119 @@ impl Script {
         }
         running.task.finish(&mut self.machine.heap);
         self.retire(task);
+        if running.debug.is_some()
+            && let Some(debugger) = &self.debugger
+        {
+            debugger.dropped(thread_of(task));
+        }
         Ok(())
+    }
+
+    /// What paused a task: a door (D49) or the debugger (D203). `None` when the task isn't paused.
+    #[must_use]
+    pub fn paused_by(&self, task: TaskId) -> Option<PausedBy> {
+        let slot = self.tasks.get(task.index as usize).filter(|slot| slot.generation == task.generation)?;
+        let running = slot.running.as_ref()?;
+        Some(if running.debug.is_some() { PausedBy::Debugger } else { PausedBy::Door })
+    }
+
+    /// trace: D203. For a task the debugger paused: answers what the editor has asked since, and goes on once the
+    /// editor says so, giving how the task came back, as [`Script::resume`] does. Until then it gives
+    /// [`Called::Paused`] at once, so a host calls it whenever it likes, as each frame, and carries on with
+    /// everything else meanwhile. A host with nothing else to do waits on [`crate::debug::Debugger::wait`] first.
+    ///
+    /// # Errors
+    ///
+    /// As [`Script::resume`].
+    pub fn resume_debugged<R: FromWax>(&mut self, task: TaskId) -> Result<Called<R>, Error> {
+        self.check_running()?;
+        if let Some(slot) = self.tasks.get(task.index as usize)
+            && let Some(running) = &slot.running
+        {
+            self.check_result::<R>(running.procedure)?;
+        }
+        let called = self.resume_debugged_values(task)?;
+        self.typed(called)
+    }
+
+    /// [`Script::resume_debugged`], giving a [`Value`].
+    ///
+    /// # Errors
+    ///
+    /// As [`Script::resume_debugged`].
+    pub fn resume_debugged_values(&mut self, task: TaskId) -> Result<Called<Value>, Error> {
+        self.check_running()?;
+        let Some(debugger) = self.debugger.clone() else {
+            return Err(refusal(&self.name, "this script isn't running under the debugger"));
+        };
+        match self.paused_by(task) {
+            Some(PausedBy::Debugger) => {}
+            Some(PausedBy::Door) => {
+                return Err(refusal(&self.name, "this task waits on a door, so it's resumed with the door's value"));
+            }
+            None => {
+                return Err(refusal(
+                    &self.name,
+                    "this task isn't paused: it has finished, or was cancelled, or belongs to another script",
+                ));
+            }
+        }
+        self.answer_editor(&debugger);
+        match debugger.order(thread_of(task)) {
+            None => Ok(Called::Paused(task)),
+            Some(crate::debug::Order::Go) => {
+                let mut running = self.take_task(task)?;
+                let steps = running.debug.take().map_or(self.limits.steps, |pause| pause.steps_left);
+                self.drive(running, Some(task), steps)
+            }
+            Some(crate::debug::Order::Rewind) => self.rewind(task, &debugger),
+        }
+    }
+
+    /// trace: D205. Goes back to an earlier statement: puts the script back as the host last called or resumed it,
+    /// and runs that again, quietly, up to the statement, where it pauses. Further back, for a host that runs the
+    /// script again from its start, the script stops, and [`crate::debug::Debugger::wants_another_run`] says so.
+    fn rewind(&mut self, task: TaskId, debugger: &crate::debug::Debugger) -> Result<Called<Value>, Error> {
+        let within = match (&self.snapshot, debugger.rewinding_to()) {
+            (Some(snapshot), Some(to)) => to > snapshot.events,
+            _ => false,
+        };
+        let running = self.take_task(task)?;
+        let Some(snapshot) = self.snapshot.as_ref().filter(|_| within) else {
+            return Err(self.stop(Stop::Rewound, running.task.pc));
+        };
+        drop(running);
+        self.machine = snapshot.machine.clone();
+        let again = snapshot.running.clone();
+        debugger.run_again_from(snapshot.events, snapshot.replayed);
+        self.drive(again, Some(task), self.limits.steps)
+    }
+
+    /// Answers every request the editor has sent, each about the paused task it names.
+    fn answer_editor(&mut self, debugger: &crate::debug::Debugger) {
+        for request in debugger.requests() {
+            let thread = debugger.thread_of(&request);
+            let task = thread.and_then(|thread| thread.checked_sub(2)).map(|index| index as usize);
+            let Script { tasks, machine, compiled, .. } = self;
+            let running = task.and_then(|index| tasks.get_mut(index)).and_then(|slot| slot.running.as_mut());
+            match (running, thread) {
+                (Some(running), Some(thread)) if running.debug.is_some() => {
+                    let site = running.debug.map_or(0, |pause| pause.site);
+                    let task = &mut running.task;
+                    let mut view = crate::vm::debug::DebugView {
+                        site,
+                        stack: &mut task.stack,
+                        base: task.base,
+                        frames: &task.frames,
+                        globals: &mut machine.globals,
+                        heap: &mut machine.heap,
+                        compiled,
+                    };
+                    debugger.answer(&request, Some(crate::debug::PausedThread { thread, view: &mut view }));
+                }
+                _ => debugger.answer(&request, None),
+            }
+        }
     }
 
     fn check_result<R: FromWax>(&self, procedure: usize) -> Result<(), Error> {

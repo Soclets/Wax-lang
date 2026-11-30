@@ -118,7 +118,7 @@ pub struct Waiting {
 }
 
 /// One task: a call into the script, with its own stack (D51).
-#[derive(Debug, Default)]
+#[derive(Clone, Debug, Default)]
 pub struct Task {
     pub stack: Vec<u64>,
     pub frames: Vec<Frame>,
@@ -128,7 +128,7 @@ pub struct Task {
 }
 
 /// What every task of a script shares (D51).
-#[derive(Debug, Default)]
+#[derive(Clone, Debug, Default)]
 pub struct Machine {
     pub heap: Heap,
     pub globals: Vec<u64>,
@@ -150,6 +150,9 @@ pub enum Outcome {
     Paused,
     /// The task's procedure failed, with this failure (D44).
     Failed(u32),
+    /// trace: D203. The debugger paused the task at a statement's start, at this debug site, with this many steps
+    /// left of its run: a paused script spends none (D14), so going on carries on with them.
+    DebugPaused { site: u32, steps_left: u64 },
 }
 
 /// A stop, with the instruction it happened at.
@@ -1554,8 +1557,14 @@ pub fn run(
             Instruction::DebugLine { site } => {
                 let action = debug_line(doors, site, stack, frames, base, &mut machine.globals, heap, compiled);
                 reframe!();
-                if action == super::debug::DebugAction::Rewind {
-                    return Err((Stop::Rewound, pc - 1));
+                match action {
+                    super::debug::DebugAction::Continue => {}
+                    super::debug::DebugAction::Rewind => return Err((Stop::Rewound, pc - 1)),
+                    super::debug::DebugAction::Pause => {
+                        task.pc = pc;
+                        task.base = base;
+                        return Ok(Outcome::DebugPaused { site, steps_left });
+                    }
                 }
             }
             Instruction::LoadSmall { to, value } => set!(to, i64::from(value).cast_unsigned()),
