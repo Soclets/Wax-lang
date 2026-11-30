@@ -5986,3 +5986,22 @@ an editor, the editor can do it. Some spacing depends on what comes next, as `a-
 **Tankun's words.** "Shouldn't it make it so that you can't be wrong on spacing?", then, asked "So the guarantee comes
 from leaving the line, not from each key. The effect is the same: you can't end up with wrong spacing.", the owner
 chose: "Y"
+
+## D197. The editor extension suggests Auto Save once, when it's installed
+
+2026-11-30.
+
+**Chosen.** When the Wax extension is first installed and the editor's Auto Save is off, it suggests turning it on,
+once, as it suggests Unio's colours (D78): one click turns it on, and "No" means it never asks again.
+
+**Weighed.**
+- Leaving Auto Save alone. A modder new to VS Code runs a script whose text is on screen but not in its file yet, and
+  gets an answer that makes no sense, as Tankun did with Go's "found EOF".
+- Turning it on without asking. The editor's settings are the modder's.
+
+**Why this won.** The language server checks what's on screen, saved or not (D196), but running a script reads its
+file, so the two only agree when the file is saved.
+
+**Tankun's words.** "Wait, there's no autosave? Bro, yk how fucking confused I was when I finished writing Go, and then
+it fucking said "found EOF"", then, asked "A modder new to VS Code would never hit "my code is there but the file is
+empty".", the owner chose: "Y, also there should be no "tab to accept this suggestion", we rely on dropdown"
