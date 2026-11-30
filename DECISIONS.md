@@ -5961,3 +5961,28 @@ learns both.
 **Tankun's words.** On hovering showing a name's kind and type, its first line and its `///` note, Tankun: "Is it
 checked?", then, asked "For the game's notes in the description, the game writes them from its own code comments every
 time it builds, so they're as current as the game's makers keep them.", the owner chose: "Y"
+
+## D196. Refusals show as you type, and the editor keeps spacing from ever being wrong
+
+2026-11-30.
+
+**Chosen.**
+- **Wax's refusals show in the editor as you type,** saved or not, underlined where they are, and a refusal's fix is
+  one click away.
+- **Spacing can't end up wrong:** spacing refusals never show on the line being typed; when the cursor leaves a line,
+  by Enter or a click elsewhere, the editor puts that line's spacing right (D63, D91); and where it's certain as you
+  type, as the indent after Enter or the space after `//`, it puts the spaces in at once.
+- **A fix that changes what the code means,** as adding a unit or `?? 0`, still waits for a click.
+
+**Weighed.**
+- Fixing spacing on save, as Go's editors run `gofmt`. VS Code doesn't run on-save fixes for its automatic saves, so
+  with Auto Save on they'd never happen.
+- Nothing changing without a click: predictable, but a modder would click spacing errors away all day.
+
+**Why this won.** Wax refuses wrong spacing so every script reads the same, not to make anyone fix spaces by hand; in
+an editor, the editor can do it. Some spacing depends on what comes next, as `a-b` becomes `a - b` for a minus and stays
+`-b` for a negative, so the guarantee comes when a line is left, not at each key.
+
+**Tankun's words.** "Shouldn't it make it so that you can't be wrong on spacing?", then, asked "So the guarantee comes
+from leaving the line, not from each key. The effect is the same: you can't end up with wrong spacing.", the owner
+chose: "Y"

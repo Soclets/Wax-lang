@@ -92,6 +92,8 @@ beyond plain English, as in `café`, are refused in any name for now (D93).
   left out (D194).
 - **Hovering over a name shows its kind and type,** worked out or written, its whole first line, and its `///` note;
   a host's description carries its doors' notes as `///` lines (D195).
+- **Refusals show as you type,** each fix a click away, and spacing can't end up wrong: it's never flagged on the line
+  being typed, and is put right when the line is left. Fixes that change meaning wait for a click (D196).
 - **A name can't be made where its spelling already means something,** a top-level name, another name in use, a
   procedure, a door or a built-in, whether as a name, a parameter, a `for_each` name or a `case` value: there's no
   shadowing (D71). A procedure can't take a built-in's or a door's name either (D93).
