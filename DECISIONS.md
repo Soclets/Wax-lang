@@ -5853,6 +5853,8 @@ words a script uses to call it.
 
 (Changed by D210: each door is a procedure description, its first line with its `labels` and `defaults` lines, with no body.)
 
+(Changed by D213: every door closes with `end`.)
+
 ## D191. The doors' description ends in `.d.wax`
 
 2026-11-30.
@@ -6375,6 +6377,8 @@ happened?", "So, where would it be classified? Defaults", then, asked "So:
 - **Description:** the first line, `labels`, `defaults`
 - **Body:** what runs", the owner chose: "Yes"
 
+(Changed by D213: a door in a `.d.wax` file closes with `end`.)
+
 ## D211. A host can name its doors' parameters; otherwise each is named after its label, or `value`
 
 2026-11-30.
@@ -6429,3 +6433,46 @@ written at a call.
 
 **Tankun's words.** "proc.paused is a narrowing, though?", then, asked "Go with `proc.pausing`?", the owner chose:
 "Y"
+
+(Replaced by D213: a `pauses` line in the door's description.)
+
+## D213. A door that can pause has a `pauses` line, and every door closes with `end`
+
+2026-11-30.
+
+**Chosen.**
+- **A door the host declares can pause (D49) has a `pauses` line** under its first line, in its description beside
+  `labels` and `defaults` (D210), replacing D212's `proc.pausing`. It never runs: it says what calling the door can
+  do. It's allowed only in a `.d.wax` file; a script's own procedures still have their pausing worked out (D52).
+- **Every door in a `.d.wax` file closes with `end`,** as every block does (D20), even with nothing in it, so a door
+  reads as a Wax procedure with an empty body. A family's members each close with `end` too, and the family with its
+  own (D43, D97).
+
+```
+proc wait[time: Float[unit: secs]]
+    pauses
+end
+
+proc play_sound[file: Text]
+end
+
+fam.proc show_msg
+    show_msg[text: Text]
+    end
+    show_msg.same_line[text: Text]
+    end
+end
+```
+
+**Weighed.**
+- `proc.pausing` in the first line (D212). A family's members are written without `proc` (D97), so a member that
+  pauses when the rest don't would have to bring `proc` back.
+- No `end` on a door, as D190 had it, since a door has no body. With `labels` or `pauses` indented under it, it looks
+  like a block that never closes.
+
+**Why this won.** Every door and every member says it can pause the same way, and the file has the shape of a Wax
+script; the host writes it, so the `end`s cost nobody any typing.
+
+**Tankun's words.** "Then fuck it. Make  pause be in body", "Where's the end?", then, asked "My recommendation is
+that **every door ends with `end`**, even a one-line one, so a door looks exactly like a Wax procedure with an empty
+body:", the owner chose: "Y"
