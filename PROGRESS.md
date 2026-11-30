@@ -889,6 +889,12 @@ button runs it (D200), where D192 says its door calls aren't checked; D192's "no
 line, since D206 has no marks but refusals; a breakpoint in the top level holds up loading; a pause waits on the
 script's own thread.
 
+Sent 2026-11-30, 18:15, the debugger job's one message: D203, D204, D216 built; the choices in C55 to C58; what
+Tankun found (C58); what the editor still lacks (outline, signature help, folding, highlighting uses, formatting,
+workspace symbols, a parser-based dropdown, other platforms' packages, one debugger for a game's many scripts), since
+Tankun found the IDE support poor and will have the design session write a prompt for it; and one question: whether
+stepping back in a game should go further back than the host's last call, as a look-only view.
+
 ## What Ralph can't compare yet
 
 Ralph has no `Float`, lists, `for each`, `.len`, dividing or the biggest `Int`s built yet, so the comparison covers
