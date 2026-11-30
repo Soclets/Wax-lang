@@ -1202,6 +1202,8 @@ heal(goblin, by: 10, times: 2)
 **Tankun's words.** "Fuck no", then, asked "Should Seal declare labels with Unio's `labels` line at the top of the
 body?", the owner chose: "yea".
 
+(Changed by D210: the `labels` line is part of the procedure's description, not its body.)
+
 ## D42. `labels [ ]` and `defaults [ ]`, with a default written as the call would write it
 
 2026-11-23.
@@ -5849,6 +5851,8 @@ words a script uses to call it.
 **Tankun's words.** On each door written as a procedure's first line with no body, Tankun: "No body?", then, asked
 "That line is everything VS Code needs to suggest the door and check how you call it.", the owner chose: "Y"
 
+(Changed by D210: each door is a procedure description, its first line with its `labels` and `defaults` lines, with no body.)
+
 ## D191. The doors' description ends in `.d.wax`
 
 2026-11-30.
@@ -6319,3 +6323,54 @@ Nothing meant nothing, `[]`, `""` never meant infer.
 memories, bro. That should be in the hook", "What does "and argue from them by number" mean?", "Y", then, asked
 "Back to `x: _ = 19`: making a name needs a type or `_` (D179's "assumed"), and plain `x = 19` only ever changes a
 `mut` name.", the owner chose: "yup"
+
+## D210. A procedure is its description, which never runs, and its body, which does
+
+2026-11-30.
+
+**Chosen.**
+- **A procedure's description** is its first line, with its generics, parameters, `-> Type` and `! [ … ]`, and the
+  `labels` and `defaults` lines under it (D41, D42). It says how the procedure is called.
+- **Its body** is the statements after the description, up to its `end`.
+- **A description never runs.** It's read once, when the script loads, to check every call and work out types, and
+  when the procedure is called nothing in it is done and it costs no steps (D14). Anything ever added to a
+  description must be the same kind of line.
+- **"Runs" means doing something each time the procedure is called:** working out a value, calling something,
+  changing a name, or spending steps. The body runs.
+- **A default belongs to the description.** It says a call may leave an argument out and what it then is; the call
+  fills it in, as if the caller had written it, so `heal(goblin, by: 10)` means `heal(goblin, by: 10, times: 1)`
+  (D42), and a default is a plain value fixed at load time, so it never runs anything either.
+- **A door in a `.d.wax` file is a procedure description with no body** (D190): its first line, and its `labels` and
+  `defaults` lines when it has them, with no `end`. A family's members (D97) are each written the same way.
+
+```
+proc heal[target: Enemy, amount: Int, times: Int]
+    labels [amount as by, times as times]
+    defaults [times: 1]
+    target.hp = _ - amount * times
+end
+```
+
+The first three lines are the description; the fourth is the body.
+
+It's "procedure description" for now, leaving room for other kinds to have descriptions under the same rule.
+
+**Weighed.**
+- D41's wording, the `labels` line as "the first line of its body". A door with labels would then be "a procedure
+  with no body" that has a body line.
+- "Signature", the usual programming word: jargon, and in everyday English a written name.
+- "Header", as the From, To and Subject lines head an email, which the design session recommended in turn. Tankun
+  proposed "description", which the `.d.wax` file's name already uses (D191), so a `.d.wax` file holds exactly the
+  descriptions of a host's doors. A `///` note stays a "note" (D91, D195), so the words stay apart.
+
+**Why this won.** A reader can tell at a glance what's about how to call a procedure and what it does, and a door,
+which has nothing Wax runs, is a description and nothing else.
+
+**Tankun's words.** "We should probably make the terms clearer?", "Body, like we said to exlcide the body
+ But our lang is unusual, since we have labels there", "Why heading?", "That doesn't say why it's called a header",
+"What about procedure description?", "So, that means description shall not run? Just saying that, just in case we use
+another <> in front or description.
+Currently, we have procedure description", "Define running", "How would we classify defaults?", "Wait, what just
+happened?", "So, where would it be classified? Defaults", then, asked "So:
+- **Description:** the first line, `labels`, `defaults`
+- **Body:** what runs", the owner chose: "Yes"

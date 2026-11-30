@@ -10,6 +10,9 @@ label, slide and failure, except where a term below replaces one.
 - **Door:** a procedure the host gives a script, the only way a script reaches anything outside itself (D11).
 - **Top level:** a script's lines outside any procedure, run once when the script is loaded (D4).
 - **Built-in:** a procedure Wax provides itself, touching nothing outside the script (D11).
+- **Procedure description:** a procedure's first line and its `labels` and `defaults` lines, saying how it's called.
+  It's read at load time and never runs (D210).
+- **Body:** a procedure's statements after its description, which run each time it's called (D210).
 
 ## Values
 

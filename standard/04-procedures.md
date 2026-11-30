@@ -172,7 +172,8 @@ total: _ = (points |> doubled |> doubled |> doubled) + 1;
 
 Unio's standard, chapter 4, has the rules for slides in full.
 
-A procedure declares its labels on a `labels` line, the first line of its body, with its list in `[ ]` (D41, D42,
+A procedure is its **description**, which says how it's called and never runs, and its **body**, which runs (D210).
+The description is the first line, with a `labels` line under it declaring its labels, its list in `[ ]` (D41, D42,
 Unio D25). A `defaults` line may follow it, giving a value for a labelled argument a call leaves out, written as the call
 would write it (D42):
 
