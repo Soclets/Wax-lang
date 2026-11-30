@@ -40,6 +40,8 @@ the building session's to propose.
   unit groups and narrowings as Wax writes its own. A procedure line with no body is allowed only there (D190).
 - **Its file ends in `.d.wax`,** as `game.d.wax`, with the host choosing the rest of the name, and isn't loaded as a
   script (D191).
+- **It starts by listing the scripts it's for,** as `scripts ["enemies/*.wax"]`, paths counted from its own folder
+  with `*` for any name, written by the host from how it chooses each script's doors (D192).
 
 **Not decided:** defaults on doors.
 

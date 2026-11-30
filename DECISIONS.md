@@ -5859,3 +5859,35 @@ doesn't load a `.d.wax` file as a script.
 who know either recognise it.
 
 **Tankun's words.** Asked "Go with `.d.wax`?", the owner chose: "Y"
+
+## D192. A doors' description says which scripts it's for
+
+2026-11-30.
+
+**Chosen.** A `.d.wax` file (D191) starts with a line listing the scripts it describes the doors of, as paths counted
+from the file's own folder, where `*` stands for any name:
+
+```
+scripts ["enemies/*.wax", "bosses/*.wax"]
+
+proc move[who: Character, by: Float[unit: px]] ! [blocked]
+proc attack[target: Character]
+```
+
+The host writes that line itself, from how it really chooses each script's doors (D48), so it says what the game does.
+A script no description covers gets a note in the editor saying so, and its door calls aren't checked; a script two
+descriptions cover is the host's mistake, and the editor says so.
+
+**Weighed.**
+- A description covering the scripts in its own folder and the folders inside it, the nearest winning, as
+  `.editorconfig` is found. It needs nothing written down, but makes every game arrange its scripts by their doors.
+- Each script naming its description in a line at its top: a line more in every script.
+- A settings file of its own mapping scripts to descriptions: one more file to keep in step.
+- Folders and files with no wildcard, a path ending in `/` covering a folder, so `*` keeps meaning only times. Tankun
+  kept `*`.
+
+**Why this won.** The host is what chooses each script's doors, so its description is where that choice is written,
+and it stays as current as the doors themselves (D189).
+
+**Tankun's words.** "Shou;dn't the dih say?", "What about another symbol that isn't `*`? Since... That means times",
+"Nvm,", then, asked "Do you mean keep `*` as it was, or did you have more to say?", the owner chose: "keep"
