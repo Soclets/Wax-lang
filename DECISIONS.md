@@ -5791,3 +5791,27 @@ script's memory cap (D14). `be.HugeWhole` becomes `be.HugeInt`. Decisions before
 
 **Tankun's words.** On whether `HugeWhole` should become `HugeInt`: asked "It holds negatives too, so it has the same
 naming problem `Whole` had. I recommend yes.", the owner chose: "`HugeInt`. shouldn't it be a prompt?"
+
+## D189. A host writes a description of its doors to a file, which the language server reads
+
+2026-11-30.
+
+**Chosen.** Wax's library gives a host one call that writes a description of everything it opens to a script: its
+doors, with their labels, types, units, narrowings and failures, and its own types (D48). The host runs it when it
+builds, and the file sits beside the scripts, where the language server (D7) reads it. So an editor running apart from
+the game knows the game's doors: it suggests them, shows them, colours them and checks calls to them, as the running
+host does. The file is generated from the doors themselves, never written by hand. Its name, form and the call's name
+are still to be settled.
+
+**Weighed.**
+- The editor asking the running game for its doors. It knows nothing whenever the game isn't running.
+- A description written by hand. It drifts from the doors the game really opens.
+
+**Why this won.** A Wax script is mostly calls to its host's doors, which exist only inside the game, so without them
+an editor would mark every door call as unknown and could suggest none of them. A file made from the doors stays as
+current as the game's last build, and works with the game closed, as Roblox's definitions file does for Luau and
+TypeScript's `.d.ts` files do.
+
+**Tankun's words.** "So, what's the idea?", then, asked "So the game writes a list of its doors into a file, and VS
+Code reads that list. Then VS Code can suggest doors as you type, and it stops marking them as errors.", the owner
+chose: "Y"
