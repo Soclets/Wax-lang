@@ -6050,3 +6050,23 @@ server's library too, and the rest still depend on the library alone.
 **Tankun's words.** "Wait, what if the host provids their own IDE?", then, asked "My recommendation is that **the
 language server is also a Rust library**, so a host can build it into its editor and hand it the doors directly.",
 the owner chose: "Y"
+
+## D200. VS Code's Run button runs a script with `wax run`, and says when it needs its game
+
+2026-11-30.
+
+**Chosen.** The Wax extension puts a ▶ button at the top of every `.wax` file. It saves the file and runs it with
+`wax run` in VS Code's terminal, as Wax's tests and examples run. A script a `.d.wax` file covers (D192) uses a game's
+doors, which exist only in the game, so for it the button says so plainly, as "goblin.wax uses doors from game.d.wax,
+so run it from its game", in place of a refusal over an unknown door. A host's own editor chooses its own Run button
+(D199).
+
+**Weighed.**
+- No Run button, with scripts run from the terminal by hand. A modder learning Wax would have to learn the terminal
+  first.
+
+**Why this won.** Trying a script is one click, saving included, and a script that can't run outside its game says
+why, rather than failing in a way that looks like the script's fault.
+
+**Tankun's words.** On a Run button, asked "Back to the **Run button in VS Code:** a ▶ at the top of every `.wax` file runs it with
+`wax run` in the terminal, saving first.", the owner chose: "Y"
