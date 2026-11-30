@@ -6541,4 +6541,4 @@ gives procedures and names one blue. Under another theme they'd clash, so it sta
 
 **Tankun's words.** "Don't we already use Unio's colors", "The fuck does that mean", "does that force?", "Why the
 fuck does Solarized auto?", "Then why the fuck did you make it build non-Solarized", "So, why the fuck is Solarized
-gonna be auto?", then, asked "Automatic under Solarized,** with a setting to turn it off.", the owner chose: "Y"
+gonna be auto?", then, asked "**Automatic under Solarized,** with a setting to turn it off.", the owner chose: "Y"
