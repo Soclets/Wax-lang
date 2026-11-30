@@ -125,6 +125,9 @@ pub fn tokens(analysis: &Analysis) -> Vec<Token> {
                         (kind_name(definition.kind), modifiers, found.length)
                     } else if wax::syntax::lexer::Keyword::is_keyword(&word)
                         || matches!(word.as_str(), "true" | "false")
+                        // trace: D172. A `for` line's own words.
+                        || (line.trim_start().starts_with("for ")
+                            && matches!(word.as_str(), "from" | "to" | "before" | "step_by"))
                     {
                         ("keyword", 0, span.length)
                     } else if word.starts_with(|first: char| first.is_ascii_uppercase()) {

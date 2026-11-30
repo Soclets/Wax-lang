@@ -37,3 +37,9 @@ the game's doors with the game closed. A script no description covers is checked
   default.
 
 Every note in a file is checked whatever these say.
+
+## Thanks
+
+Unio Dark and Unio Light take their backgrounds and their colours for other languages from VS Code's own Solarized
+Dark and Solarized Light themes (MIT License, Copyright (c) Microsoft Corporation), with Unio's colours for Wax's
+kinds of code on top.

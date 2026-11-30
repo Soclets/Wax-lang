@@ -4,16 +4,39 @@
   "scopeName": "source.wax",
   "comment": "Colouring before the language server answers, and in hovers and docs. The language server's kinds of code (D7) take over once it's running.",
   "patterns": [
-    { "include": "#comment" },
-    { "include": "#note" },
-    { "include": "#text" },
-    { "include": "#number" },
-    { "include": "#keyword" },
-    { "include": "#type" },
-    { "include": "#label" },
-    { "include": "#call" },
-    { "include": "#method" },
-    { "include": "#name" }
+    {
+      "include": "#comment"
+    },
+    {
+      "include": "#note"
+    },
+    {
+      "include": "#text"
+    },
+    {
+      "include": "#number"
+    },
+    {
+      "include": "#counting"
+    },
+    {
+      "include": "#keyword"
+    },
+    {
+      "include": "#type"
+    },
+    {
+      "include": "#label"
+    },
+    {
+      "include": "#call"
+    },
+    {
+      "include": "#method"
+    },
+    {
+      "include": "#name"
+    }
   ],
   "repository": {
     "comment": {
@@ -30,14 +53,29 @@
       "begin": "\"",
       "end": "\"",
       "patterns": [
-        { "name": "constant.character.escape.wax", "match": "\\\\." },
+        {
+          "name": "constant.character.escape.wax",
+          "match": "\\\\."
+        },
         {
           "name": "meta.embedded.braces.wax",
           "begin": "\\{",
           "end": "\\}",
-          "beginCaptures": { "0": { "name": "punctuation.section.embedded.wax" } },
-          "endCaptures": { "0": { "name": "punctuation.section.embedded.wax" } },
-          "patterns": [{ "include": "$self" }]
+          "beginCaptures": {
+            "0": {
+              "name": "punctuation.section.embedded.wax"
+            }
+          },
+          "endCaptures": {
+            "0": {
+              "name": "punctuation.section.embedded.wax"
+            }
+          },
+          "patterns": [
+            {
+              "include": "$self"
+            }
+          ]
         }
       ]
     },
@@ -68,6 +106,20 @@
     "name": {
       "name": "variable.other.wax",
       "match": "\\b[a-z_][a-z0-9_]*\\b"
+    },
+    "counting": {
+      "comment": "D172: on a `for` line, `from`, `to`, `before` and `step_by` are the line's own words.",
+      "begin": "^(?=\\s*for\\b)",
+      "end": "$",
+      "patterns": [
+        {
+          "name": "keyword.control.wax",
+          "match": "\\b(for|from|to|before|step_by)\\b"
+        },
+        {
+          "include": "$self"
+        }
+      ]
     }
   }
 }
