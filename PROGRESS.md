@@ -838,6 +838,14 @@ loading) are as built.
   can turn off a default VS Code can't make depend on a setting, and nothing is written into the user's own
   settings. The modifier is declared in the manifest. Extension 0.2.0, with `try/tour.wax` for trying it. Test: `d216_unio_colours_under_solarized_follow_the_setting`.
 
+- **Speed after C55 to C57** (`bench/RESULTS.md`, 2026-11-30 afternoon): every goal met. Measured old (990547b)
+  against new side by side: fib, n-body, loading from the same text, from a text of its own and from a `.waxc`
+  file, and resuming are the same within noise. Fixed on the way: `Script::run` read the script's text on every run
+  (checking a `.waxc` file's text as UTF-8 each time), now only when the debugger works out a value; settling a
+  pause copied the procedure's name; loading under no debugger skips the debugger's loop. **Open:** a host's call
+  into a script is about 3 ns slower (41 against 38 ns, `call_each`). Ruled out: the script's size, the task's new
+  field, the VM's `DebugLine` arm and `Outcome`'s new case, the inline marks; likely code placement, not found yet.
+
 ## Questions for the design session
 
 Sent 2026-11-25 (batch 1 of this session, 21 questions): all answered by D119 to D129 and built, and n-body's Normal

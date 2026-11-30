@@ -108,8 +108,8 @@ struct Running {
     task: Task,
     /// The procedure the host called, by its place among the script's procedures.
     procedure: usize,
-    /// Set while the debugger has it paused.
-    debug: Option<DebugPause>,
+    /// Set while the debugger has it paused, boxed so a task moves as cheaply as before (D203).
+    debug: Option<Box<DebugPause>>,
 }
 
 /// trace: D205. The script as the host last called or resumed it, while debugging: going back puts it back so and
@@ -565,6 +565,16 @@ impl Script {
     /// Sets the script's memory up and runs its top level (D4). Under the debugger, stepping back inside the top level
     /// sets it up and runs it again, quietly, up to the earlier statement (D205, D215).
     fn start(&mut self) -> Result<(), Error> {
+        if self.debugger.is_none() {
+            return self.start_once();
+        }
+        self.start_debugged()
+    }
+
+    /// [`Script::start`] under the debugger, out of the way of a usual load.
+    #[cold]
+    #[inline(never)]
+    fn start_debugged(&mut self) -> Result<(), Error> {
         loop {
             match self.start_once() {
                 Err(Error::Stopped(_))
@@ -637,9 +647,10 @@ impl Script {
     /// pause for the debugger left (D203). `loading` is for the top level.
     fn run(&mut self, task: &mut Task, steps: u64, loading: bool) -> Result<Outcome, (Stop, usize)> {
         let (machine, compiled, doors) = (&mut self.machine, &self.compiled, &self.doors);
-        let failures = self.failures;
-        let (source, limits) = (self.source.as_str(), self.limits);
-        let reader = |written: &str, type_text: &str| read_debug_value(source, doors, limits, written, type_text);
+        let (failures, source, limits) = (self.failures, &self.source, self.limits);
+        // The script's text is read only when the debugger works out a new value (D204).
+        let reader =
+            |written: &str, type_text: &str| read_debug_value(source.as_str(), doors, limits, written, type_text);
         let debugging = self.debugger.as_ref().map(|debugger| crate::debug::DebugCaller {
             doors,
             debugger,
@@ -883,19 +894,51 @@ impl Script {
 
     /// The host calls or resumes a task: while debugging, the script is kept as it is now, for stepping back (D205).
     fn act(&mut self, running: Running, reuse: Option<TaskId>) -> Result<Called<Value>, Error> {
+        if self.debugger.is_some() {
+            self.keep_for_stepping_back(&running);
+        }
+        self.drive(running, reuse, self.limits.steps)
+    }
+
+    /// trace: D205. Keeps the script as the host calls or resumes it, for stepping back.
+    #[cold]
+    #[inline(never)]
+    fn keep_for_stepping_back(&mut self, running: &Running) {
         if let Some(debugger) = &self.debugger {
             let (events, replayed) = debugger.host_acts();
             self.snapshot =
                 Some(Box::new(Snapshot { machine: self.machine.clone(), running: running.clone(), events, replayed }));
         }
-        self.drive(running, reuse, self.limits.steps)
+    }
+
+    /// Tells the debugger a run of a task starts.
+    #[cold]
+    #[inline(never)]
+    fn debug_enter(&self, reuse: Option<TaskId>) {
+        if let Some(debugger) = &self.debugger {
+            debugger.enter(reuse.map(thread_of));
+        }
+    }
+
+    /// Tells the debugger how a run of a task ended.
+    #[cold]
+    #[inline(never)]
+    fn debug_left(&self, outcome: &Result<Outcome, (Stop, usize)>, reuse: Option<TaskId>) {
+        if let Some(debugger) = &self.debugger {
+            let end = match outcome {
+                Ok(Outcome::Paused) => crate::debug::RunEnd::Door,
+                Ok(Outcome::DebugPaused { .. }) => crate::debug::RunEnd::Debugger,
+                _ => crate::debug::RunEnd::Finished,
+            };
+            debugger.left(reuse.map(thread_of), end);
+        }
     }
 
     /// Runs a task on, with `steps` to spend, and deals with how it ends. `reuse` is the task's place when it was
     /// paused before.
     fn drive(&mut self, mut running: Running, reuse: Option<TaskId>, steps: u64) -> Result<Called<Value>, Error> {
-        if let Some(debugger) = &self.debugger {
-            debugger.enter(reuse.map(thread_of));
+        if self.debugger.is_some() {
+            self.debug_enter(reuse);
         }
         let outcome = self.run(&mut running.task, steps, false);
         self.settle(outcome, running, reuse)
@@ -908,44 +951,22 @@ impl Script {
         mut running: Running,
         reuse: Option<TaskId>,
     ) -> Result<Called<Value>, Error> {
-        let Some(procedure) = self.compiled.procedures.get(running.procedure) else {
+        let procedure_index = running.procedure;
+        let Some(procedure) = self.compiled.procedures.get(procedure_index) else {
             return Err(self.stop(Stop::Internal("a task lost its procedure".to_owned()), 0));
         };
-        if let Some(debugger) = &self.debugger {
-            let end = match outcome {
-                Ok(Outcome::Paused) => crate::debug::RunEnd::Door,
-                Ok(Outcome::DebugPaused { .. }) => crate::debug::RunEnd::Debugger,
-                _ => crate::debug::RunEnd::Finished,
-            };
-            debugger.left(reuse.map(thread_of), end);
+        if self.debugger.is_some() {
+            self.debug_left(&outcome, reuse);
         }
-        let outcome = match outcome {
-            Ok(Outcome::DebugPaused { site, steps_left }) => {
-                running.debug = Some(DebugPause { site, steps_left });
-                Ok(Outcome::Paused)
-            }
-            other => other,
-        };
         match outcome {
-            Ok(Outcome::Paused) => {
-                let id = if let Some(id) = reuse {
-                    id
-                } else {
-                    let free = self.tasks.iter().position(|slot| slot.running.is_none());
-                    let index = free.unwrap_or(self.tasks.len());
-                    if free.is_none() {
-                        self.tasks.push(TaskSlot::default());
-                    }
-                    let generation = self.tasks.get(index).map_or(0, |slot| slot.generation);
-                    TaskId { index: u32::try_from(index).unwrap_or(u32::MAX), generation }
-                };
-                let debugged = running.debug.is_some();
-                let name = procedure.name.clone();
-                if let Some(slot) = self.tasks.get_mut(id.index as usize) {
-                    slot.running = Some(running);
-                }
-                if debugged && let Some(debugger) = &self.debugger {
-                    debugger.stopped(thread_of(id), &name);
+            Ok(Outcome::Paused) => Ok(Called::Paused(self.park(running, reuse))),
+            Ok(Outcome::DebugPaused { site, steps_left }) => {
+                running.debug = Some(Box::new(DebugPause { site, steps_left }));
+                let id = self.park(running, reuse);
+                if let (Some(debugger), Some(procedure)) =
+                    (&self.debugger, self.compiled.procedures.get(procedure_index))
+                {
+                    debugger.stopped(thread_of(id), &procedure.name);
                 }
                 Ok(Called::Paused(id))
             }
@@ -971,11 +992,27 @@ impl Script {
                 self.end_task(&mut running, reuse);
                 Err(Error::Failed(self.compiled.failure_name(failure).to_owned()))
             }
-            Ok(Outcome::DebugPaused { .. }) => {
-                Err(self.stop(Stop::Internal("a debugger's pause left unhandled".to_owned()), 0))
-            }
             Err((stop, pc)) => Err(self.stop(stop, pc)),
         }
+    }
+
+    /// Keeps a paused task in its place, a new one when it had none, giving its id.
+    fn park(&mut self, running: Running, reuse: Option<TaskId>) -> TaskId {
+        let id = if let Some(id) = reuse {
+            id
+        } else {
+            let free = self.tasks.iter().position(|slot| slot.running.is_none());
+            let index = free.unwrap_or(self.tasks.len());
+            if free.is_none() {
+                self.tasks.push(TaskSlot::default());
+            }
+            let generation = self.tasks.get(index).map_or(0, |slot| slot.generation);
+            TaskId { index: u32::try_from(index).unwrap_or(u32::MAX), generation }
+        };
+        if let Some(slot) = self.tasks.get_mut(id.index as usize) {
+            slot.running = Some(running);
+        }
+        id
     }
 
     /// Ends a task that ran to its end or failed. The procedure took its arguments over and freed them itself (D15),
@@ -1209,7 +1246,7 @@ impl Script {
             let running = task.and_then(|index| tasks.get_mut(index)).and_then(|slot| slot.running.as_mut());
             match (running, thread) {
                 (Some(running), Some(thread)) if running.debug.is_some() => {
-                    let site = running.debug.map_or(0, |pause| pause.site);
+                    let site = running.debug.as_ref().map_or(0, |pause| pause.site);
                     let task = &mut running.task;
                     let mut view = crate::vm::debug::DebugView {
                         site,
