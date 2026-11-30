@@ -6153,3 +6153,25 @@ opening a way round Wax's rules.
 
 **Tankun's words.** On changing values while paused, asked "**Only `mut` names can be changed,** since anything
 else is fixed in the script too.", the owner chose: "Y"
+
+## D205. The debugger steps backwards as well as forwards, from its first version
+
+2026-11-30.
+
+**Chosen.** Wax's debugger (D202) can step back: to an earlier line, and back and forward through what a script has
+done. It rests on D50: everything Wax works out itself comes out the same on every run, so the only things that need
+recording are what comes in from outside, each door's result (D11) and anything else the host hands in. To go back,
+Ngin1 re-runs the script quietly with that record, from the start or from a point it saved along the way, up to the
+earlier line, and shows it there. Recording happens only while debugging; a game running without the debugger records
+nothing and pays nothing. It's in the debugger's first version.
+
+**Weighed.**
+- Planning it for the debugger's second version, as the design session recommended, deciding now only that nothing
+  should block it.
+
+**Why this won.** Stepping past a bug no longer means starting over, and Wax gets it nearly for free: D50 already
+promises that a run can be repeated exactly, which most scripting languages can't promise, so most of their debuggers
+can't go back.
+
+**Tankun's words.** "Fuck no, now?", then, asked "Put stepping back in the first version?", the owner chose: "Bro's
+saying like it's big. It's a small job, bro"
