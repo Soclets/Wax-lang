@@ -877,6 +877,12 @@ pub enum Instruction {
         value: Register,
         case: u16,
     },
+    /// trace: D202. A statement starts, in a script compiled for the debugger: the debugger, given the site's names
+    /// and where they live, decides whether the script pauses here. Never in a script compiled otherwise, so a game
+    /// running without the debugger pays nothing (D205).
+    DebugLine {
+        site: u32,
+    },
 }
 
 /// One piece of a text being joined: one of the script's own texts, or a value in a register.
@@ -1326,6 +1332,48 @@ pub struct Compiled {
     /// Each procedure's name, by the place its instructions start, for messages.
     /// Shared: a script that adds no types holds Wax's own table, the same one for every such script (D171).
     pub types: std::sync::Arc<TypeTable>,
+    /// For a script compiled for the debugger, each `DebugLine`'s line and the names in reach there (D202).
+    pub debug: Option<std::sync::Arc<DebugInfo>>,
+}
+
+/// What the debugger knows about a script compiled for it (D202): each `DebugLine` site, by its number.
+#[derive(Clone, Debug, Default)]
+pub struct DebugInfo {
+    pub sites: Vec<DebugSite>,
+}
+
+/// One statement's start, in a script compiled for the debugger.
+#[derive(Clone, Debug)]
+pub struct DebugSite {
+    /// The statement's line, counting from 1.
+    pub line: u32,
+    /// The procedure it's in, by its place in `Compiled::procedures`, or `None` for the top level.
+    pub procedure: Option<u32>,
+    /// Where the `DebugLine` is in the code.
+    pub pc: u32,
+    /// The names in reach there, each with where it lives.
+    pub names: Vec<DebugName>,
+}
+
+/// A name in reach at a debug site, and where its value is.
+#[derive(Clone, Debug)]
+pub struct DebugName {
+    pub name: String,
+    pub place: DebugPlace,
+    pub type_id: crate::check::types::TypeId,
+    /// Made with `mut`: the only names the debugger may change (D204).
+    pub mutable: bool,
+}
+
+/// Where a name's value is, as the debugger reads it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DebugPlace {
+    /// A register of the frame running the site's procedure.
+    Register(Register),
+    /// A top-level name shared with procedures (D51).
+    Global(u16),
+    /// A record of plain numbers and `Bool`s, kept field by field in the registers from this one on.
+    Fields(Register),
 }
 
 /// trace: D173, D140. The lists a compiled script read from a `.waxc` file needs most, kept on the thread when one is

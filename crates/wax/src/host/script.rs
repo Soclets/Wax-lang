@@ -153,6 +153,8 @@ pub struct Script {
     failures: [u32; 3],
     /// Loaded from a `.waxc` file (D141).
     from_file: bool,
+    /// The debugger it runs under, when its host turned the debugger on (D202).
+    debugger: Option<crate::debug::Debugger>,
 }
 
 impl fmt::Debug for Script {
@@ -329,6 +331,61 @@ impl Script {
             spare_task: None,
             failures,
             from_file,
+            debugger: None,
+        };
+        script.start()?;
+        Ok(script)
+    }
+
+    /// trace: D202. Loads a script to run under Wax's debugger: compiled with a mark at each statement's start, where
+    /// the debugger decides whether it pauses, and with every door's answer recorded for stepping back (D205). The
+    /// host calls [`crate::debug::Debugger::begin_run`] first. Loading runs the top level, so a breakpoint there
+    /// pauses the loading itself, until the editor moves the script on.
+    ///
+    /// # Errors
+    ///
+    /// As [`Script::load`].
+    pub fn load_for_debugger(
+        name: &str,
+        source: &str,
+        doors: &Doors,
+        limits: Limits,
+        debugger: &crate::debug::Debugger,
+    ) -> Result<Script, Error> {
+        let prepared = catch_unwind(AssertUnwindSafe(|| -> Result<Compiled, Vec<Message>> {
+            let tree = parse(source).map_err(|message| vec![message])?;
+            let signatures = doors.shared_signatures();
+            let program = check(&tree, &signatures, &doors.shared_types(), doors.unit_groups())?;
+            crate::compile::compiler::compile_for_debugger(&program, &signatures).map_err(|message| vec![message])
+        }));
+        let compiled = match prepared {
+            Ok(Ok(compiled)) => compiled,
+            Ok(Err(mut messages)) => {
+                for message in &mut messages {
+                    message.locate(name, source);
+                }
+                return Err(Error::Refused(Messages { list: messages }));
+            }
+            Err(_) => {
+                let mut message = Message::internal("loading a script went wrong");
+                name.clone_into(&mut message.file);
+                return Err(Error::Stopped(message));
+            }
+        };
+        let failures = compiled.built_in_failures;
+        let mut script = Script {
+            name: Arc::from(name),
+            source: ScriptText::Shared(source.into()),
+            compiled: Arc::new(compiled),
+            doors: doors.clone(),
+            machine: Machine { heap: Heap::new(limits.memory), ..Machine::default() },
+            tasks: Tasks::default(),
+            limits,
+            stopped: None,
+            spare_task: None,
+            failures,
+            from_file: false,
+            debugger: Some(debugger.clone()),
         };
         script.start()?;
         Ok(script)
@@ -426,8 +483,13 @@ impl Script {
     fn run(&mut self, task: &mut Task) -> Result<Outcome, (Stop, usize)> {
         let (machine, compiled, doors) = (&mut self.machine, &self.compiled, &self.doors);
         let (steps, failures) = (self.limits.steps, self.failures);
+        let debugging = self.debugger.as_ref().map(|debugger| crate::debug::DebugCaller { doors, debugger });
+        let caller: &dyn crate::vm::machine::DoorCaller = match &debugging {
+            Some(debugging) => debugging,
+            None => doors,
+        };
         // A bug in Wax must never take the host down with it (D14): it's caught and told like any other stop.
-        match catch_unwind(AssertUnwindSafe(|| run(machine, task, compiled, doors, steps, failures))) {
+        match catch_unwind(AssertUnwindSafe(|| run(machine, task, compiled, caller, steps, failures))) {
             Ok(outcome) => outcome,
             Err(_) => Err((Stop::Internal("the VM went wrong while running".to_owned()), task.pc)),
         }
@@ -467,6 +529,11 @@ impl Script {
                     .with_why("`?? crash` stops the script when the call before it fails.")
             }
             Stop::NotDesigned(what) => Message::not_designed_yet(place, what),
+            // trace: D205. Only the debugger asks for this, and it runs the script again itself.
+            Stop::Rewound => {
+                Message::new(MessageKind::LimitReached, place, "the debugger went back to an earlier line")
+                    .with_why("stepping back runs the script again from its start, quietly, up to the earlier line.")
+            }
             Stop::HostMistake(detail) => {
                 let mut message =
                     Message::new(MessageKind::Internal, place, format!("the host's own code went wrong: {detail}"));
@@ -761,7 +828,7 @@ impl Script {
         self.check_running()?;
         // The usual resume gives a plain value and the task pauses again: it's run where it sits, nothing moved.
         let in_place = {
-            let Script { tasks, machine, compiled, doors, limits, failures, .. } = self;
+            let Script { tasks, machine, compiled, doors, limits, failures, debugger, .. } = self;
             let slot = tasks.get_mut(task.index as usize).filter(|slot| slot.generation == task.generation);
             let running = slot.and_then(|slot| slot.running.as_mut());
             let plain = running.and_then(|running| {
@@ -775,8 +842,13 @@ impl Script {
             plain.map(|running| {
                 let (steps, failures) = (limits.steps, *failures);
                 let doors: &Doors = doors;
+                let debugging = debugger.as_ref().map(|debugger| crate::debug::DebugCaller { doors, debugger });
+                let caller: &dyn crate::vm::machine::DoorCaller = match &debugging {
+                    Some(debugging) => debugging,
+                    None => doors,
+                };
                 let pc = running.task.pc;
-                catch_unwind(AssertUnwindSafe(|| run(machine, &mut running.task, compiled, doors, steps, failures)))
+                catch_unwind(AssertUnwindSafe(|| run(machine, &mut running.task, compiled, caller, steps, failures)))
                     .unwrap_or_else(|_| Err((Stop::Internal("the VM went wrong while running".to_owned()), pc)))
             })
         };

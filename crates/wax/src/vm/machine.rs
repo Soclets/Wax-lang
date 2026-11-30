@@ -39,6 +39,12 @@ pub trait DoorCaller {
     /// Calls a door. `bits` has every argument's bare bits; `values` has, in the same places, the values of the
     /// arguments that are more than their bits, which the door takes.
     fn call_door(&self, door: u32, bits: &[u64], values: &mut Vec<Value>) -> DoorAnswer;
+
+    /// A statement starts, in a script compiled for the debugger (D202). Only the debugger's own caller does more
+    /// than carry on.
+    fn debug_line(&self, _view: &mut super::debug::DebugView) -> super::debug::DebugAction {
+        super::debug::DebugAction::Continue
+    }
 }
 
 /// Why a script stopped (D14, D17).
@@ -58,6 +64,8 @@ pub enum Stop {
     HostMistake(String),
     /// Wax itself went wrong.
     Internal(String),
+    /// The debugger stopped the run, to run the script again up to an earlier line (D205).
+    Rewound,
 }
 
 impl From<HeapError> for Stop {
@@ -84,6 +92,20 @@ pub struct Frame {
     // Kept at the width the loop works in, so a call and a return convert nothing.
     return_pc: usize,
     base: usize,
+}
+
+impl Frame {
+    /// The instruction the call goes back to, for the debugger (D202).
+    #[must_use]
+    pub fn return_pc(&self) -> usize {
+        self.return_pc
+    }
+
+    /// Where the calling procedure's registers start, for the debugger (D202).
+    #[must_use]
+    pub fn base(&self) -> usize {
+        self.base
+    }
 }
 
 /// A paused task's door call, waiting for its value (D49).
@@ -507,7 +529,7 @@ fn make_range([from, end, step]: [i64; 3], inclusive: bool, heap: &mut Heap) -> 
 /// A number landing in a ranged type (D107, D128): past a hard edge it stops the script; past a `.clamp` edge it's
 /// pulled back to it. Kept out of [`run`]'s loop.
 #[inline(never)]
-fn land(bits: u64, limits: &Limits, pc: usize) -> Result<u64, Stopped> {
+pub(crate) fn land(bits: u64, limits: &Limits, pc: usize) -> Result<u64, Stopped> {
     let shown = |bits: u64| {
         if limits.float { float_to_text(f64::from_bits(bits)) } else { bits.cast_signed().to_string() }
     };
@@ -1281,6 +1303,24 @@ fn call_door(
     Ok(DoorEnd::Done)
 }
 
+/// Hands a `DebugLine` to the debugger, out of the loop, since only a script compiled for the debugger has one (D202).
+#[cold]
+#[inline(never)]
+#[allow(clippy::too_many_arguments)] // what the debugger sees of the running task, each part apart
+fn debug_line(
+    doors: &dyn DoorCaller,
+    site: u32,
+    stack: &mut [u64],
+    frames: &[Frame],
+    base: usize,
+    globals: &mut [u64],
+    heap: &mut Heap,
+    compiled: &Compiled,
+) -> super::debug::DebugAction {
+    let mut view = super::debug::DebugView { site, stack, base, frames, globals, heap, compiled };
+    doors.debug_line(&mut view)
+}
+
 /// Runs a task until it finishes, pauses or stops.
 ///
 /// # Errors
@@ -1511,6 +1551,13 @@ pub fn run(
         pc += 1;
         match instruction {
             Instruction::Move { to, from } => set!(to, get!(from)),
+            Instruction::DebugLine { site } => {
+                let action = debug_line(doors, site, stack, frames, base, &mut machine.globals, heap, compiled);
+                reframe!();
+                if action == super::debug::DebugAction::Rewind {
+                    return Err((Stop::Rewound, pc - 1));
+                }
+            }
             Instruction::LoadSmall { to, value } => set!(to, i64::from(value).cast_unsigned()),
             Instruction::LoadConstant { to, constant } => match compiled.constants.get(constant as usize) {
                 Some(value) => set!(to, *value),

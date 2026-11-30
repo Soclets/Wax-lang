@@ -745,6 +745,7 @@ fn read_compiled(input: &mut Reader, blob: &Arc<[u8]>) -> Result<Compiled, FileE
         failure_names: Kept::in_file(&lists, FileLists::failure_names, kept.failure_names, read_failure_names),
         built_in_failures,
         types,
+        debug: None,
     })
 }
 

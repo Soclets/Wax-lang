@@ -755,6 +755,28 @@ design session.
   settings say, and as code actions always. **Wax's own LSP additions:** the editor sends `wax/cursor` {uri, line};
   the server sends `wax/pauses` {uri, lines} (D52) and `wax/status` {uri, text, description}, and answers
   `wax/scriptInfo` {uri}. Tests: `tests/lsp.rs`, 11 that run the program and talk LSP to it.
+- [x] **C53. The VS Code extension's files** (`editors/vscode/`, 46208ec): `package.json` ("Wax" by Soclets),
+  `extension.js` (the language client, `wax/cursor` on each line change, the pause gutter mark, the doors status in
+  the status bar, Run and Debug in the editor's title bar, Auto Save and Unio's colours suggested once each), the
+  TextMate grammar, `language-configuration.json`, the Unio Dark and Unio Light themes (Unio D194's colours, D197's
+  rule: narrowings and doors in a procedure's yellow), `package.sh`. **Waiting:** Tankun's OK for the npm packages
+  `vscode-languageclient` 12.0.0 and `@vscode/vsce` 4.1.1, asked 2026-11-30, before `npm install` and packaging.
+- [x] **C54. The debugger** (`crates/wax/src/debug.rs`, `wax debug`). A script compiled for it
+  (`compile_for_debugger`: no shortcuts, names keep their values to their block's end) has a `DebugLine { site }`
+  at each statement's start, its site holding the line, the procedure and the names in reach with where each lives
+  (`Compiled::debug`); a script compiled otherwise has none (tested). The VM hands a `DebugLine` to
+  `DoorCaller::debug_line`, out of its loop; the debugger's caller decides there whether to pause, and pausing
+  waits on the thread running the script, answering DAP (threads, stackTrace, scopes, variables, setVariable,
+  evaluate, continue, next, stepIn, stepOut, stepBack, reverseContinue, pause, disconnect). Changing a name: `mut`
+  only; `Int`, `Float`, `Bool` and `Text`, with its unit written and its limits checked by the VM's own `land`; other
+  types say "not built yet". Stepping back: every door's answer is recorded while debugging; going back returns
+  `DebugAction::Rewind`, the VM stops with `Stop::Rewound`, and the host runs the script again
+  (`Debugger::begin_run`, `wants_another_run`) with the recorded answers in the doors' place, quietly, pausing at
+  the statement wanted. **Chosen here:** no saved points: going back always runs again from the start; a pause waits
+  on the script's own thread, so a game's other scripts carry on when the debugged one runs on a thread of its own,
+  and a breakpoint in the top level holds up its loading. `wax debug` speaks DAP on its standard input and output,
+  shows `show_msg` in the debug console and reads `ask`'s lines from `input.txt`; a game uses `Debugger::listen(port)`.
+  Tests: `crates/wax-command/tests/dap.rs`, 5 through DAP; `crates/wax/tests/debugger.rs`, 2.
 
 ## Questions for the design session
 
@@ -776,6 +798,18 @@ Batch 2, sent 2026-11-25 after C12 (C7 to C10's first three were answered by D13
 - D131: two handlers brought into one `otherwise` that both have a case for a failure the call can't give: refused
   as handled twice (built), though neither case can run.
 - D111 says Wax follows Cyborg on "prefixes"; Wax's units have none, and nothing says what a prefix is in Wax.
+
+Batch 3, sent 2026-11-30 (`.d.wax`, D189 to D192), built as recommended meanwhile, no answer yet:
+- A door's labels: a `labels [ … ]` line under its first line (D190 gives a door only its first line).
+- A door's values' names: `DoorOptions::names`, else the label, else `value`, `value_2`.
+- A door that can pause: a `pauses` line under its first line (Wax has no way to write it).
+- Narrowings as a family with bodiless members, `fam.proc show_msg` … `end`.
+- Notes on host types from `#[derive(Wax)]`'s `///` comments, on doors from `DoorOptions::note`.
+
+For the final message (not sent yet): a script no `.d.wax` covers is checked against `wax run`'s doors, as the Run
+button runs it (D200), where D192 says its door calls aren't checked; D192's "note" for such a script is a status
+line, since D206 has no marks but refusals; a breakpoint in the top level holds up loading; a pause waits on the
+script's own thread.
 
 ## What Ralph can't compare yet
 

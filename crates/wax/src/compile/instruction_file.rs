@@ -890,6 +890,10 @@ pub fn write(instruction: Instruction, out: &mut Writer) {
             out.u16(value);
             out.u16(case);
         }
+        Instruction::DebugLine { site } => {
+            out.u8(157);
+            out.u32(site);
+        }
     }
 }
 
@@ -1148,6 +1152,7 @@ pub fn read(input: &mut Reader) -> Result<Instruction, FileError> {
         154 => Instruction::Unreachable,
         155 => Instruction::SumItems { to: input.u16()?, base: input.u16()?, total: input.u16()? },
         156 => Instruction::EqualCase { to: input.u16()?, value: input.u16()?, case: input.u16()? },
+        157 => Instruction::DebugLine { site: input.u32()? },
         _ => return Err(FileError::Damaged("an instruction that isn't one")),
     })
 }

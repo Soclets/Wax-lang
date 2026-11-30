@@ -9,8 +9,10 @@
 pub mod big;
 pub mod check;
 pub mod compile;
+pub mod debug;
 pub mod decimal;
 pub mod host;
+pub mod json;
 pub mod maths;
 pub mod message;
 pub mod number;

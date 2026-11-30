@@ -6,6 +6,7 @@
 //! wax build FILE.wax... [-o OUT.waxc] compile scripts for the test host's doors into one `.waxc` file (D141, D153)
 //! wax run FILE.waxc [NAME]             load the script named NAME, or the file's only one, and run it the same way
 //! wax keygen NAME                       make a key pair for signing: NAME.public for hosts, NAME.secret (D169)
+//! wax debug                             Wax's debugger for an editor, speaking DAP on standard input and output (D202)
 //! ```
 //!
 //! `wax build` takes `--sign NAME.secret` to sign what it writes, and `wax run` takes `--key NAME.public` to load
@@ -22,6 +23,7 @@
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 #![warn(clippy::pedantic)]
 
+use std::collections::VecDeque;
 use std::io::Write;
 use std::path::Path;
 use std::process::ExitCode;
@@ -98,7 +100,104 @@ fn report(error: &Error, output: &Mutex<Output>) -> ExitCode {
     })
 }
 
-const USAGE: &str = "usage: wax run FILE.wax, wax check FILE.wax, wax build FILE.wax... [-o OUT.waxc] [--sign KEY.secret], wax run FILE.waxc [NAME] [--key KEY.public], or wax keygen NAME";
+const USAGE: &str = "usage: wax run FILE.wax, wax check FILE.wax, wax build FILE.wax... [-o OUT.waxc] [--sign KEY.secret], wax run FILE.waxc [NAME] [--key KEY.public], wax keygen NAME, or wax debug (for an editor, speaking DAP)";
+
+/// What one run of a script under the debugger ended with: an exit status, as `wax run`'s.
+fn debug_run(debugger: &wax::debug::Debugger, path: &str, source: &str, folder: &Path) -> u8 {
+    let random: Vec<i64> = std::fs::read_to_string(folder.join("random.txt"))
+        .map(|text| text.lines().filter_map(|line| line.trim().parse().ok()).collect())
+        .unwrap_or_default();
+    let input: VecDeque<String> = std::fs::read_to_string(folder.join("input.txt"))
+        .map(|text| text.lines().map(str::to_owned).collect())
+        .unwrap_or_default();
+    let shown = debugger.clone();
+    let ended = debugger.clone();
+    let mut output = Output::default();
+    output.sink = Some(Arc::new(move |text: &str| shown.output(text)));
+    output.input = Some(input);
+    output.at_end = Some(Arc::new(move || ended.finish(0)));
+    let output = Arc::new(Mutex::new(output));
+    let doors = match test_doors(&output, random) {
+        Ok(doors) => doors,
+        Err(message) => {
+            debugger.event(
+                "output",
+                wax::json::object([("category", "stderr".into()), ("output", message.to_string().into())]),
+            );
+            return 7;
+        }
+    };
+    let fail = |error: &Error| -> u8 {
+        if debugger.wants_another_run() || debugger.ended() {
+            return 0;
+        }
+        debugger
+            .event("output", wax::json::object([("category", "stderr".into()), ("output", error.to_string().into())]));
+        match error {
+            Error::Refused(messages) => messages.list.iter().map(|message| status_of(message.kind)).min().unwrap_or(1),
+            Error::Stopped(message) => status_of(message.kind),
+            Error::Failed(_) => 5,
+        }
+    };
+    let mut script = match Script::load_for_debugger(path, source, &doors, LIMITS, debugger) {
+        Ok(script) => script,
+        Err(error) => return fail(&error),
+    };
+    let calls = std::fs::read_to_string(folder.join("calls.txt")).unwrap_or_default();
+    for line in calls.lines().filter(|line| !line.trim().is_empty()) {
+        let Some((name, arguments)) = read_call(line) else { return 6 };
+        let mut called = script.call_values(&name, &arguments);
+        // The test host resumes a paused script at once.
+        while let Ok(Called::Paused(task)) = called {
+            called = script.resume_with_value(task, &Value::Nothing);
+        }
+        if let Err(error) = called {
+            return fail(&error);
+        }
+    }
+    0
+}
+
+/// trace: D202, D205. `wax debug`: Wax's debugger for an editor, speaking DAP over standard input and output. The
+/// editor's `launch` names the script, which runs as `wax run` runs it; stepping back runs it again from its start.
+fn debug_command() -> ExitCode {
+    let debugger = wax::debug::Debugger::new(std::io::BufReader::new(std::io::stdin()), std::io::stdout());
+    let Ok(launch) = debugger.start() else { return ExitCode::SUCCESS };
+    let Some(path) = launch.program else {
+        debugger.event(
+            "output",
+            wax::json::object([
+                ("category", "stderr".into()),
+                ("output", "wax debug: `launch` names no `program`\n".into()),
+            ]),
+        );
+        debugger.finish(6);
+        return ExitCode::from(6);
+    };
+    let Ok(source) = std::fs::read_to_string(&path) else {
+        debugger.event(
+            "output",
+            wax::json::object([
+                ("category", "stderr".into()),
+                ("output", format!("wax: `{path}` can't be read\n").into()),
+            ]),
+        );
+        debugger.finish(2);
+        return ExitCode::from(2);
+    };
+    let folder = Path::new(&path).parent().unwrap_or(Path::new(".")).to_path_buf();
+    loop {
+        debugger.begin_run();
+        let status = debug_run(&debugger, &path, &source, &folder);
+        if debugger.wants_another_run() {
+            continue;
+        }
+        if !debugger.ended() {
+            debugger.finish(i64::from(status));
+        }
+        return ExitCode::from(status);
+    }
+}
 
 /// Takes `flag` and the value after it out of the arguments, when they're there.
 fn take_option(arguments: &mut Vec<String>, flag: &str) -> Result<Option<String>, ExitCode> {
@@ -235,8 +334,12 @@ fn require_key(doors: &mut Doors, key: &str) -> Result<(), ExitCode> {
     })
 }
 
+#[allow(clippy::too_many_lines)] // each command's arguments, read in turn
 fn main() -> ExitCode {
     let mut arguments: Vec<String> = std::env::args().skip(1).collect();
+    if arguments.first().map(String::as_str) == Some("debug") {
+        return debug_command();
+    }
     if arguments.first().map(String::as_str) == Some("build") && arguments.len() > 1 {
         return build_command(arguments.get(1..).unwrap_or(&[]));
     }

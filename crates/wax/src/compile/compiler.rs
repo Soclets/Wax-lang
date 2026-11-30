@@ -122,6 +122,10 @@ struct Compiler<'p> {
     plain: bool,
     /// Whether names never read again let go of their values early (D186).
     letting_go_early: bool,
+    /// For a script compiled for the debugger: each statement's start, with the names in reach there (D202).
+    debug: Option<super::bytecode::DebugInfo>,
+    /// Names whose block has ended, so the debugger no longer shows them.
+    out_of_reach: std::collections::HashSet<VariableId>,
 }
 
 /// Which of the compiler's shortcuts a script is compiled with. A host always gets `All`; the others are for the
@@ -194,6 +198,37 @@ pub fn compile_as(program: &Program, doors: &[DoorSignature], shortcuts: Shortcu
 /// Compiles a checked script, leaving out the names and types the compiled script keeps, which the caller copies or
 /// takes from the checked script.
 fn compile_parts(program: &Program, doors: &[DoorSignature], shortcuts: Shortcuts) -> Result<Compiled, Message> {
+    compile_parts_for(program, doors, shortcuts, false)
+}
+
+/// Compiles a checked script for the debugger (D202): plainly, with no shortcuts and every name keeping its value to
+/// its block's end, so each can be looked at, and a `DebugLine` at each statement's start. What it does is the same
+/// as the script compiled otherwise, which the fuzzer checks plain compiling against.
+///
+/// # Errors
+///
+/// As [`compile`].
+pub fn compile_for_debugger(program: &Program, doors: &[DoorSignature]) -> Result<Compiled, Message> {
+    let mut compiled = compile_parts_for(program, doors, Shortcuts::None, true)?;
+    compiled.failure_names = program.failure_names.clone().into();
+    compiled.types = std::sync::Arc::new(program.types.clone());
+    for (procedure, checked) in compiled.procedures.as_mut_vec().iter_mut().zip(&program.procedures) {
+        procedure.name.clone_from(&checked.name);
+        for (parameter, &variable) in procedure.parameters.iter_mut().zip(&checked.parameters) {
+            if let Some(variable) = program.variable(variable) {
+                parameter.name.clone_from(&variable.name);
+            }
+        }
+    }
+    Ok(compiled)
+}
+
+fn compile_parts_for(
+    program: &Program,
+    doors: &[DoorSignature],
+    shortcuts: Shortcuts,
+    debugging: bool,
+) -> Result<Compiled, Message> {
     let mut compiler = Compiler {
         plain: shortcuts == Shortcuts::None,
         letting_go_early: shortcuts == Shortcuts::All,
@@ -223,6 +258,8 @@ fn compile_parts(program: &Program, doors: &[DoorSignature], shortcuts: Shortcut
         inlining: Vec::new(),
         crossing_open: Vec::new(),
         current: None,
+        debug: debugging.then(super::bytecode::DebugInfo::default),
+        out_of_reach: std::collections::HashSet::new(),
     };
     for (index, variable) in (0u32..).zip(&program.variables) {
         if variable.top_level && variable.captured {
@@ -249,6 +286,7 @@ fn compile_parts(program: &Program, doors: &[DoorSignature], shortcuts: Shortcut
         compiler.current = Some(number);
         compiler.procedure(procedure);
     }
+    compiler.out.debug = compiler.debug.take().map(std::sync::Arc::new);
     match compiler.problem {
         Some(problem) => Err(problem),
         None => Ok(compiler.out),
@@ -897,6 +935,8 @@ impl<'p> Compiler<'p> {
     fn block(&mut self, block: &Block) {
         let held_mark = self.function.held.len();
         let register_mark = self.function.next;
+        let known: Option<std::collections::HashSet<VariableId>> =
+            self.debug.as_ref().map(|_| self.function.locations.keys().copied().collect());
         for statement in block {
             // Items' fields stay in registers through a run of plain statements; anything else ends the run.
             let plain = !self.plain && self.is_plain_statement(statement);
@@ -920,6 +960,11 @@ impl<'p> Compiler<'p> {
             self.release_from(held_mark);
         }
         self.function.next = register_mark;
+        if let Some(known) = known {
+            let made: Vec<VariableId> =
+                self.function.locations.keys().filter(|variable| !known.contains(variable)).copied().collect();
+            self.out_of_reach.extend(made);
+        }
     }
 
     /// trace: D186. Works out where a procedure's names let their values go early.
@@ -1600,8 +1645,75 @@ impl<'p> Compiler<'p> {
         }
     }
 
-    #[allow(clippy::too_many_lines)] // one case per kind of statement
     fn statement(&mut self, statement: &Statement) {
+        if self.debug.is_some() {
+            self.debug_statement(statement);
+            return;
+        }
+        self.compile_statement(statement);
+    }
+
+    /// trace: D202. A statement compiled for the debugger: a `DebugLine` first, with the names in reach, and after it
+    /// any name its own blocks made, out of reach once it's done.
+    fn debug_statement(&mut self, statement: &Statement) {
+        self.place = statement.place;
+        let mut names: Vec<(VariableId, Location)> = self
+            .function
+            .locations
+            .iter()
+            .filter(|(variable, _)| !self.out_of_reach.contains(variable))
+            .map(|(variable, location)| (*variable, *location))
+            .collect();
+        if self.current.is_some() {
+            for (variable, global) in &self.globals {
+                if !names.iter().any(|(known, _)| known == variable) {
+                    names.push((*variable, Location::Global(*global)));
+                }
+            }
+        }
+        names.sort_by_key(|(variable, _)| variable.0);
+        let names: Vec<super::bytecode::DebugName> = names
+            .into_iter()
+            .filter_map(|(variable, location)| {
+                let found = self.program.variable(variable)?;
+                if !found.name.starts_with(|first: char| first.is_ascii_lowercase()) {
+                    return None;
+                }
+                let place = match location {
+                    Location::Register(register) => super::bytecode::DebugPlace::Register(register),
+                    Location::Global(global) => super::bytecode::DebugPlace::Global(global),
+                    Location::InRegisters(register) => super::bytecode::DebugPlace::Fields(register),
+                };
+                Some(super::bytecode::DebugName {
+                    name: found.name.clone(),
+                    place,
+                    type_id: found.type_id,
+                    mutable: found.mutable,
+                })
+            })
+            .collect();
+        let site = self.debug.as_ref().map_or(0, |debug| debug.sites.len());
+        let pc = u32::try_from(self.here()).unwrap_or(u32::MAX);
+        let procedure = self.current;
+        if let Some(debug) = self.debug.as_mut() {
+            debug.sites.push(super::bytecode::DebugSite { line: statement.place.line, procedure, pc, names });
+        }
+        self.emit(Instruction::DebugLine { site: u32::try_from(site).unwrap_or(u32::MAX) });
+        let before: std::collections::HashSet<VariableId> = self.function.locations.keys().copied().collect();
+        self.compile_statement(statement);
+        let made = match &statement.kind {
+            StatementKind::Make { variable, .. } => Some(*variable),
+            _ => None,
+        };
+        for variable in self.function.locations.keys() {
+            if !before.contains(variable) && Some(*variable) != made {
+                self.out_of_reach.insert(*variable);
+            }
+        }
+    }
+
+    #[allow(clippy::too_many_lines)] // one case per kind of statement
+    fn compile_statement(&mut self, statement: &Statement) {
         self.place = statement.place;
         let held_mark = self.function.held.len();
         let register_mark = self.function.next;
