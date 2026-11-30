@@ -1,4 +1,4 @@
-mut hp = 30
+mut hp: _ = 30
 show_msg("loaded")
 
 proc on_hit[amount: Int]
@@ -29,8 +29,8 @@ proc handle[event: Event] -> Int
 end
 
 proc patrol[guard: Int]
-    mut passes = 0
-    names = ["north", "south"]
+    mut passes: _ = 0
+    names: _ = ["north", "south"]
     while true
         damage(guard, by: 1)
         wait(seconds: 2)
@@ -40,14 +40,14 @@ proc patrol[guard: Int]
 end
 
 proc spin[start: Int]
-    mut count = start
+    mut count: _ = start
     while true
         count = count + 1
     end
 end
 
 proc hoard[item: Text]
-    mut pile = [item]
+    mut pile: _ = [item]
     while pile.len > 0
         pile.add("{item}{item}")
     end
@@ -58,7 +58,7 @@ proc overflow[n: Int] -> Int
 end
 
 proc strongest[id: Int] -> Text
-    enemy = enemy_info(id)
+    enemy: _ = enemy_info(id)
     return enemy.name
 end
 

@@ -92,7 +92,7 @@ static wax_doors *make_doors(game *the_game) {
 
 static const char *SCRIPT =
     "proc fight[rounds: Int] -> Int\n"
-    "    mut total = 0\n"
+    "    mut total: _ = 0\n"
     "    for round from 1 to rounds\n"
     "        damage(round, 3)\n"
     "        total = total + round\n"
@@ -212,7 +212,7 @@ static void test_messages(void) {
     game the_game = {0};
     wax_doors *doors = make_doors(&the_game);
     wax_script *script = NULL;
-    const char *bad = "x = 1\nx = 2\n";
+    const char *bad = "x: _ = 1\nx = 2\n";
     CHECK(wax_script_load("bad.wax", bad, strlen(bad), doors, LIMITS, &script) == WAX_REFUSED);
     CHECK(script == NULL);
     CHECK(wax_message_count() >= 1);
@@ -220,7 +220,7 @@ static void test_messages(void) {
     /* With a fix, the whole text shows `fix:` in place of `what:` (Unio D101); the part is there all the same. */
     CHECK(wax_message_what(0) != NULL && strstr(wax_message_what(0), "can't be given a new value") != NULL);
     CHECK(wax_message_text(0) != NULL && strstr(wax_message_text(0), "fix:") != NULL);
-    CHECK(wax_message_fix(0) != NULL && strcmp(wax_message_fix(0), "mut x = 1") == 0);
+    CHECK(wax_message_fix(0) != NULL && strcmp(wax_message_fix(0), "mut x: _ = 1") == 0);
     CHECK(wax_message_why(0) != NULL);
     CHECK(wax_message_file(0) != NULL && strcmp(wax_message_file(0), "bad.wax") == 0);
     CHECK(wax_message_line(0) == 1 && wax_message_column(0) == 1 && wax_message_width(0) == 1);

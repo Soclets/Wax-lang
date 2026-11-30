@@ -5,7 +5,7 @@
 // Two numbers of `digits` digits with two decimal places, 1428.57… and 769.23….
 proc operands[digits: Int] -> List<Decimal>
     ten: Decimal = 10
-    top = ten ** digits - 1
+    top: _ = ten ** digits - 1
     return [top div.floor 7 / 100, top div.floor 13 / 100]
 end
 
@@ -20,11 +20,11 @@ proc leading[value: Decimal, magnitude: Int] -> Int
 end
 
 proc adding[digits: Int, rounds: Int] -> Int
-    pair = operands(digits)
-    mut a = pair[pos: 1]
-    mut b = pair[pos: 2]
+    pair: _ = operands(digits)
+    mut a: _ = pair[pos: 1]
+    mut b: _ = pair[pos: 2]
     for unused round from 1 to rounds
-        sum = a + b
+        sum: _ = a + b
         a = b
         b = sum - a
     end
@@ -32,7 +32,7 @@ proc adding[digits: Int, rounds: Int] -> Int
 end
 
 proc multiplying[digits: Int, rounds: Int] -> Int
-    pair = operands(digits)
+    pair: _ = operands(digits)
     mut product: Decimal = 0
     for unused round from 1 to rounds
         product = pair[pos: 1] * pair[pos: 2]
@@ -41,7 +41,7 @@ proc multiplying[digits: Int, rounds: Int] -> Int
 end
 
 proc dividing[digits: Int, rounds: Int] -> Int
-    pair = operands(digits)
+    pair: _ = operands(digits)
     mut quotient: Decimal = 0
     for unused round from 1 to rounds
         quotient = pair[pos: 1] / pair[pos: 2]
@@ -50,7 +50,7 @@ proc dividing[digits: Int, rounds: Int] -> Int
 end
 
 proc powers[digits: Int, rounds: Int] -> Int
-    pair = operands(digits)
+    pair: _ = operands(digits)
     mut power: Decimal = 0
     for unused round from 1 to rounds
         power = pair[pos: 1] ** 7
@@ -59,8 +59,8 @@ proc powers[digits: Int, rounds: Int] -> Int
 end
 
 proc showing[digits: Int, rounds: Int] -> Int
-    pair = operands(digits)
-    mut total = 0
+    pair: _ = operands(digits)
+    mut total: _ = 0
     for unused round from 1 to rounds
         total = total + be.Text(pair[pos: 1]).len
     end
@@ -68,9 +68,9 @@ proc showing[digits: Int, rounds: Int] -> Int
 end
 
 proc run[row: Int] -> Int
-    operation = row div.floor 100000
-    digits = row rem.floor 100000
-    rounds = 1000000
+    operation: _ = row div.floor 100000
+    digits: _ = row rem.floor 100000
+    rounds: _ = 1000000
     if operation eq 1
         return adding(digits, rounds)
     elif operation eq 2

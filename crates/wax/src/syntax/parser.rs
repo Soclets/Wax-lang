@@ -279,6 +279,12 @@ impl<'a> Parser<'a> {
                 let place = *place;
                 Ok(Word { text: self.take_text(), place })
             }
+            Some(Token { kind: TokenKind::Underscore, place, .. }) => {
+                // trace: D209. `_` as a type, or part of one: the one assumed from the value, where a name is made.
+                let place = *place;
+                self.advance();
+                Ok(Word { text: "_", place })
+            }
             Some(Token { kind: TokenKind::Name(name), place, .. }) => {
                 // trace: D24
                 Err(Message::refused(*place, format!("a type's name starts with a capital, but `{name}` doesn't"))
@@ -290,6 +296,14 @@ impl<'a> Parser<'a> {
 
     /// Ends the current line: nothing may follow a statement on its line (D8, Unio D146).
     fn end_line(&mut self) -> Result<(), Message> {
+        if let Some(Token { kind: TokenKind::Note(_), place, .. }) = self.peek() {
+            // trace: D102, D208
+            return Err(Message::refused(
+                *place,
+                "`\\\\` outside text starts a note after `end`, or after a line that makes a name",
+            )
+            .with_why("an `end` can carry a note naming its block, as `end \\\\ proc on_hit`, and a line that makes a name a note giving its type, as `potions: _ = 3 \\\\ Int`; nothing else uses `\\\\`."));
+        }
         if let Some(token) = self.peek() {
             return Err(Message::refused(
                 token.place,
@@ -1213,8 +1227,8 @@ impl<'a> Parser<'a> {
                     None
                 };
                 self.expect_symbol(Symbol::Equals)?;
-                let value = self.value_with_otherwise()?;
-                StatementKind::Name { marker, name, written_type, value }
+                let (value, type_note) = self.value_with_note()?;
+                StatementKind::Name { marker, name, written_type, value, type_note }
             }
             Some(Keyword::If) => return self.if_statement(),
             Some(Keyword::While) => {
@@ -1284,13 +1298,18 @@ impl<'a> Parser<'a> {
                         None
                     };
                     self.expect_symbol(Symbol::Equals)?;
-                    let value = self.value_with_otherwise()?;
+                    let (value, type_note) = if written_type.is_some() {
+                        self.value_with_note()?
+                    } else {
+                        (self.value_with_otherwise()?, None)
+                    };
                     match target.kind {
                         ExpressionKind::Name(text) => StatementKind::Name {
                             marker: Marker::None,
                             name: Word { text, place: target.place },
                             written_type,
                             value,
+                            type_note,
                         },
                         ExpressionKind::Member { .. } | ExpressionKind::Bracketed { .. } if written_type.is_none() => {
                             StatementKind::Change { place: target, value }
@@ -1313,6 +1332,23 @@ impl<'a> Parser<'a> {
     }
 
     /// A statement's value, which may carry an `otherwise` block (Unio D40). Ends the line either way.
+    /// The value of a line that makes a name, with the `\\` note after it when one is written (D208).
+    fn value_with_note(&mut self) -> Result<(Expression<'a>, Option<(String, Place)>), Message> {
+        let value = self.full_expression()?;
+        if self.at_keyword(Keyword::Otherwise) {
+            return Ok((self.otherwise(value)?, None));
+        }
+        let note = match self.peek() {
+            Some(Token { kind: TokenKind::Note(note), place, .. }) => Some((note.clone(), *place)),
+            _ => None,
+        };
+        if note.is_some() {
+            self.advance();
+        }
+        self.end_line()?;
+        Ok((value, note))
+    }
+
     fn value_with_otherwise(&mut self) -> Result<Expression<'a>, Message> {
         let value = self.full_expression()?;
         if self.at_keyword(Keyword::Otherwise) {
@@ -2181,7 +2217,7 @@ mod tests {
 
     #[test]
     fn d37_match_and_d40_otherwise_parse() {
-        let source = "match last\n    case hurt[amount]\n        hp = hp - amount\n    case idle\nend\nc = f(1) otherwise\n    case too_high\n        instead 99\nend\n";
+        let source = "match last\n    case hurt[amount]\n        hp: _ = hp - amount\n    case idle\nend\nc: _ = f(1) otherwise\n    case too_high\n        instead 99\nend\n";
         let script = parse(source);
         assert!(script.is_ok(), "{:?}", script.err());
     }

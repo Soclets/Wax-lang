@@ -248,13 +248,16 @@ pub enum Marker {
 
 #[derive(Clone, Debug)]
 pub enum StatementKind<'a> {
-    /// `name = value`, `mut name = value`, `unused name = value`, with the type optional (D2, D3, D30).
-    /// With no marker and no type, it changes `name` when that already exists (D2).
+    /// `name: Type = value`, `mut name: Type = value`, `unused name: Type = value`, the type `_` or holding `_`
+    /// where it's assumed from the value (D2, D3, D30, D209). With no marker and no type, `name = value`, it changes
+    /// `name`, which must already exist (D2, D209).
     Name {
         marker: Marker,
         name: Word<'a>,
         written_type: Option<Box<TypeExpression<'a>>>,
         value: Expression<'a>,
+        /// The `\\` note after the line, giving the name's type, and where it is (D208).
+        type_note: Option<(String, Place)>,
     },
     /// `goblin.hp = value` or `bag[pos: 1] = value`: changing part of a name's value (D27, D32, Unio D80).
     Change {

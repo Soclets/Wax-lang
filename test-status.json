@@ -1,5 +1,5 @@
 {
-  "passed": 35,
+  "passed": 37,
   "failed": 0,
   "tests": {
     "d002_mut_and_unused": { "status": "pass" },
@@ -36,6 +36,8 @@
     "d179_underscore_assumed": { "status": "pass" },
     "d180_slide_ends_with_semicolon": { "status": "pass" },
     "d181_comment_in_slide": { "status": "pass" },
-    "d182_jump_mark_caret": { "status": "pass" }
+    "d182_jump_mark_caret": { "status": "pass" },
+    "d208_type_notes": { "status": "pass" },
+    "d209_making_needs_a_type": { "status": "pass" }
   }
 }

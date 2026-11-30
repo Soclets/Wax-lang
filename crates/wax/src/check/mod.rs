@@ -164,6 +164,8 @@ pub(crate) struct Checker<'a> {
     host_type_names: Names<'a, ()>,
     /// Whether a type being read may leave out the parts its value shows: a name's written type (D82).
     partial_types: bool,
+    /// The `\\` type notes written so far, each with its name and where it is, checked at the end (D208).
+    type_notes: Vec<(VariableId, String, Place)>,
     /// The script as it's written, for fixes that show a whole line put right.
     script: &'a syntax::Script<'a>,
     /// Each door's types in the script's terms, worked out the first time the door is used.
@@ -233,6 +235,7 @@ pub fn check(
         host_units,
         host_type_names: Names::default(),
         partial_types: false,
+        type_notes: Vec::new(),
         plain_names: Names::default(),
         changing_names: Names::default(),
         handler_groups: Names::default(),
@@ -411,6 +414,7 @@ impl<'a> Checker<'a> {
         }
         self.every_procedure_checked = true;
         self.solve(true);
+        self.check_type_notes();
         let scope = self.context.scopes.pop().unwrap_or_default();
         self.check_unused(&scope);
         self.context.keep_scope(scope);
@@ -948,6 +952,22 @@ impl<'a> Checker<'a> {
     #[allow(clippy::too_many_lines)] // one case per type
     fn written_type(&mut self, written: &syntax::TypeExpression<'a>) -> TypeId {
         let name = written.name.text;
+        if name == "_" {
+            // trace: D209, D179. `_` stands for a type, or part of one, only where a name is made.
+            if !self.partial_types {
+                self.refuse_why(
+                    written.place,
+                    "`_` stands for a type only where a name is made",
+                    "making a name can write `_` for the type assumed from its value, or for part of it, as `best: List<_> = [3, 12, 7]`; everywhere else a type is written out.",
+                );
+                return ERROR;
+            }
+            if !written.blanks.is_empty() || !written.settings.is_empty() {
+                self.refuse(written.place, "`_` stands for a whole type, with nothing after it");
+                return ERROR;
+            }
+            return self.program.types.fresh();
+        }
         // trace: D161. `?Item` is one of the procedure's own type parameters.
         if name.starts_with('?') {
             return self.type_parameter(written);
@@ -1696,7 +1716,13 @@ impl<'a> Checker<'a> {
     fn collect_plain_names(&mut self, script: &'a syntax::Script<'a>) {
         for item in &script.items {
             let syntax::Item::Statement(statement) = item else { continue };
-            let syntax::StatementKind::Name { marker, name, value, .. } = &statement.kind else { continue };
+            let syntax::StatementKind::Name { marker, name, value, written_type, .. } = &statement.kind else {
+                continue;
+            };
+            // trace: D209. Plain `name = value` changes a name; it never makes one.
+            if *marker == syntax::Marker::None && written_type.is_none() {
+                continue;
+            }
             if self.plain_names.contains_key(name.text) || self.changing_names.contains(name.text) {
                 continue;
             }
@@ -1713,7 +1739,8 @@ impl<'a> Checker<'a> {
         let mut position = 0usize;
         for item in &script.items {
             let syntax::Item::Statement(statement) = item else { continue };
-            if let syntax::StatementKind::Name { marker, name, .. } = &statement.kind
+            if let syntax::StatementKind::Name { marker, name, written_type, .. } = &statement.kind
+                && (*marker != syntax::Marker::None || written_type.is_some())
                 && !self.globals.contains_key(name.text)
             {
                 let type_id = self.program.types.fresh();
@@ -2164,8 +2191,8 @@ impl<'a> Checker<'a> {
     fn statement(&mut self, statement: &syntax::Statement<'a>) -> Option<Statement> {
         let place = statement.place;
         let kind = match &statement.kind {
-            syntax::StatementKind::Name { marker, name, written_type, value } => {
-                self.name_statement(*marker, name, written_type.as_deref(), value)?
+            syntax::StatementKind::Name { marker, name, written_type, value, type_note } => {
+                self.name_statement(*marker, name, written_type.as_deref(), value, type_note.as_ref())?
             }
             syntax::StatementKind::Change { place: target, value } => self.change(target, value)?,
             syntax::StatementKind::Expression(expression) => {
@@ -2353,26 +2380,30 @@ impl<'a> Checker<'a> {
         }
     }
 
-    /// `name = value`, with `mut`, `unused` or a type when written (D2, D3, D30, D56).
+    /// `name: Type = value`, `Type` written or `_`, with `mut` or `unused` when written; or `name = value`, which only
+    /// changes (D2, D3, D30, D56, D209).
     fn name_statement(
         &mut self,
         marker: syntax::Marker,
         name: &syntax::Word<'a>,
         written_type: Option<&syntax::TypeExpression<'a>>,
         value: &syntax::Expression<'a>,
+        type_note: Option<&(String, Place)>,
     ) -> Option<StatementKind> {
         let existing = self.lookup(name.text, name.place);
+        if marker == syntax::Marker::None
+            && written_type.is_none()
+            && let Some(existing) = existing
+        {
+            return self.set(existing, name, value);
+        }
         if let Some(existing) = existing {
-            if marker == syntax::Marker::None && written_type.is_none() {
-                return self.set(existing, name, value);
-            }
             self.refuse_existing(name, existing);
             return None;
         }
+        let refused_plain = self.refuse_untyped_making(marker, name, written_type.is_some());
         let name_is_free = self.check_new_name(name);
-        self.partial_types = true;
-        let wanted = written_type.map(|written| self.written_type(written));
-        self.partial_types = false;
+        let wanted = self.making_type(written_type);
         // trace: D147. An `=` that makes a name changes nothing, so `_` means nothing in its value.
         let outer = self.current.take();
         let checked = self.expression(value, wanted);
@@ -2461,7 +2492,83 @@ impl<'a> Checker<'a> {
             }),
         };
         self.declare(name.text, id);
+        self.after_making(id, refused_plain, type_note);
         Some(StatementKind::Make { variable: id, value: checked })
+    }
+
+    /// A refused plain `=`'s name counts as read (D209), and a type note is kept to check once every type is worked
+    /// out (D208).
+    fn after_making(&mut self, id: VariableId, refused_plain: bool, type_note: Option<&(String, Place)>) {
+        if refused_plain {
+            self.mark_read(id);
+        }
+        if let Some((note, place)) = type_note {
+            self.type_notes.push((id, note.clone(), *place));
+        }
+    }
+
+    /// trace: D209. Plain `=` only changes, and a line that makes a name writes its type, or `_`. Either is refused
+    /// here, and the name is still made, as if `_` were written, so its uses aren't refused as well. Gives whether it
+    /// was a plain `=` with nothing to change, whose name is then counted as read.
+    fn refuse_untyped_making(&mut self, marker: syntax::Marker, name: &syntax::Word<'a>, typed: bool) -> bool {
+        if typed {
+            return false;
+        }
+        let fixed = self.with_assumed_type(name);
+        let plain = marker == syntax::Marker::None;
+        let message = if plain {
+            Message::refused(name.place, format!("there's no `{}` to change", name.text))
+                .with_why("`name = value` changes a mutable variable; making one writes its type, or `_` for the type assumed from the value, as `name: _ = value`.")
+        } else {
+            Message::refused(name.place, format!("making `{}` writes its type, or `_`", name.text))
+                .with_why("a line that makes a name writes its type, or `_` for the type assumed from the value.")
+        };
+        self.messages.push(message.with_fix(fixed));
+        plain
+    }
+
+    /// The type a line that makes a name writes, or `None` where it's `_` or missing, the value's own (D209, D179); `_`
+    /// inside a written type is that part of the value's (D82).
+    fn making_type(&mut self, written_type: Option<&syntax::TypeExpression<'a>>) -> Option<TypeId> {
+        let written = written_type?;
+        if written.name.text == "_" && written.blanks.is_empty() && written.settings.is_empty() {
+            return None;
+        }
+        self.partial_types = true;
+        let wanted = self.written_type(written);
+        self.partial_types = false;
+        Some(wanted)
+    }
+
+    /// The line making `name`, with `: _` written after the name (D209).
+    fn with_assumed_type(&self, name: &syntax::Word<'a>) -> String {
+        let line = self.source_line(name.place.line);
+        let end = (name.place.column + name.place.width).saturating_sub(1) as usize;
+        let at = line.char_indices().nth(end).map_or(line.len(), |(at, _)| at);
+        format!("{}: _{}", line.get(..at).unwrap_or(""), line.get(at..).unwrap_or(""))
+    }
+
+    /// trace: D208. Each type note names its name's type, so it can't go stale.
+    fn check_type_notes(&mut self) {
+        for (variable, note, place) in std::mem::take(&mut self.type_notes) {
+            let Some(found) = self.variable(variable) else { continue };
+            let (name, type_id) = (found.name.clone(), found.type_id);
+            if self.program.types.is_error(type_id) || !self.program.types.is_settled(type_id) {
+                continue;
+            }
+            let written = self.program.types.written(type_id);
+            if note == written {
+                continue;
+            }
+            let line = self.source_line(place.line);
+            let at = line.char_indices().nth(place.column.saturating_sub(1) as usize).map_or(line.len(), |(at, _)| at);
+            let fixed = format!("{}\\\\ {written}", line.get(..at).unwrap_or(""));
+            self.messages.push(
+                Message::refused(place, format!("`{name}` is `{written}`, so its note is `\\\\ {written}`"))
+                    .with_fix(fixed)
+                    .with_why("a type note gives the type of the name its line makes, so it can't go stale."),
+            );
+        }
     }
 
     /// Whether `variable` may be changed here, refusing when it may not (D2, Unio D147, D173).
@@ -3724,7 +3831,7 @@ pub(crate) mod tests {
         assert_eq!(whats("for round from 1 to 3\n    show_msg(\"x\")\nend\n"), vec!["refused: `round` is never used"]);
         assert!(whats("for unused round from 1 to 3\n    show_msg(\"x\")\nend\n").is_empty());
         let event =
-            "one_of Event\n    healed[amount: Int, by: Text]\nend\nevent = Event.healed[amount: 1, by: \"Mia\"]\n";
+            "one_of Event\n    healed[amount: Int, by: Text]\nend\nevent: _ = Event.healed[amount: 1, by: \"Mia\"]\n";
         assert!(whats(&format!("{event}match event\n    case healed[by]\n        show_msg(by)\nend\n")).is_empty());
         assert_eq!(
             whats(&format!("{event}match event\n    case healed[amount, by]\n        show_msg(by)\nend\n")),
@@ -3735,10 +3842,10 @@ pub(crate) mod tests {
     // trace: D64, D96
     #[test]
     fn d64_two_texts_compare_with_equals_and_nothing_else() {
-        assert!(whats("answer = \"yes\"\nif answer eq \"yes\"\n    show_msg(answer)\nend\n").is_empty());
-        assert!(whats("answer = \"yes\"\nif answer not_eq \"\"\n    show_msg(answer)\nend\n").is_empty());
+        assert!(whats("answer: _ = \"yes\"\nif answer eq \"yes\"\n    show_msg(answer)\nend\n").is_empty());
+        assert!(whats("answer: _ = \"yes\"\nif answer not_eq \"\"\n    show_msg(answer)\nend\n").is_empty());
         assert_eq!(
-            whats("answer = \"yes\"\nif answer < \"zebra\"\n    show_msg(answer)\nend\n"),
+            whats("answer: _ = \"yes\"\nif answer < \"zebra\"\n    show_msg(answer)\nend\n"),
             vec!["refused: two texts aren't put in order with `<`, `>`, `at_least` or `at_most`"]
         );
     }
@@ -3755,24 +3862,24 @@ pub(crate) mod tests {
             whats(bare),
             vec!["refused: this `return` is the procedure's last line, where the procedure ends anyway"]
         );
-        let forever = "proc first_big[start: Int] -> Int\n    mut n = start\n    while true\n        if n > 100\n            return n\n        else\n            n = n + 1\n        end\n    end\nend\n";
+        let forever = "proc first_big[start: Int] -> Int\n    mut n: _ = start\n    while true\n        if n > 100\n            return n\n        else\n            n = n + 1\n        end\n    end\nend\n";
         assert_eq!(
             whats(forever),
             vec!["refused: `first_big` gives a value, but it can reach its `end` without a `return`"]
         );
-        let fine = "proc first_big[start: Int] -> Int\n    mut n = start\n    while true\n        if n > 100\n            return n\n        else\n            n = n + 1\n        end\n    end\n    return n\nend\n";
+        let fine = "proc first_big[start: Int] -> Int\n    mut n: _ = start\n    while true\n        if n > 100\n            return n\n        else\n            n = n + 1\n        end\n    end\n    return n\nend\n";
         assert!(whats(fine).is_empty(), "{:?}", whats(fine));
     }
 
     // trace: D69
     #[test]
     fn d69_a_for_each_over_a_top_level_name() {
-        let changes = "mut enemies = [1, 2]\nproc hurt[n: Int]\n    enemies.add(n)\nend\nproc all\n    for_each e in enemies\n        hurt(e)\n    end\nend\n";
+        let changes = "mut enemies: _ = [1, 2]\nproc hurt[n: Int]\n    enemies.add(n)\nend\nproc all\n    for_each e in enemies\n        hurt(e)\n    end\nend\n";
         assert_eq!(
             whats(changes),
             vec!["refused: `hurt` can change `enemies`, which this `for_each` is going through"]
         );
-        let copied = "mut enemies = [1, 2]\nproc hurt[n: Int]\n    enemies.add(n)\nend\nproc all\n    now = enemies\n    for_each e in now\n        hurt(e)\n    end\nend\n";
+        let copied = "mut enemies: _ = [1, 2]\nproc hurt[n: Int]\n    enemies.add(n)\nend\nproc all\n    now: _ = enemies\n    for_each e in now\n        hurt(e)\n    end\nend\n";
         assert!(whats(copied).is_empty(), "{:?}", whats(copied));
     }
 
@@ -3781,20 +3888,20 @@ pub(crate) mod tests {
     fn d70_dropped_values_and_d71_no_shadowing() {
         let call = "proc two -> Int\n    return 2\nend\ntwo()\n";
         assert_eq!(whats(call), vec!["refused: this call gives `Int`, but nothing uses it"]);
-        assert!(whats("proc two -> Int\n    return 2\nend\nunused dropped = two()\n").is_empty());
-        assert_eq!(whats("score = 1\nscore + 1\n"), vec!["refused: this line works out `Int`, but nothing uses it"]);
-        let parameter = "results = [3]\nproc best[results: List<Int>] -> Int\n    return results.len\nend\nshow_msg(be.Text(results.len))\n";
+        assert!(whats("proc two -> Int\n    return 2\nend\nunused dropped: _ = two()\n").is_empty());
+        assert_eq!(whats("score: _ = 1\nscore + 1\n"), vec!["refused: this line works out `Int`, but nothing uses it"]);
+        let parameter = "results: _ = [3]\nproc best[results: List<Int>] -> Int\n    return results.len\nend\nshow_msg(be.Text(results.len))\n";
         assert_eq!(
             whats(parameter),
             vec!["refused: `results` is already a top-level variable, so a parameter can't be named `results`"]
         );
-        let procedure = "proc roll -> Int\n    return 4\nend\nroll = roll()\nshow_msg(be.Text(roll))\n";
+        let procedure = "proc roll -> Int\n    return 4\nend\nroll: _ = roll()\nshow_msg(be.Text(roll))\n";
         assert_eq!(
             whats(procedure).first().map(String::as_str),
             Some("refused: `roll` is already a procedure, so nothing else can be named `roll`")
         );
         assert_eq!(
-            whats("show_msg = \"hi\"\n").first().map(String::as_str),
+            whats("show_msg: _ = \"hi\"\n").first().map(String::as_str),
             Some("refused: `show_msg` is already one of the host's doors, so nothing else can be named `show_msg`")
         );
     }
@@ -3821,27 +3928,29 @@ pub(crate) mod tests {
     // trace: D73
     #[test]
     fn d73_a_list_moves_between_limits() {
-        let bags = "small_bag: List<Text>[len.max: 3] = [\"a\"]\nbig_bag = [\"a\", \"b\"]\n";
+        let bags = "small_bag: List<Text>[len.max: 3] = [\"a\"]\nbig_bag: _ = [\"a\", \"b\"]\n";
         let shown = "show_msg(be.Text(moved.len))\n";
         assert!(
-            whats(&format!("{bags}moved: List<Text>[len.max: 10] = small_bag\nunused other = big_bag\n{shown}"))
+            whats(&format!("{bags}moved: List<Text>[len.max: 10] = small_bag\nunused other: _ = big_bag\n{shown}"))
                 .is_empty()
         );
-        assert!(whats(&format!("{bags}moved: List<Text> = small_bag\nunused other = big_bag\n{shown}")).is_empty());
+        assert!(whats(&format!("{bags}moved: List<Text> = small_bag\nunused other: _ = big_bag\n{shown}")).is_empty());
         assert_eq!(
-            whats(&format!("{bags}moved: List<Text>[len.max: 2] = small_bag\nunused other = big_bag\n{shown}")),
+            whats(&format!("{bags}moved: List<Text>[len.max: 2] = small_bag\nunused other: _ = big_bag\n{shown}")),
             vec!["refused: this can fail with `full`, and nothing deals with the failure"]
         );
         assert!(
-            whats(&format!("{bags}moved: List<Text>[len.max: 2] = big_bag ?? []\nunused other = small_bag\n{shown}"))
-                .is_empty()
+            whats(&format!(
+                "{bags}moved: List<Text>[len.max: 2] = big_bag ?? []\nunused other: _ = small_bag\n{shown}"
+            ))
+            .is_empty()
         );
         assert_eq!(
             whats("few: List<Int>[len.max: 2] = [1, 2, 3]\nshow_msg(be.Text(few.len))\n"),
             vec!["refused: this list has 3 items, but its `len.max` is 2"]
         );
         assert_eq!(
-            whats("ages = [\"ann\": 1, \"ann\": 3]\nshow_msg(be.Text(ages.len))\n"),
+            whats("ages: _ = [\"ann\": 1, \"ann\": 3]\nshow_msg(be.Text(ages.len))\n"),
             vec!["refused: the key \"ann\" is written twice in this dictionary"]
         );
     }
@@ -3864,11 +3973,11 @@ pub(crate) mod tests {
     fn d02_an_unused_name_is_refused() {
         // trace: D135. The misspelt change leaves `tries` unchanged too.
         assert_eq!(
-            whats("mut tries = 0\ntires = tries + 1\n"),
+            whats("mut tries: _ = 0\ntires: _ = tries + 1\n"),
             vec!["refused: `tries` is never changed, so it's made without `mut`", "refused: `tires` is never used"]
         );
         assert_eq!(
-            whats("lives = 3\nlives = 4\nshow_msg(\"{lives}\")\n"),
+            whats("lives: _ = 3\nlives = 4\nshow_msg(\"{lives}\")\n"),
             vec!["refused: `lives` can't be given a new value"]
         );
     }
@@ -3877,7 +3986,9 @@ pub(crate) mod tests {
     #[test]
     fn d81_a_procedure_header_writes_its_types() {
         assert_eq!(
-            whats("mut score = 0\nproc on_hit[points: Int]\n    score = score + points\nend\nshow_msg(\"{score}\")\n"),
+            whats(
+                "mut score: _ = 0\nproc on_hit[points: Int]\n    score = score + points\nend\nshow_msg(\"{score}\")\n"
+            ),
             Vec::<String>::new()
         );
         assert_eq!(whats("proc add[a, b]\n    show_msg(\"x\")\nend\n"), vec!["refused: the parameter `a` has no type"]);
@@ -3891,7 +4002,7 @@ pub(crate) mod tests {
             vec!["refused: this `:` gives a group of parameters their type, so it has a space on each side"]
         );
         assert!(
-            whats("proc add[a, b : Int] -> Int\n    return a + b\nend\nsum = add(1, 2)\nshow_msg(\"{sum}\")\n")
+            whats("proc add[a, b : Int] -> Int\n    return a + b\nend\nsum: _ = add(1, 2)\nshow_msg(\"{sum}\")\n")
                 .is_empty()
         );
     }
@@ -3908,10 +4019,10 @@ pub(crate) mod tests {
     // trace: D44, Unio D23
     #[test]
     fn d44_a_failure_must_be_dealt_with() {
-        let source = "proc risky[n: Int] -> Int ! [too_big]\n    if n > 1\n        fail too_big\n    else\n        return n\n    end\nend\nx = risky(2)\nshow_msg(\"{x}\")\n";
+        let source = "proc risky[n: Int] -> Int ! [too_big]\n    if n > 1\n        fail too_big\n    else\n        return n\n    end\nend\nx: _ = risky(2)\nshow_msg(\"{x}\")\n";
         assert_eq!(whats(source), vec!["refused: this can fail with `too_big`, and nothing deals with the failure"]);
         // trace: D84. A procedure that can fail says so in its header.
-        let unwritten = "proc risky[n: Int] -> Int\n    if n > 1\n        fail too_big\n    else\n        return n\n    end\nend\nx = risky(2) ?? 0\nshow_msg(\"{x}\")\n";
+        let unwritten = "proc risky[n: Int] -> Int\n    if n > 1\n        fail too_big\n    else\n        return n\n    end\nend\nx: _ = risky(2) ?? 0\nshow_msg(\"{x}\")\n";
         assert_eq!(whats(unwritten), vec!["refused: `risky` can fail with `too_big`, but its header doesn't say so"]);
     }
 }

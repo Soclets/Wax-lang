@@ -19,7 +19,7 @@ pub struct FailureId(pub u16);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum VariableKind {
-    /// Made with `name = value` (D2).
+    /// Made with `name: _ = value`, or a written type (D2, D209).
     Named,
     /// A procedure's parameter: read-only (Unio D147).
     Parameter,

@@ -839,12 +839,8 @@ impl<'a> Lexer<'a> {
                         .with_why("spacing is written with spaces, since a tab can't be told from them."));
                 }
                 '\\' if characters.get(index + 1) == Some(&'\\') => {
-                    // trace: D102. After `end`, `\\` starts a note naming the block it closes.
-                    let after_end = matches!(self.current(), [Token { kind: TokenKind::Keyword(Keyword::End), .. }]);
-                    if !after_end {
-                        return Err(Message::refused(place_of(2), "`\\\\` outside text starts a note after `end`")
-                            .with_why("an `end` can carry a note naming its block, as `end \\\\ proc on_hit`; nothing else uses `\\\\`."));
-                    }
+                    // trace: D102, D208. `\\` starts a note: after `end`, naming the block it closes, and after a line
+                    // that makes a name, giving its type. The parser refuses one anywhere else.
                     let mut rest: String = characters.get(index + 2..).unwrap_or(&[]).iter().collect();
                     // A comment after the note runs to the end of the line, as after any code.
                     if let Some(comment) = rest.find(" //") {
@@ -1428,7 +1424,7 @@ mod tests {
     // trace: D8
     #[test]
     fn d08_a_line_carries_on_inside_an_open_bracket() {
-        let lines = lex("total = (first +\n    second)\nmut x = 1\n").unwrap_or_default();
+        let lines = lex("total: _ = (first +\n    second)\nmut x: _ = 1\n").unwrap_or_default();
         assert_eq!(lines.lines.len(), 2);
     }
 
@@ -1475,22 +1471,22 @@ mod tests {
     // trace: D63
     #[test]
     fn d63_comments_blank_lines_and_line_endings() {
-        assert_eq!(kinds("// hi\na = 1 // one\r\n"), kinds("a = 1"));
-        assert_eq!(kinds("comment old\n    broken ((( stuff\n\n\n\tend\nend\na = 1"), kinds("a = 1"));
+        assert_eq!(kinds("// hi\na: _ = 1 // one\r\n"), kinds("a: _ = 1"));
+        assert_eq!(kinds("comment old\n    broken ((( stuff\n\n\n\tend\nend\na: _ = 1"), kinds("a: _ = 1"));
         assert_eq!(kinds("/// Doubles.\nproc double[n]"), kinds("proc double[n]"));
         let kind = |source: &str| lex(source).err().map(|message| message.kind);
         assert_eq!(kind("a = 1\n\n\nb = 2"), Some(MessageKind::Refused));
-        assert_eq!(kind("a = 1\n\nb = 2"), None);
+        assert_eq!(kind("a: _ = 1\n\nb: _ = 2"), None);
         assert_eq!(kind("/// Nothing after."), Some(MessageKind::Refused));
         assert_eq!(kind("comment never\na = 1"), Some(MessageKind::Refused));
         assert_eq!(kind("\ta = 1"), Some(MessageKind::Refused));
         assert_eq!(kind("a = 1 \r b"), Some(MessageKind::NotDesignedYet));
         // trace: D91, D106, Unio D145
         assert_eq!(kind("x = 1// hi"), Some(MessageKind::Refused));
-        assert_eq!(kind("total = (1 +\n    // the second\n    2)"), None);
+        assert_eq!(kind("total: _ = (1 +\n    // the second\n    2)"), None);
         assert_eq!(kind("total = (1 +\n        2)"), Some(MessageKind::Refused));
         assert_eq!(kind("    // misplaced\nx = 1"), Some(MessageKind::Refused));
-        assert_eq!(kind("if x\n    y = 1\n    // the end of the way\nend"), None);
+        assert_eq!(kind("if x\n    y: _ = 1\n    // the end of the way\nend"), None);
     }
 
     // trace: D102
@@ -1501,8 +1497,16 @@ mod tests {
             kinds("end \\\\ proc on_hit // done"),
             vec![TokenKind::Keyword(Keyword::End), TokenKind::Note("proc on_hit".into())]
         );
-        assert!(lex("x = 1 \\\\ no").is_err());
-        assert_eq!(kinds("comment old\n    stuff\nend \\\\ comment old\na = 1"), kinds("a = 1"));
+        assert_eq!(
+            kinds("x = 1 \\\\ Int"),
+            vec![
+                TokenKind::Name("x"),
+                TokenKind::Symbol(Symbol::Equals),
+                TokenKind::Int("1"),
+                TokenKind::Note("Int".into())
+            ]
+        );
+        assert_eq!(kinds("comment old\n    stuff\nend \\\\ comment old\na: _ = 1"), kinds("a: _ = 1"));
         assert!(lex("comment old\n    stuff\nend \\\\ comment other\n").is_err());
     }
 

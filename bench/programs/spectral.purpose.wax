@@ -4,7 +4,7 @@ proc run[rounds: Int] -> Float
     for i from 1 to 1000
         values.add(be.Float(i) * 0.5)
     end
-    mut total = 0.0
+    mut total: _ = 0.0
     for unused round from 1 to rounds
         for_each value in values
             total = total + value

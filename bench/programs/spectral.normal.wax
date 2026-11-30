@@ -5,7 +5,7 @@ end
 proc times[u: List<Float>, size: Int] -> List<Float>
     mut out: List<Float> = []
     for i from 0 before size
-        mut sum = 0.0
+        mut sum: _ = 0.0
         for_each value at offset j in u
             sum = sum + eval_a(i, j) * value
         end
@@ -17,7 +17,7 @@ end
 proc times_transposed[u: List<Float>, size: Int] -> List<Float>
     mut out: List<Float> = []
     for i from 0 before size
-        mut sum = 0.0
+        mut sum: _ = 0.0
         for_each value at offset j in u
             sum = sum + eval_a(j, i) * value
         end
@@ -28,20 +28,20 @@ end
 
 proc run[size: Int] -> Float
     mut u: List<Float> = []
-    mut filled = 0
+    mut filled: _ = 0
     while filled < size
         u.add(1.0)
         filled = filled + 1
     end
-    mut v = u
-    mut round = 0
+    mut v: _ = u
+    mut round: _ = 0
     while round < 10
         v = times_transposed(times(u, size), size)
         u = times_transposed(times(v, size), size)
         round = round + 1
     end
-    mut vbv = 0.0
-    mut vv = 0.0
+    mut vbv: _ = 0.0
+    mut vv: _ = 0.0
     for_each value at pos i in u
         vbv = vbv + value * v[pos: i]
         vv = vv + v[pos: i] * v[pos: i]

@@ -6,7 +6,7 @@ proc run[n: Int] -> Int
     mut earned: HugeInt = 0
     mut rate: HugeInt = 1
     mut cost: HugeInt = 10
-    mut tick = 0
+    mut tick: _ = 0
     while tick < n
         gold = gold + rate
         earned = earned + rate

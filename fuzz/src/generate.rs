@@ -1013,7 +1013,7 @@ impl Generator {
             let value = format!("{} {operator} {}", read(self, &kept), read(self, &kept));
             if self.random.below(4) == 0 {
                 let name = self.fresh();
-                self.line(&format!("{name} = {value}"));
+                self.line(&format!("{name}: _ = {value}"));
                 kept.push((name, whole));
             } else {
                 let target = place(self);
@@ -1024,10 +1024,11 @@ impl Generator {
         for (name, _) in &kept {
             self.line(&format!("show_msg(\"kept {{{name}}}\")"));
         }
+        // trace: D102. Counting loops are `for`, so their notes are `\\\\ for`.
         self.depth -= 1;
-        self.end("for_each");
+        self.end("for");
         self.depth -= 1;
-        self.end("for_each");
+        self.end("for");
         let spot = self.fresh();
         self.line(&format!("for_each {spot} in {spots}"));
         self.depth += 1;
@@ -1206,7 +1207,8 @@ impl Generator {
                     };
                     self.line(&format!("{marker}{name}: {written} = {value}"));
                 } else {
-                    self.line(&format!("{marker}{name} = {value}"));
+                    // trace: D209. A name made without its type writes `_`, the type assumed from the value.
+                    self.line(&format!("{marker}{name}: _ = {value}"));
                 }
                 self.declare(&name, kind, mutable);
             }
@@ -1222,7 +1224,7 @@ impl Generator {
                 let kind = *self.random.pick(&[Kind::Int, Kind::Text, Kind::Bool, last]).unwrap_or(&Kind::Int);
                 let value = self.value(kind, 2);
                 let name = self.fresh();
-                self.line(&format!("{name} = {value}"));
+                self.line(&format!("{name}: _ = {value}"));
                 let shown = self.show(kind, &name);
                 self.line(&shown);
             }
@@ -1244,7 +1246,7 @@ impl Generator {
             12 if nested => {
                 let counter = self.fresh();
                 let limit = self.random.below(6);
-                self.line(&format!("mut {counter} = 0"));
+                self.line(&format!("mut {counter}: _ = 0"));
                 self.declare(&counter, Kind::Int, true);
                 self.line(&format!("while {counter} < {limit}"));
                 // The counter can't be picked for changing inside the loop, so every loop ends.
@@ -1279,10 +1281,10 @@ impl Generator {
                 // trace: D172. Counting is `for`; one loop in six never reads its counter, and says so (D61).
                 if self.random.chance(1, 6) {
                     self.line(&format!("for unused {item} {range}"));
-                    self.loop_body(&[]);
+                    self.loop_body("for", &[]);
                 } else {
                     self.line(&format!("for {item} {range}"));
-                    self.loop_body(&[(item, Kind::Int)]);
+                    self.loop_body("for", &[(item, Kind::Int)]);
                 }
             }
             // Going through a text, one grapheme at a time (D66).
@@ -1293,10 +1295,10 @@ impl Generator {
                     if self.random.chance(1, 2) {
                         let position = self.fresh();
                         self.line(&format!("for_each {item} at pos {position} in {text}"));
-                        self.loop_body(&[(item, Kind::Text), (position, Kind::Int)]);
+                        self.loop_body("for_each", &[(item, Kind::Text), (position, Kind::Int)]);
                     } else {
                         self.line(&format!("for_each {item} in {text}"));
-                        self.loop_body(&[(item, Kind::Text)]);
+                        self.loop_body("for_each", &[(item, Kind::Text)]);
                     }
                     self.freeze(&text, false);
                 }
@@ -1312,10 +1314,10 @@ impl Generator {
                         let position = self.fresh();
                         let label = if self.random.chance(1, 2) { "pos" } else { "offset" };
                         self.line(&format!("for_each {item} at {label} {position} in {list}"));
-                        self.loop_body(&[(item, item_kind), (position, Kind::Int)]);
+                        self.loop_body("for_each", &[(item, item_kind), (position, Kind::Int)]);
                     } else {
                         self.line(&format!("for_each {item} in {list}"));
-                        self.loop_body(&[(item, item_kind)]);
+                        self.loop_body("for_each", &[(item, item_kind)]);
                     }
                     self.freeze(&list, false);
                 }
@@ -1357,7 +1359,7 @@ impl Generator {
                     let key = self.fresh();
                     self.freeze(&dict, true);
                     self.line(&format!("for_each {value} at key {key} in {dict}"));
-                    self.loop_body(&[(value, Kind::Int), (key, Kind::Text)]);
+                    self.loop_body("for_each", &[(value, Kind::Int), (key, Kind::Text)]);
                     self.freeze(&dict, false);
                 }
             }
@@ -1479,8 +1481,8 @@ impl Generator {
         }
     }
 
-    /// A loop's body, with the names its line makes, each of which the body reads.
-    fn loop_body(&mut self, made: &[(String, Kind)]) {
+    /// A loop's body, with the names its line makes, each of which the body reads, closed with the note `word`.
+    fn loop_body(&mut self, word: &str, made: &[(String, Kind)]) {
         self.scopes.push(Vec::new());
         self.depth += 1;
         for (name, kind) in made {
@@ -1502,7 +1504,7 @@ impl Generator {
             self.end("if");
         }
         self.depth -= 1;
-        self.end("for_each");
+        self.end(word);
     }
 
     #[allow(clippy::too_many_lines)] // a procedure's first line, its body and its `return`, written in order

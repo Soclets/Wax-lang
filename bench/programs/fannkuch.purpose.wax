@@ -5,10 +5,10 @@ proc run[rounds: Int] -> Int
         items.add(i)
     end
     for unused round from 1 to rounds
-        mut low = 0
-        mut high = 15
+        mut low: _ = 0
+        mut high: _ = 15
         while low < high
-            swap = items[offset: low]
+            swap: _ = items[offset: low]
             items[offset: low] = items[offset: high]
             items[offset: high] = swap
             low = low + 1

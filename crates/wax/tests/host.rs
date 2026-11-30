@@ -275,17 +275,16 @@ fn d17_a_failed_check_stops_the_script_at_its_exact_line() -> Result<(), Box<dyn
 #[test]
 fn d17_a_refused_script_does_not_load_and_the_host_gets_the_messages() -> Result<(), Box<dyn std::error::Error>> {
     let (doors, _world) = open_doors()?;
-    let source =
-        "mut tries = 0\nmut won = false\nwhile tries < 7 and not won\n    tires = tries + 1\n    won = true\nend\n";
+    let source = "mut tries: _ = 0\nmut won: _ = false\nwhile tries < 7 and not won\n    tires: _ = tries + 1\n    won = true\nend\n";
     let Err(Error::Refused(messages)) = Script::load("goblin.wax", source, &doors, LIMITS) else {
         panic!("the typo should be refused")
     };
     // trace: D135. The misspelt change also leaves `tries` unchanged, so its `mut` is refused too.
     assert_eq!(
         messages.text(),
-        "refused: goblin.wax:1:5, line 1 column 5\n 1 | mut tries = 0\n   |     ^^^^^\n fix:     `tries = 0`\n \
+        "refused: goblin.wax:1:5, line 1 column 5\n 1 | mut tries: _ = 0\n   |     ^^^^^\n fix:     `tries: _ = 0`\n \
          why:     `mut` marks a mutable variable, one that changes; one that never does is made without it.\n\
-         refused: goblin.wax:4:5, line 4 column 5\n 4 |     tires = tries + 1\n   |     ^^^^^\n what:    `tires` is never used\n"
+         refused: goblin.wax:4:5, line 4 column 5\n 4 |     tires: _ = tries + 1\n   |     ^^^^^\n what:    `tires` is never used\n"
     );
     Ok(())
 }
@@ -298,7 +297,7 @@ fn d24_a_doors_name_follows_wax_spelling() {
     assert!(doors.add("get_service", |name: String| name).is_ok());
     assert!(doors.add("get_service.cached", |name: String| name).is_ok());
     assert!(doors.add("get_service", |name: String| name).is_err());
-    let unknown = Script::load("a.wax", "x = get_service.fresh(\"a\")\nshow_msg(x)\n", &doors, LIMITS);
+    let unknown = Script::load("a.wax", "x: _ = get_service.fresh(\"a\")\nshow_msg(x)\n", &doors, LIMITS);
     let Err(Error::Refused(messages)) = unknown else { panic!("an unknown narrowing is refused") };
     // trace: D13: the door's real narrowings are listed.
     assert!(messages.text().contains("`get_service`'s narrowings are `get_service.cached`."), "{messages}");
@@ -331,12 +330,12 @@ fn shortcuts_for_list_items_give_the_plain_answers() -> Result<(), Box<dyn std::
 end
 
 proc settle[count: Int] -> Float
-    mut balls = [Ball[x: 0.0, v: 1.5, hits: 0], Ball[x: 4.0, v: -0.5, hits: 0], Ball[x: 9.0, v: 0.25, hits: 0]]
-    kept = balls
+    mut balls: _ = [Ball[x: 0.0, v: 1.5, hits: 0], Ball[x: 4.0, v: -0.5, hits: 0], Ball[x: 9.0, v: 0.25, hits: 0]]
+    kept: _ = balls
     for unused round from 1 to count
         for i from 1 to balls.len
             for j from i + 1 before balls.len + 1
-                gap = balls[pos: j].x - balls[pos: i].x
+                gap: _ = balls[pos: j].x - balls[pos: i].x
                 balls[pos: i].v = balls[pos: i].v + gap * 0.125 - balls[pos: j].v * 0.5
                 balls[pos: j].v = balls[pos: j].v - gap * 0.125 * balls[pos: i].v
                 balls[pos: j].hits = balls[pos: j].hits + balls[pos: i].hits + 1
@@ -345,7 +344,7 @@ proc settle[count: Int] -> Float
             balls[pos: i].x = balls[pos: i].x + balls[pos: i].v * 0.5
         end
     end
-    mut total = kept[pos: 1].v
+    mut total: _ = kept[pos: 1].v
     for_each ball in balls
         total = total + ball.x * 0.5 + ball.v + be.Float(ball.hits)
     end
@@ -404,7 +403,7 @@ proc mirror[tree: Tree] -> Tree
 end
 
 proc lines[talk: Dialogue] -> Int
-    mut total = 1
+    mut total: _ = 1
     for_each choice in talk.choices
         total = _ + lines(choice)
     end
@@ -412,14 +411,14 @@ proc lines[talk: Dialogue] -> Int
 end
 
 proc chain[length: Int] -> Dialogue
-    mut talk = Dialogue[line: \"end\", choices: []]
+    mut talk: _ = Dialogue[line: \"end\", choices: []]
     for unused step from 1 to length
         talk = Dialogue[line: \"more\", choices: [talk]]
     end
     return talk
 end
 
-counted = count(grow(3))
+counted: _ = count(grow(3))
 show_msg(\"{counted}\")
 ";
 

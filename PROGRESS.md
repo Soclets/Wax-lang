@@ -705,6 +705,26 @@ prove and test it, with the GNAT 16.1, gprbuild 26.0.1 and gnatprove 16.1 alread
   Claude`), `git config core.hooksPath .githooks`; a commit with `Claude Opus 5.5` is refused, and this one went
   through it. `git commit --no-verify` still skips any hook; that's git's, not the checker's.
 
+## Plan from 2026-11-30 (Wax Ngin1 Claude): D209 and D208, then the editor (D189 to D207)
+
+Steps, each committed and pushed: (1) D209 and D208; (2) `.d.wax` files; (3) the language server, a program and a
+library (D199), tested through LSP; (4) the VS Code extension in `editors/vscode/`, packaged as a `.vsix`; (5) the
+debugger through DAP, with stepping back, tested through DAP. Then Tankun tries the extension, and one message to the
+design session.
+
+- [x] **C50. D209 and D208.** `name: Type = value` with `_` for the type assumed from the value, whole (`x: _ = 19`,
+  the value's own type, exactly as plain `x = 19` was) or in part (`List<_>`, a fresh type to work out, as D82's
+  left-out parts are). Plain `name = value` only changes: with no `name` it's refused, "there's no `name` to change",
+  fix `name: _ = value`, and the name is still made, read, so its uses aren't refused too; `mut`/`unused` without a
+  type is refused with `: _` as the fix, the name made as if it had it. `_` as a type anywhere else is refused. A
+  `\\ Type` note after a making line is read by the lexer as D102's note is, taken by the parser only at the end of
+  a making line (refused anywhere else but after `end`), and checked once every type is worked out against
+  `TypeTable::written`, as `Float[unit: px per secs]`; a wrong one is refused with the line put right as the fix.
+  Converted to D209 with `wax check`'s own fixes: every Wax snippet in the unit tests, `goblin.wax`, the C test, the
+  fuzzer's generator, and `bench/programs/*.wax` (only `: _` inserted, so what they run is unchanged). Found on the
+  way: the fuzzer closed `for` counting loops with `end \\ for_each`, refused, so 650 of 3,000 "valid" scripts never
+  ran; fixed.
+
 ## Questions for the design session
 
 Sent 2026-11-25 (batch 1 of this session, 21 questions): all answered by D119 to D129 and built, and n-body's Normal

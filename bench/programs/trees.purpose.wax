@@ -13,9 +13,9 @@ proc build[depth: Int] -> Tree
 end
 
 proc run[rounds: Int] -> Int
-    mut made = 0
+    mut made: _ = 0
     for unused round from 1 to rounds
-        unused tree = build(10)
+        unused tree: _ = build(10)
         made = made + 1
     end
     return made

@@ -2,7 +2,7 @@
 // rounded as decimal128 rounds. Counted in whole units at the end.
 proc run[n: Int] -> Int
     mut savings: Decimal = 100.00
-    mut day = 0
+    mut day: _ = 0
     while day < n
         savings = savings * 1.00001 + 0.01
         day = day + 1

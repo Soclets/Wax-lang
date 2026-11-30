@@ -9,14 +9,14 @@ record Body
 end
 
 proc energy[bodies: List<Body>] -> Float
-    mut total = 0.0
+    mut total: _ = 0.0
     for_each body at pos i in bodies
         total = total + 0.5 * body.mass * (body.vx * body.vx + body.vy * body.vy + body.vz * body.vz)
         for_each other at pos j in bodies
             if j > i
-                dx = body.x - other.x
-                dy = body.y - other.y
-                dz = body.z - other.z
+                dx: _ = body.x - other.x
+                dy: _ = body.y - other.y
+                dz: _ = body.z - other.z
                 total = total - body.mass * other.mass / sqrt(dx * dx + dy * dy + dz * dz)
             end
         end
@@ -25,15 +25,15 @@ proc energy[bodies: List<Body>] -> Float
 end
 
 proc advance[bodies: List<Body>, dt: Float] -> List<Body>
-    mut moved = bodies
-    count = moved.len
+    mut moved: _ = bodies
+    count: _ = moved.len
     for i from 1 to count
         for j from i + 1 before count + 1
-            dx = moved[pos: i].x - moved[pos: j].x
-            dy = moved[pos: i].y - moved[pos: j].y
-            dz = moved[pos: i].z - moved[pos: j].z
-            distance_squared = dx * dx + dy * dy + dz * dz
-            mag = dt / (distance_squared * sqrt(distance_squared))
+            dx: _ = moved[pos: i].x - moved[pos: j].x
+            dy: _ = moved[pos: i].y - moved[pos: j].y
+            dz: _ = moved[pos: i].z - moved[pos: j].z
+            distance_squared: _ = dx * dx + dy * dy + dz * dz
+            mag: _ = dt / (distance_squared * sqrt(distance_squared))
             moved[pos: i].vx = moved[pos: i].vx - dx * moved[pos: j].mass * mag
             moved[pos: i].vy = moved[pos: i].vy - dy * moved[pos: j].mass * mag
             moved[pos: i].vz = moved[pos: i].vz - dz * moved[pos: j].mass * mag
@@ -49,9 +49,9 @@ proc advance[bodies: List<Body>, dt: Float] -> List<Body>
 end
 
 proc run[steps: Int] -> Float
-    solar_mass = 4.0 * pi * pi
-    days = ~365.24
-    mut bodies = [
+    solar_mass: _ = 4.0 * pi * pi
+    days: _ = ~365.24
+    mut bodies: _ = [
         Body[x: 0.0, y: 0.0, z: 0.0, vx: 0.0, vy: 0.0, vz: 0.0, mass: solar_mass],
         Body[x: ~4.84143144246472090, y: -~1.16032004402742839, z: -~0.103622044471123109,
         vx: ~0.00166007664274403694 * days, vy: ~0.00769901118419740425 * days,
@@ -65,9 +65,9 @@ proc run[steps: Int] -> Float
         Body[x: ~15.3796971148509165, y: -~25.9193146099879641, z: ~0.179258772950371181,
         vx: ~0.00268067772490389322 * days, vy: ~0.00162824170038242295 * days,
         vz: -~0.0000951592254519715870 * days, mass: ~0.0000515138902046611451 * solar_mass]]
-    mut px = 0.0
-    mut py = 0.0
-    mut pz = 0.0
+    mut px: _ = 0.0
+    mut py: _ = 0.0
+    mut pz: _ = 0.0
     for_each body in bodies
         px = px + body.vx * body.mass
         py = py + body.vy * body.mass
@@ -76,7 +76,7 @@ proc run[steps: Int] -> Float
     bodies[pos: 1].vx = -px / solar_mass
     bodies[pos: 1].vy = -py / solar_mass
     bodies[pos: 1].vz = -pz / solar_mass
-    mut step = 0
+    mut step: _ = 0
     while step < steps
         bodies = advance(bodies, ~0.01)
         step = step + 1
