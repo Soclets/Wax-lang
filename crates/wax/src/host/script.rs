@@ -268,6 +268,82 @@ fn fits(host: &HostType, crossing: &Crossing) -> bool {
     }
 }
 
+/// The doors as a value the debugger works out sees them: none (D204).
+struct NoDoors;
+
+impl crate::vm::machine::DoorCaller for NoDoors {
+    fn call_door(&self, _door: u32, _bits: &[u64], _values: &mut Vec<Value>) -> crate::vm::machine::DoorAnswer {
+        crate::vm::machine::DoorAnswer::Mistake("a value the debugger gives a name can't call a door".to_owned())
+    }
+}
+
+/// trace: D204. A new value for a `mut` name the debugger changes, written as a script writes a value. It's checked as
+/// a value given to a name of type `type_text` is, with the script's own types and the host's, and worked out as Wax
+/// works out any line, quietly, in memory of its own: none of the script's names, procedures or doors, which would
+/// reach the paused script's own state, or the game's.
+pub(crate) fn read_debug_value(
+    source: &str,
+    doors: &Doors,
+    limits: Limits,
+    written: &str,
+    type_text: &str,
+) -> Result<Value, String> {
+    use crate::syntax::tree::Item;
+    if written.contains('\n') || written.trim().is_empty() {
+        return Err("a new value is written on one line".to_owned());
+    }
+    let what = |message: &Message| message.what.clone().unwrap_or_else(|| "it can't be read".to_owned());
+    // Read together with the script, so its types are known, then kept apart from everything in it that runs.
+    let combined =
+        format!("{}\nproc changed_value -> {type_text}\n    return {}\nend\n", source.trim_end(), written.trim());
+    let mut tree = parse(&combined).map_err(|message| what(&message))?;
+    let Some(value) = tree.items.pop() else { return Err("it can't be read".to_owned()) };
+    tree.items
+        .retain(|item| matches!(item, Item::Record(_) | Item::OneOf(_) | Item::UnitGroup(_) | Item::Requirement(_)));
+    tree.items.push(value);
+    let signatures = doors.shared_signatures();
+    let inspection = crate::check::inspect(&tree, &signatures, &doors.shared_types(), doors.unit_groups());
+    if let Some(refused) =
+        inspection.messages.iter().find(|message| message.concern != crate::message::Concern::NotUsedYet)
+    {
+        return Err(what(refused));
+    }
+    let compiled =
+        crate::compile::compiler::compile(&inspection.program, &signatures).map_err(|message| what(&message))?;
+    let Some(procedure) = compiled.procedures.iter().find(|procedure| procedure.name == "changed_value") else {
+        return Err("it can't be worked out".to_owned());
+    };
+    let mut machine = Machine { heap: Heap::new(limits.memory), ..Machine::default() };
+    let full = |_| "it would take more memory than the script may hold".to_owned();
+    machine.heap.charge((compiled.global_count as usize).saturating_mul(crate::vm::heap::SLOT_COST)).map_err(full)?;
+    machine.globals = vec![0; compiled.global_count as usize];
+    for text in &compiled.texts {
+        let handle = machine.heap.new_text(text, text.len()).map_err(full)?;
+        machine.texts.push(handle);
+    }
+    for number in &compiled.numbers {
+        let handle = machine.heap.new_number(number.clone()).map_err(full)?;
+        machine.numbers.push(handle);
+    }
+    let mut task = Task::default();
+    task.start(&mut machine.heap, procedure.entry, procedure.frame_size).map_err(full)?;
+    let outcome = catch_unwind(AssertUnwindSafe(|| {
+        run(&mut machine, &mut task, &compiled, &NoDoors, limits.steps, compiled.built_in_failures)
+    }));
+    match outcome {
+        Ok(Ok(Outcome::Finished)) => {
+            let slot = task.stack.first().copied().unwrap_or(0);
+            to_value(slot, &procedure.result, &machine.heap, &compiled.layouts)
+                .map_err(|_| "it can't be worked out".to_owned())
+        }
+        Ok(Ok(Outcome::Failed(failure))) => Err(format!("it fails with `{}`", compiled.failure_name(failure))),
+        Ok(Err((Stop::CheckFailed { what, .. } | Stop::NotDesigned(what) | Stop::HostMistake(what), _))) => Err(what),
+        Ok(Err((Stop::OutOfSteps, _))) => Err("it takes more steps than the script may take".to_owned()),
+        Ok(Err((Stop::OutOfMemory { .. }, _))) => Err("it would take more memory than the script may hold".to_owned()),
+        _ => Err("it can't be worked out".to_owned()),
+    }
+}
+
 /// A task's DAP thread, for the debugger: the top level is 1 (D203).
 fn thread_of(task: TaskId) -> u32 {
     task.index.saturating_add(2)
@@ -562,7 +638,14 @@ impl Script {
     fn run(&mut self, task: &mut Task, steps: u64, loading: bool) -> Result<Outcome, (Stop, usize)> {
         let (machine, compiled, doors) = (&mut self.machine, &self.compiled, &self.doors);
         let failures = self.failures;
-        let debugging = self.debugger.as_ref().map(|debugger| crate::debug::DebugCaller { doors, debugger, loading });
+        let (source, limits) = (self.source.as_str(), self.limits);
+        let reader = |written: &str, type_text: &str| read_debug_value(source, doors, limits, written, type_text);
+        let debugging = self.debugger.as_ref().map(|debugger| crate::debug::DebugCaller {
+            doors,
+            debugger,
+            loading,
+            reader: &reader,
+        });
         let caller: &dyn crate::vm::machine::DoorCaller = match &debugging {
             Some(debugging) => debugging,
             None => doors,
@@ -1120,7 +1203,9 @@ impl Script {
         for request in debugger.requests() {
             let thread = debugger.thread_of(&request);
             let task = thread.and_then(|thread| thread.checked_sub(2)).map(|index| index as usize);
-            let Script { tasks, machine, compiled, .. } = self;
+            let Script { tasks, machine, compiled, source, doors, limits, .. } = self;
+            let (source, doors, limits) = (source.as_str(), &*doors, *limits);
+            let reader = |written: &str, type_text: &str| read_debug_value(source, doors, limits, written, type_text);
             let running = task.and_then(|index| tasks.get_mut(index)).and_then(|slot| slot.running.as_mut());
             match (running, thread) {
                 (Some(running), Some(thread)) if running.debug.is_some() => {
@@ -1135,7 +1220,10 @@ impl Script {
                         heap: &mut machine.heap,
                         compiled,
                     };
-                    debugger.answer(&request, Some(crate::debug::PausedThread { thread, view: &mut view }));
+                    debugger.answer(
+                        &request,
+                        Some(crate::debug::PausedThread { thread, view: &mut view, reader: &reader }),
+                    );
                 }
                 _ => debugger.answer(&request, None),
             }

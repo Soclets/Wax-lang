@@ -815,6 +815,20 @@ loading) are as built.
   paused task frees everything); `crates/wax-command/tests/dap.rs` (a breakpoint in a call from `calls.txt`, back
   within it and past its start).
 
+- [x] **C56. D204: every type can be changed while paused.** A new value is written as a script writes a value and
+  worked out as one: `read_debug_value` reads the paused script again with `proc changed_value -> T` / `return VALUE`
+  / `end` after it, keeps only its records, `one_of`s, unit groups and requirements and that procedure, checks it
+  with the host's doors and types (`inspect`, ignoring only "not used yet"), compiles it and runs it in memory of
+  its own, with no doors (a door call says it can't). The value crosses into the paused script through the name's
+  crossing, which the debug compile now keeps for each `mut` name (`DebugName::crossing`), the old value let go of;
+  a record kept in registers is set field by field. A ranged name's own `min:`/`max:`, which its written type leaves
+  out, are checked by the VM's `land` (a `HugeInt`'s by `numbers::land`). Refusals say "`hp` is `Int`: " and then
+  Wax's own words. **Chosen here:** a new value can't use the script's names, procedures or the host's doors: those
+  would reach the paused script's own state or the game's, so it's a value, with built-ins and the script's types.
+  Test: `d204_every_type_can_be_changed_while_paused` in `crates/wax-command/tests/dap.rs`, a record, a `one_of`, a
+  list, a `Dict`, a `Maybe` and a `Float[unit: secs]` changed, and seven wrong values refused, the run then showing
+  the new values.
+
 ## Questions for the design session
 
 Sent 2026-11-25 (batch 1 of this session, 21 questions): all answered by D119 to D129 and built, and n-body's Normal

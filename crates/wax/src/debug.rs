@@ -27,12 +27,12 @@ use std::collections::VecDeque;
 use std::io::{BufRead, Write};
 use std::sync::{Arc, Mutex, mpsc};
 
-use crate::check::types::{Type, TypeId};
+use crate::check::types::Type;
 use crate::compile::bytecode::{DebugName, DebugPlace, DebugSite};
 use crate::host::Value;
 use crate::json::{Json, object, read_message, write_message};
 use crate::vm::debug::{DebugAction, DebugView};
-use crate::vm::machine::{DoorAnswer, DoorCaller, Stop};
+use crate::vm::machine::{DoorAnswer, DoorCaller};
 
 /// The thread a script's top level runs on.
 pub(crate) const TOP_LEVEL: u32 = 1;
@@ -159,10 +159,14 @@ impl std::fmt::Debug for Debugger {
     }
 }
 
+/// Works out a value written for a name of the type written, as the paused script would (D204).
+pub(crate) type Reader<'r> = &'r dyn Fn(&str, &str) -> Result<Value, String>;
+
 /// A paused thread the editor is asking about, with what the debugger sees of it.
 pub(crate) struct PausedThread<'v, 'a> {
     pub thread: u32,
     pub view: &'v mut DebugView<'a>,
+    pub reader: Reader<'v>,
 }
 
 /// A DAP response's body when nothing more is said.
@@ -610,7 +614,7 @@ impl Debugger {
 
     /// A statement starts: whether the script pauses here. In the top level, the pause holds up the loading until the
     /// editor moves it on (D215); anywhere else, the task pauses and its host carries on (D203).
-    fn line(&self, view: &mut DebugView, loading: bool) -> DebugAction {
+    fn line(&self, view: &mut DebugView, loading: bool, reader: Reader) -> DebugAction {
         let Some(info) = view.compiled.debug.clone() else { return DebugAction::Continue };
         let Some(site) = info.sites.get(view.site as usize) else { return DebugAction::Continue };
         let depth = view.frames.len();
@@ -661,12 +665,12 @@ impl Debugger {
             state.reason = reason;
             state.mode = Mode::Run;
         }
-        if loading { self.hold(view) } else { DebugAction::Pause }
+        if loading { self.hold(view, reader) } else { DebugAction::Pause }
     }
 
     /// trace: D215. The top level is paused, holding up the loading: the editor looks at it, changes `mut` names, and
     /// moves it on.
-    fn hold(&self, view: &mut DebugView) -> DebugAction {
+    fn hold(&self, view: &mut DebugView, reader: Reader) -> DebugAction {
         let reason = {
             let mut state = self.state();
             let (name, event) = (state.name.clone(), state.events);
@@ -680,7 +684,7 @@ impl Debugger {
         );
         loop {
             let Some(request) = self.receive() else { return DebugAction::Continue };
-            self.answer(&request, Some(PausedThread { thread: TOP_LEVEL, view }));
+            self.answer(&request, Some(PausedThread { thread: TOP_LEVEL, view, reader }));
             match self.order(TOP_LEVEL) {
                 Some(Order::Go) => {
                     self.enter(Some(TOP_LEVEL));
@@ -723,7 +727,7 @@ impl Debugger {
             _ => {}
         }
         let wanted = self.thread_of(request).unwrap_or(TOP_LEVEL);
-        let Some(PausedThread { thread, view }) = paused.filter(|paused| paused.thread == wanted) else {
+        let Some(PausedThread { thread, view, reader }) = paused.filter(|paused| paused.thread == wanted) else {
             return self.refuse(request, &format!("`{command}` needs the script paused"));
         };
         let Some(info) = view.compiled.debug.clone() else { return self.refuse(request, "no debug information") };
@@ -798,7 +802,9 @@ impl Debugger {
                 let names = self.names_of(arguments, &frames);
                 let found = names.iter().find(|(name, _)| name.name == wanted).cloned();
                 let changed = match found {
-                    Some((name, base)) => set_value(view, &name, base, arguments.get("value").text().unwrap_or("")),
+                    Some((name, base)) => {
+                        set_value(view, &name, base, arguments.get("value").text().unwrap_or(""), reader)
+                    }
                     None => Err(format!("there's no `{wanted}` here")),
                 };
                 match changed {
@@ -1019,83 +1025,97 @@ fn value_text(view: &DebugView, name: &DebugName, base: usize) -> String {
     }
 }
 
-/// trace: D204. Changes a `mut` name while paused, as an `=` there would: the value written as a script writes it,
-/// of the name's type, units included, and within its limits.
-fn set_value(view: &mut DebugView, name: &DebugName, base: usize, written: &str) -> Result<String, String> {
+/// trace: D204. Changes a `mut` name while paused, as an `=` there would: the value written as a script writes a value,
+/// of any type, checked as a value given to the name is, units and limits included. A change that would be refused
+/// isn't made, and says why in Wax's words.
+fn set_value(
+    view: &mut DebugView,
+    name: &DebugName,
+    base: usize,
+    written: &str,
+    reader: Reader,
+) -> Result<String, String> {
     if !name.mutable {
         return Err(format!("`{}` isn't `mut`, so it never changes (D2, D204)", name.name));
     }
-    let types = std::sync::Arc::clone(&view.compiled.types);
-    let wanted = types.written(name.type_id);
-    let (base_type, limits, unit) = plain_type(&types, name.type_id);
-    let written = written.trim();
-    let (number, written_unit) = match written.split_once(' ') {
-        Some((number, unit)) => (number, Some(unit.trim())),
-        None => (written, None),
+    let compiled = view.compiled;
+    let wanted = compiled.types.written(name.type_id);
+    let value = reader(written.trim(), &wanted).map_err(|why| format!("`{}` is `{wanted}`: {why}", name.name))?;
+    let Some(crossing) = name.crossing.as_ref() else {
+        return Err(format!("`{}` can't be changed here", name.name));
     };
-    if written_unit != unit.as_deref() {
-        return Err(match unit {
-            Some(unit) => format!("`{}` is `{wanted}`, so its value is written with `{unit}`", name.name),
-            None => format!("`{}` is `{wanted}`, which has no unit", name.name),
-        });
+    let crossed = |error: crate::vm::crossing::CrossingError| match error {
+        crate::vm::crossing::CrossingError::Heap(_) => "the script's memory cap is reached".to_owned(),
+        _ => format!("this can't go into `{}`", name.name),
+    };
+    if let DebugPlace::Fields(first) = name.place {
+        // A record kept in registers, field by field: each a plain number.
+        let (Value::Record(fields), crate::compile::bytecode::Crossing::Record { fields: crossings, .. }) =
+            (&value, crossing)
+        else {
+            return Err(format!("this can't go into `{}`", name.name));
+        };
+        for (index, (field, (_, field_crossing))) in fields.iter().zip(crossings).enumerate() {
+            let slot =
+                crate::vm::crossing::to_slot(field, field_crossing, view.heap, &compiled.layouts).map_err(crossed)?;
+            if let Some(place) = view.stack.get_mut(base + usize::from(first) + index) {
+                *place = slot;
+            }
+        }
+        return Ok(value_text(view, name, base));
     }
-    let mismatch = || format!("this is not `{wanted}`, but `{}` is `{wanted}`", name.name);
-    let bits = match base_type {
-        Type::Int => number.replace('_', "").parse::<i64>().map(i64::cast_unsigned).map_err(|_| mismatch())?,
-        Type::Float if number.contains('.') => {
-            number.replace('_', "").parse::<f64>().map(f64::to_bits).map_err(|_| mismatch())?
+    let slot = crate::vm::crossing::to_slot(&value, crossing, view.heap, &compiled.layouts).map_err(crossed)?;
+    // A ranged number's own `min:` and `max:` aren't in its written type, so they're checked as a value landing in
+    // the name is (D107, D115).
+    let landed = match limits_of(&compiled.types, name.type_id) {
+        Some(limits) if limits.huge => {
+            crate::vm::numbers::land(slot, &limits, &compiled.types, view.heap, &compiled.layouts)
         }
-        Type::Bool => match number {
-            "true" => 1,
-            "false" => 0,
-            _ => return Err(mismatch()),
-        },
-        Type::Text => {
-            let inner = written.strip_prefix('"').and_then(|rest| rest.strip_suffix('"')).ok_or_else(mismatch)?;
-            let text = crate::syntax::lexer::cook_text(inner);
-            let handle =
-                view.heap.new_text(&text, text.len()).map_err(|_| "the script's memory cap is reached".to_owned())?;
-            let place = slot_of(view, name, base).ok_or_else(|| format!("`{}` isn't made yet", name.name))?;
-            let old = std::mem::replace(place, handle);
-            view.heap.release(old, &view.compiled.layouts);
-            return Ok(value_text(view, name, base));
+        Some(limits) => crate::vm::machine::land(slot, &limits, 0).map_err(|(stop, _)| stop),
+        None => Ok(slot),
+    };
+    let slot = match landed {
+        Ok(slot) => slot,
+        Err(stop) => {
+            if crossing.is_reference() {
+                view.heap.release(slot, &compiled.layouts);
+            }
+            let why = match stop {
+                crate::vm::machine::Stop::CheckFailed { what, .. } => what,
+                _ => "it doesn't fit".to_owned(),
+            };
+            return Err(format!("`{}` is `{wanted}`: {why}", name.name));
         }
-        _ => return Err(format!("changing a `{wanted}` while paused isn't built yet (D204)")),
     };
-    let bits = match limits {
-        Some(limits) => crate::vm::machine::land(bits, &limits, 0).map_err(|(stop, _)| match stop {
-            Stop::CheckFailed { what, .. } => what,
-            _ => "this value doesn't fit its type".to_owned(),
-        })?,
-        None => bits,
+    let Some(place) = slot_of(view, name, base) else {
+        if crossing.is_reference() {
+            view.heap.release(slot, &compiled.layouts);
+        }
+        return Err(format!("`{}` isn't made yet", name.name));
     };
-    let place = slot_of(view, name, base).ok_or_else(|| format!("`{}` isn't made yet", name.name))?;
-    *place = bits;
+    let old = std::mem::replace(place, slot);
+    if crossing.is_reference() {
+        view.heap.release(old, &compiled.layouts);
+    }
     Ok(value_text(view, name, base))
 }
 
-/// The type under a name's limits and unit: the plain type, its limits, and its unit as a script writes it.
-fn plain_type(
+/// A ranged number's limits, under its unit when it has one.
+fn limits_of(
     types: &crate::check::types::TypeTable,
-    id: TypeId,
-) -> (Type, Option<crate::check::types::Limits>, Option<String>) {
-    let mut limits = types.limits(id);
-    let mut unit = None;
+    id: crate::check::types::TypeId,
+) -> Option<crate::check::types::Limits> {
     let mut id = id;
     for _ in 0..4 {
+        if let Some(limits) = types.limits(id) {
+            return Some(limits);
+        }
         match types.get(id) {
-            Type::Ranged { base, .. } => {
-                limits = limits.or_else(|| types.limits(id));
-                id = *base;
-            }
-            Type::Measured { base, unit: measured } => {
-                unit = Some(types.unit_text(*measured));
-                id = *base;
-            }
-            other => return (other.clone(), limits, unit),
+            Type::Measured { base, .. } | Type::Ranged { base, .. } => id = *base,
+            _ => return None,
         }
     }
-    (types.get(id).clone(), limits, unit)
+    None
 }
 
 /// Where a name's value lives, to change it.
@@ -1114,6 +1134,7 @@ pub(crate) struct DebugCaller<'a> {
     pub debugger: &'a Debugger,
     /// The script's top level is running, while it loads (D215).
     pub loading: bool,
+    pub reader: Reader<'a>,
 }
 
 impl DoorCaller for DebugCaller<'_> {
@@ -1122,6 +1143,6 @@ impl DoorCaller for DebugCaller<'_> {
     }
 
     fn debug_line(&self, view: &mut DebugView) -> DebugAction {
-        self.debugger.line(view, self.loading)
+        self.debugger.line(view, self.loading, self.reader)
     }
 }

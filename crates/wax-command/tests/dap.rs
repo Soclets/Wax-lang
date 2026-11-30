@@ -388,3 +388,79 @@ end
     assert_eq!(editor.finish(), Some(0));
     assert_eq!(editor.shown(), "total 2\ntotal 5\n");
 }
+
+// trace: D204. Every type can be changed while paused, records, `one_of`s, lists, `Dict`s, `Maybe`s and units
+// included, each new value checked as an `=` would check it; a refused one changes nothing and says why.
+#[test]
+fn d204_every_type_can_be_changed_while_paused() {
+    let text = "record Enemy
+    name: Text
+    hp: Int
+end
+
+one_of Mood
+    calm
+    angry[level: Int]
+end
+
+mut goblin: _ = Enemy[name: \"Goblin\", hp: 30]
+mut mood: Mood = Mood.calm
+mut bag: List<Text> = [\"sword\"]
+mut stock: Dict<key: Text, value: Int> = [\"potion\": 1]
+mut found: Maybe<Int> = Maybe.none
+mut pause: Float[unit: secs] = 1.5 secs
+show_msg(\"start\")
+show_msg(\"{goblin.name} {goblin.hp}\")
+match mood
+    case calm
+        show_msg(\"calm\")
+    case angry[level]
+        show_msg(\"angry {level}\")
+end
+potions: _ = stock[key: \"potion\"] ?? 0
+show_msg(\"{bag.len} {potions}\")
+match found
+    case some[value]
+        show_msg(\"found {value}\")
+    case none
+        show_msg(\"none\")
+end
+show_msg(\"{pause}\")
+goblin.hp = _ - 1
+mood = Mood.calm
+bag.add(\"shield\")
+stock[key: \"potion\"] = 5
+found = Maybe.none
+pause = 0.5 secs
+";
+    let path = script("every_type", text);
+    let mut editor = Editor::launch(&path_text(&path), &[17]);
+    editor.wait_for("stopped");
+    for (name, value) in [
+        ("goblin", "Enemy[name: \"Orc\", hp: 50]"),
+        ("mood", "Mood.angry[level: 3]"),
+        ("bag", "[\"axe\", \"bow\"]"),
+        ("stock", "[\"potion\": 7]"),
+        ("found", "Maybe.some[value: 4]"),
+        ("pause", "2.5 secs"),
+    ] {
+        let changed = editor.set(name, value);
+        assert_eq!(changed.get("success").boolean(), Some(true), "{name}: {}", changed.write());
+    }
+    for (name, value) in [
+        ("goblin", "Enemy[name: \"Orc\"]"),
+        ("mood", "Mood.sleepy"),
+        ("bag", "[1, 2]"),
+        ("stock", "[\"potion\": \"many\"]"),
+        ("found", "potions"),
+        ("pause", "2.5"),
+        ("pause", "wait(2.5 secs)"),
+    ] {
+        let refused = editor.set(name, value);
+        assert_eq!(refused.get("success").boolean(), Some(false), "{name} = {value}: {}", refused.write());
+        let why = refused.get("message").text().unwrap_or("");
+        assert!(why.starts_with(&format!("`{name}` is `")), "{why}");
+    }
+    assert_eq!(editor.finish(), Some(0));
+    assert_eq!(editor.shown(), "start\nOrc 50\nangry 3\n2 7\nfound 4\n2.5 secs\n");
+}
