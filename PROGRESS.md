@@ -731,9 +731,9 @@ design session.
   `DoorOptions::names`, else the label, else `value`, `value_2`. Reading: `Description::read(text)` (its own lexer
   mode, so `scripts [ … ]` keeps its space, and `parse_description`) gives the same `DoorSignature`s, `HostType`s
   and `HostUnitGroup`s a running host gives the checker, with each name's line; `covers(path)` matches `scripts`,
-  `*` any run of characters inside one folder's name. **Chosen here, sent as questions (still open):** a door's
-  labels as a `labels [ … ]` line under its first line, `pauses` likewise for a door that can pause, narrowings as a
-  family with bodiless members, types sorted by name, then unit groups, then doors in the order opened. Notes and
+  `*` any run of characters inside one folder's name. Each door is its description, its `labels` and `pauses` lines,
+  then `end` (D210, D213), narrowings as a family whose members each close with `end`. **Chosen here:** types sorted
+  by name, then unit groups, then doors in the order opened. Notes and
   names are kept beside a door's signature, not in it, so they never change the key a `.waxc` file is built for.
 - [x] **C52. The language server** (`crates/wax-language-server`): a library (`Server::with_doors`, D199) and the
   program, speaking LSP over standard input and output, JSON read and written by its own `json.rs` (no crate with
@@ -799,12 +799,10 @@ Batch 2, sent 2026-11-25 after C12 (C7 to C10's first three were answered by D13
   as handled twice (built), though neither case can run.
 - D111 says Wax follows Cyborg on "prefixes"; Wax's units have none, and nothing says what a prefix is in Wax.
 
-Batch 3, sent 2026-11-30 (`.d.wax`, D189 to D192), built as recommended meanwhile, no answer yet:
-- A door's labels: a `labels [ … ]` line under its first line (D190 gives a door only its first line).
-- A door's values' names: `DoorOptions::names`, else the label, else `value`, `value_2`.
-- A door that can pause: a `pauses` line under its first line (Wax has no way to write it).
-- Narrowings as a family with bodiless members, `fam.proc show_msg` … `end`.
-- Notes on host types from `#[derive(Wax)]`'s `///` comments, on doors from `DoorOptions::note`.
+Batch 3, sent 2026-11-30 (`.d.wax`): all answered by D210 to D213 and built. A door is a procedure description
+(D210) with its `labels` line and a `pauses` line (D213), closed by `end` with nothing in it, family members too;
+names as proposed (D211). A door's `defaults` line, which D210 allows, stops with "not built yet", since a host
+can't yet give a door a default.
 
 For the final message (not sent yet): a script no `.d.wax` covers is checked against `wax run`'s doors, as the Run
 button runs it (D200), where D192 says its door calls aren't checked; D192's "note" for such a script is a status

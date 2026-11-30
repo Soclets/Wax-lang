@@ -68,23 +68,30 @@ end
 fam.proc show_msg
     /// Shows a line of text.
     show_msg[value: Text]
+    end
     show_msg.same_line[value: Text]
+    end
 end
 
 proc rand[from: Int, to: Int] -> Int
     labels [from as from, to as to]
+end
 
 /// Moves a character, stopping at walls.
 /// A wall stops it with `blocked`.
 proc move[who: Character, by: Float[unit: px]] ! [blocked]
     labels [by as by]
+end
 
 proc wait[value: Float[unit: secs]]
     pauses
+end
 
 proc next_event -> Event
+end
 
 proc pay[value: Int[unit: cents]]
+end
 ";
     assert_eq!(written, expected);
     Ok(())
@@ -103,7 +110,7 @@ fn d189_a_description_reads_back_as_the_same_doors_types_and_units() -> Result<(
     assert_eq!(read_types, types);
     assert_eq!(read.unit_groups, doors.unit_groups());
     assert_eq!(read.scripts, ["*.wax"]);
-    assert!(read.lines.iter().any(|(name, line)| name == "move" && *line == 31));
+    assert!(read.lines.iter().any(|(name, line)| name == "move" && *line == 34));
     Ok(())
 }
 
@@ -115,11 +122,13 @@ fn d190_a_description_holds_only_first_lines_types_and_unit_groups() {
     assert!(refused("proc show_msg[text: Text]\n").contains("starts with its `scripts [ … ]` line"));
     assert!(refused("scripts [\"*.wax\"]\nx: _ = 1\n").contains("only doors, types and unit groups"));
     assert!(
-        refused("scripts [\"*.wax\"]\nproc show_msg[text: Text]\n    show_msg(\"no\")\n")
-            .contains("only its `labels` line and `pauses`")
+        refused("scripts [\"*.wax\"]\nproc show_msg[text: Text]\n    show_msg(\"no\")\nend\n")
+            .contains("a door has only its description")
     );
-    assert!(refused("scripts [\"*.wax\"]\nproc hit[who: Goblin]\n").contains("doesn't declare `Goblin`"));
-    let Ok(read) = Description::read("scripts [\"enemies/*.wax\"]\nproc hit[amount: Int]\n") else {
+    // trace: D213. Every door closes with `end`.
+    assert!(refused("scripts [\"*.wax\"]\nproc hit[amount: Int]\n").contains("no `end`"));
+    assert!(refused("scripts [\"*.wax\"]\nproc hit[who: Goblin]\nend\n").contains("doesn't declare `Goblin`"));
+    let Ok(read) = Description::read("scripts [\"enemies/*.wax\"]\nproc hit[amount: Int]\nend\n") else {
         panic!("a plain description wasn't read")
     };
     assert!(read.covers("enemies/goblin.wax"));

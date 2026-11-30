@@ -201,17 +201,22 @@ end
 /// Moves a character, stopping at walls.
 proc move[who: Character, by: Int] ! [blocked]
     labels [by as by]
+end
 
 /// Waits for a while.
 proc wait[time: Int]
     labels [time as secs]
     pauses
+end
 
 proc nearest -> Character
+end
 
 fam.proc say
     say[text: Text]
+    end
     say.loudly[text: Text]
+    end
 end
 ";
 
@@ -372,7 +377,7 @@ fn d189_to_d201_a_description_gives_the_editor_the_game_doors() {
     // trace: D201. Going to a door's definition lands on its line in the description.
     let definition = editor.at("textDocument/definition", &uri, 3, 5);
     assert_eq!(definition.get("uri").text(), Some(uri_of(&description).as_str()));
-    assert_eq!(definition.at(&["range", "start", "line"]).count(), Some(13));
+    assert_eq!(definition.at(&["range", "start", "line"]).count(), Some(14));
     let references = editor.request(
         "textDocument/references",
         object([
@@ -407,8 +412,8 @@ fn d189_to_d201_a_description_gives_the_editor_the_game_doors() {
 #[test]
 fn d192_two_descriptions_for_one_script_are_named() {
     let root = folder("twice");
-    write(&root.join("a.d.wax"), "scripts [\"*.wax\"]\nproc hop\n");
-    write(&root.join("b.d.wax"), "scripts [\"main.wax\"]\nproc skip\n");
+    write(&root.join("a.d.wax"), "scripts [\"*.wax\"]\nproc hop\nend\n");
+    write(&root.join("b.d.wax"), "scripts [\"main.wax\"]\nproc skip\nend\n");
     let uri = write(&root.join("main.wax"), "hop()\n");
     let mut editor = Editor::start();
     editor.open(&uri, "hop()\n");

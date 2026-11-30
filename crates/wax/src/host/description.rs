@@ -12,10 +12,11 @@
 //! # }
 //! ```
 //!
-//! The file reads as Wax (D190): each door is a procedure's first line with no body, a door with narrowings is a
-//! family whose members have none either, and the host's records, `one_of`s and unit groups are written as a script
-//! writes its own. Under a door's first line go its `labels` line, when its values have labels, and `pauses`, when
-//! it can pause. Its first line lists the scripts it's for (D192).
+//! The file reads as Wax (D190, D210): each door is a procedure's description, its first line with its `labels` line
+//! when its values have labels and a `pauses` line when it can pause (D213), closed by `end` with nothing between,
+//! as a procedure with an empty body. A door with narrowings is a family whose members are written the same way, and
+//! the host's records, `one_of`s and unit groups are written as a script writes its own. Its first line lists the
+//! scripts it's for (D192).
 
 use std::collections::HashMap;
 use std::fmt::Write as _;
@@ -258,6 +259,8 @@ fn write_door(
     if door.can_pause {
         let _ = writeln!(out, "{indent}{LEVEL}pauses");
     }
+    // trace: D213. Every door closes with `end`, as a procedure with an empty body.
+    let _ = writeln!(out, "{indent}end");
 }
 
 /// A record or `one_of` the description declares, by name, with its fields or cases as written.

@@ -319,7 +319,7 @@ static void test_description(void) {
         CHECK(read > 0);
         CHECK(strstr(text, "scripts [\"*.wax\"]") != NULL);
         CHECK(strstr(text, "/// Shouts the text back.\nproc shout[value: Text] -> Text") != NULL);
-        CHECK(strstr(text, "proc wait[seconds: Int]\n    labels [seconds as seconds]\n    pauses") != NULL);
+        CHECK(strstr(text, "proc wait[seconds: Int]\n    labels [seconds as seconds]\n    pauses\nend") != NULL);
     }
     remove("api-test.d.wax");
     wax_doors_free(doors);

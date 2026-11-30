@@ -171,8 +171,13 @@ pub fn parse_description(source: &str) -> Result<DescriptionTree<'_>, Message> {
         }
         match parser.first_keyword() {
             Some(Keyword::Proc) => {
+                let mut opener = parser.opener("proc");
                 let procedure = parser.procedure_written(false, true)?;
                 let (labels, pauses) = parser.door_extras(0)?;
+                // trace: D213. A door closes with `end`, as a procedure with an empty body.
+                let name: String = procedure.path.iter().map(|word| word.text).collect::<Vec<_>>().join(".");
+                opener.note = Note::new("proc ", name);
+                parser.end_of(&opener)?;
                 doors.push(DescribedDoor { procedure: Procedure { labels, ..procedure }, pauses });
             }
             Some(Keyword::Fam) => doors.extend(parser.described_family()?),
@@ -228,8 +233,8 @@ impl<'a> Parser<'a> {
             && matches!(self.peek_at(2).map(|token| &token.kind), Some(TokenKind::Name("unit")))
     }
 
-    /// trace: D190, D41, D52. The lines under a door's first line in a description: its `labels` line, and `pauses`
-    /// when it can pause, each one level deeper than `indentation`, the first line's own.
+    /// trace: D190, D41, D52, D210, D213. The rest of a door's description: its `labels` line, and `pauses` when it
+    /// can pause, each one level deeper than `indentation`, the first line's own.
     fn door_extras(&mut self, indentation: u32) -> Result<(Vec<LabelDeclaration<'a>>, bool), Message> {
         let mut labels = Vec::new();
         let mut pauses = false;
@@ -254,9 +259,12 @@ impl<'a> Parser<'a> {
                 self.advance();
                 self.end_line()?;
                 pauses = true;
+            } else if self.first_keyword() == Some(Keyword::Defaults) {
+                // D210 lets a door's description have one; a host has no way yet to give a door a default.
+                return Err(Message::not_built_yet(self.line_place(), "a door's `defaults` line (D210) isn't"));
             } else {
-                return Err(Message::refused(self.line_place(), "under a door's first line, a description has only its `labels` line and `pauses`")
-                    .with_why("a door has no body: its code is the host's own, so its description has only its first line, the labels its calls write, and whether it can pause."));
+                return Err(Message::refused(self.line_place(), "a door has only its description: its `labels` line and `pauses`, then `end`")
+                    .with_why("a door's code is the host's own, so its `.d.wax` description has its first line, the labels its calls write, whether it can pause, and an `end` with nothing before it (D210, D213)."));
             }
         }
         Ok((labels, pauses))
@@ -278,8 +286,13 @@ impl<'a> Parser<'a> {
                     .with_why("a family holds only the kind of thing it's declared for."));
             }
             self.block_depth += 1;
+            let mut member = self.opener("proc");
             let procedure = self.procedure_written(true, true)?;
             let (labels, pauses) = self.door_extras(opener.indentation + LEVEL)?;
+            // trace: D213. Each member closes with its own `end`; its note is its own name (D102).
+            let name: String = procedure.path.iter().map(|word| word.text).collect::<Vec<_>>().join(".");
+            member.note = Note::new("", name);
+            self.end_of(&member)?;
             self.block_depth -= 1;
             doors.push(DescribedDoor { procedure: Procedure { labels, ..procedure }, pauses });
         }
