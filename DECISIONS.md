@@ -6005,3 +6005,22 @@ file, so the two only agree when the file is saved.
 **Tankun's words.** "Wait, there's no autosave? Bro, yk how fucking confused I was when I finished writing Go, and then
 it fucking said "found EOF"", then, asked "A modder new to VS Code would never hit "my code is there but the file is
 empty".", the owner chose: "Y, also there should be no "tab to accept this suggestion", we rely on dropdown"
+
+## D198. No inline suggestions to accept with Tab: the dropdown is the only way the editor suggests
+
+2026-11-30.
+
+**Chosen.** The Wax extension and language server suggest only through the dropdown (D194). They never put grey
+suggested text in the line ahead of the cursor for Tab to accept. Other extensions a modder installs, such as an AI
+helper, are theirs to turn on or off; the Wax extension doesn't add its own.
+
+**Weighed.**
+- Grey text ahead of the cursor, accepted with Tab, as VS Code's AI helpers and IntelliCode offer. It writes code the
+  modder didn't choose from a list, and Tab can take it by accident when they meant to indent.
+
+**Why this won.** In the dropdown, every suggestion is something that exists where the cursor is, chosen by the
+modder; text that appears in the line by itself is neither.
+
+**Tankun's words.** Tankun's own, given with D197's answer: asked "A modder new to VS Code would never hit "my code is
+there but the file is empty".", the owner chose: "Y, also there should be no "tab to accept this suggestion", we rely on
+dropdown"
