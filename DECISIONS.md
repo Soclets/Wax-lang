@@ -5891,3 +5891,20 @@ and it stays as current as the doors themselves (D189).
 
 **Tankun's words.** "Shou;dn't the dih say?", "What about another symbol that isn't `*`? Since... That means times",
 "Nvm,", then, asked "Do you mean keep `*` as it was, or did you have more to say?", the owner chose: "keep"
+
+## D193. The editor extension is "Wax" by Soclets, in VS Code's Marketplace and Open VSX
+
+2026-11-30.
+
+**Chosen.** Wax's editor extension (D78) is called **Wax**, published by **Soclets**, as Tankun's Fale and Jernal
+extensions are, and put in both VS Code's own Marketplace and Open VSX, the store that editors built from VS Code
+outside Microsoft use, such as Cursor and VSCodium.
+
+**Weighed.**
+- VS Code's Marketplace alone. Editors built from VS Code outside Microsoft can't install from it, and Open VSX is
+  free, one more upload per release.
+
+**Why this won.** Wax's scripts are written in whatever editor a modder has, and one name in both stores reaches
+nearly every editor built from VS Code.
+
+**Tankun's words.** On the extension's name and stores, asked "Go with "Wax" by Soclets, in both stores?", the owner chose: "yea"
