@@ -6198,6 +6198,7 @@ end
   the script refuses it either way.
 
 How this applies to a name made at a script's top level, whose block is the whole script, is still to be settled.
+(Settled by D207: once the cursor leaves the name's line.)
 
 **Weighed.**
 - A yellow underline, a warning, while editing. In Unio's colours yellow means a procedure, and red alone means an
@@ -6211,3 +6212,26 @@ being written, and nothing wrong is left unmarked once it's left.
 **Tankun's words.** "The name is faded? What the fuck? It's not a comment", "Define the fucking colors", "So, what the
 fuck are the recommended colors/", "Red what?", "Which cursor?", then, asked "So while you're typing anywhere inside
 `heal`, `bonus` stays unmarked.", the owner chose: "Y"
+
+## D207. An unused top-level name is marked once the cursor leaves its line
+
+2026-11-30.
+
+**Chosen.** A name made at a script's top level, outside any procedure, has the whole script as its block, so D206's
+rule would never mark it while the script is open. Instead, it's marked once the text cursor leaves the line it's
+made on, if it isn't used yet: a steady red underline, never blinking, which goes as soon as the name is used. Write
+`bonus = 5`, press Enter, and `bonus` is underlined; type `show_msg("{bonus}")` on the next line, and the underline
+goes. A top-level `mut` not changed yet (D135) is marked the same way.
+
+**Weighed.**
+- Marking it when the editor leaves the file, or ▶ is pressed. The mark would show only once nobody is looking at the
+  file, and running refuses the name anyway, so it adds almost nothing.
+- Marking it after a few seconds with no typing. It would mark a name while its writer stops to think.
+- Marking it only by running. The quietest, and the latest to say.
+
+**Why this won.** The mark is never wrong: while it's there, the name really is unused. It lasts only until the use
+is written, usually on the next line, as Go's editors mark an unused name at once.
+
+**Tankun's words.** "What does that mean?", "Any alts?", "Bro, number one would be basicallu useless?", "Flash red?
+Or just stay solid?", then, asked "So it's a normal red underline that goes away as soon as the name is used.", the
+owner chose: "Y"

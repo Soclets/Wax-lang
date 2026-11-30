@@ -95,7 +95,8 @@ beyond plain English, as in `café`, are refused in any name for now (D93).
 - **Refusals show as you type,** each fix a click away, and spacing can't end up wrong: it's never flagged on the line
   being typed, and is put right when the line is left. Fixes that change meaning wait for a click (D196).
 - **The editor marks only refusals,** as errors, never warnings or tips; a name not used yet, or a `mut` not changed
-  yet, is marked only once the text cursor leaves the block it's made in (D206).
+  yet, is marked only once the text cursor leaves the block it's made in (D206), or, at a script's top level, its
+  line (D207).
 - **The extension suggests Auto Save once,** when it's installed and Auto Save is off; "No" means it never asks
   again (D197).
 - **The dropdown is the only way the editor suggests:** no grey text ahead of the cursor for Tab to accept (D198).
