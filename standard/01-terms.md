@@ -13,9 +13,9 @@ label, slide and failure, except where a term below replaces one.
 
 ## Values
 
-- **Variable:** a named value, made with `name = value`. A **mutable variable** is made with `mut` and can change; an
-  **immutable variable** is made without it and never changes, its insides included (D2, D15, D162). The docs and
-  messages say "variable", never "binding", and "name" only for a spelling.
+- **Variable:** a named value, made with `name: _ = value` (D209). A **mutable variable** is made with `mut` and can
+  change; an **immutable variable** is made without it and never changes, its insides included (D2, D15, D162). The docs
+  and messages say "variable", never "binding", and "name" only for a spelling.
 
 ## Checking and running
 

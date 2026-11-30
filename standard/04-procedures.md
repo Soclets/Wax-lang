@@ -50,8 +50,8 @@ proc first<?Item>[items: List<?Item>] -> Maybe<?Item>
     return Maybe.none
 end
 
-top = first([3, 12, 7])           // ?Item is Int
-name = first(["Ann", "Bo"])       // ?Item is Text
+top: _ = first([3, 12, 7])           // ?Item is Int
+name: _ = first(["Ann", "Bo"])       // ?Item is Text
 ```
 
 - **`?` marks the type parameter wherever it's used,** so it's never mistaken for a real type, as `~` marks an inexact
@@ -162,12 +162,12 @@ show_msg(be.Text(n))
   own may stand between steps; a blank line may not (D181):
 
 ```
-heal = potion
+heal: _ = potion
     |> doubled
     // potions can't heal past full
     |> clamp(low: 0, high: max_hp)
     |> as_label;
-total = (points |> doubled |> doubled |> doubled) + 1;
+total: _ = (points |> doubled |> doubled |> doubled) + 1;
 ```
 
 Unio's standard, chapter 4, has the rules for slides in full.

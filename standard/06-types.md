@@ -17,7 +17,7 @@ examples in Wax's syntax (README).
 
 - **A number never starts with a leading zero,** as `007`; `0` itself and `0.5` are fine (D93).
 - **A number with a point is a `Float`, and one without is an `Int`** (Unio D180), so a worked-out type is never in
-  doubt for a literal: `speed = 2.0` makes a `Float`.
+  doubt for a literal: `speed: _ = 2.0` makes a `Float`.
 - **`Int` and `Float` don't mix quietly:** `be.Float(lives) * speed` (Unio D162).
 - **An `Int` becomes a `HugeInt` by itself,** since it always fits exactly, as in `cookies + clicks`; a `HugeInt`
   becomes an `Int` only through `be.Int`, failing with `too_big` when it doesn't fit, and a `HugeInt` and a
@@ -66,14 +66,14 @@ board: Array<Int>[len: 64] = [all: 0]
 ```
 
 A name's type can be written after it, as `name: Type = value`. It's optional, and required only when the value can't
-say the type, as with an empty list: `mut bag = []` is refused (D30).
+say the type, as with an empty list: `mut bag: _ = []` is refused (D30).
 
 A written type can leave out what the value shows and write only the rest, such as a length the value can't give:
 `board: Array[len: 64] = [all: 0]` takes `Int` from the `0`. What the value doesn't show must still be written, as
 the item type of an empty list: `bag: List[len.max: 10] = []` is refused (D82).
 
 A type's setting, as `len.max:` or `len:`, is an integer written there, or a name made at the top level from an
-integer written there and never changed, with no `mut`, as `max_items = 10` and then
+integer written there and never changed, with no `mut`, as `max_items: _ = 10` and then
 `bag: List<Text>[len.max: max_items] = []`. Any other name, a calculation or a call is refused, since its value isn't
 known while loading (D103).
 
@@ -84,7 +84,7 @@ Units are optional: an `Int` or a `Float` can carry one, as Cyborg's do, and not
 ```
 wait(2 secs)
 wait(500 ms)
-total = 2 secs + 500 ms                  // 2500 ms
+total: _ = 2 secs + 500 ms                  // 2500 ms
 ```
 
 - **A number takes its unit bare, right after it,** as `2 secs`. Units belong to groups, and the group is written,
@@ -130,7 +130,7 @@ group.unit money
     _::dollars = 100 cents
 end
 
-price = 3 dollars + 50 cents             // 350 cents
+price: _ = 3 dollars + 50 cents             // 350 cents
 ```
 
 An inexact ratio is written with `~`, as a `Float` is.
@@ -172,14 +172,14 @@ record Enemy
     y: Float
 end
 
-mut goblin = Enemy[name: "Goblin", hp: 30, x: 0.0, y: 0.0]
+mut goblin: _ = Enemy[name: "Goblin", hp: 30, x: 0.0, y: 0.0]
 goblin.hp = goblin.hp - 5
 ```
 
 - **`record Name` declares a record,** its fields one per line, each with its type, closed by `end` (D20, D27).
 - **It's built with `[ ]`, naming every field;** a field left out is refused (D27).
-- **A field is read with `.field`,** and changed only through a `mut` name. A record is a value: `b = a` gives `b` its
-  own copy (D15, D27).
+- **A field is read with `.field`,** and changed only through a `mut` name. A record is a value: `b: _ = a` gives `b`
+  its own copy (D15, D27).
 - **A change can reach through any depth of fields and positions** of a `mut` name, as `bodies[pos: 1].vx = 2.0`, with
   a method allowed at the end, as `goblin.items.add("Gem")`; a `Dict` key partway along is refused, since a
   missing key would have nowhere to be dealt with: the value is taken out, changed and put back (D62, D90).
@@ -203,8 +203,8 @@ record Enemy
     end
 end
 
-goblin = Enemy[name: "Goblin", hp: 30]
-alive = goblin.is_alive()
+goblin: _ = Enemy[name: "Goblin", hp: 30]
+alive: _ = goblin.is_alive()
 ```
 
 - **The value before the dot is the first parameter,** and the rest are given in `( )` as any call's are.
@@ -222,7 +222,7 @@ alive = goblin.is_alive()
 ```
 mut stock: Dict<key: Text, value: Int> = ["sword": 1, "potion": 3]
 stock[key: "potion"] = 4
-potions = stock[key: "potion"] ?? 0
+potions: _ = stock[key: "potion"] ?? 0
 ```
 
 - **`Dict<key: Key, value: Value>` holds values looked up by key,** each key once. `Dict` is short for dictionary
@@ -256,7 +256,7 @@ one_of Event
     healed[amount: Int, by: Text]
 end
 
-mut last = Event.hurt[amount: 5]
+mut last: _ = Event.hurt[amount: 5]
 ```
 
 - **`one_of` declares a type whose value is exactly one of its cases,** listed one per line, closed with `end`; one with no
@@ -289,13 +289,13 @@ there" is `Maybe<T>`, a built-in `one_of` with the cases `none` and `some[value:
 fallback with `??`, and Rust's `Option<T>` at the doors (D38):
 
 ```
-target = nearest_enemy()
+target: _ = nearest_enemy()
 match target
     case some[value]
         attack(value)
     case none
 end
-id = nearest_enemy() ?? 0
+id: _ = nearest_enemy() ?? 0
 ```
 
 A `Maybe` is made as any `one_of`'s case is (D35), as `Maybe.some[value: p]` or `Maybe.none`. Like `[]`, a
@@ -310,7 +310,7 @@ on a `Maybe` is refused, since the name would be left with nothing in it, with `
 Every text fills in what's in its braces, wherever it's written (D75, Unio D200):
 
 ```
-mut msg = "Hello, {player}"
+mut msg: _ = "Hello, {player}"
 show_msg("Correct! You got it in {tries} tries")
 ```
 

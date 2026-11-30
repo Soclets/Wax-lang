@@ -61,6 +61,8 @@ refusing the unused name the typo makes.
 new, change it only when it's `mut`, and a name that's never used be refused?", the owner chose: "yea, but we should
 have a way to make a throwaway. Also, make `Soclets/Seal-lang` pub too, no license uet".
 
+(Changed by D209: making a name needs a type or `: _`, as `x: _ = 19`, so plain `x = …` only changes a `mut` name.)
+
 ## D3. `unused` marks a throwaway name
 
 2026-11-23.
@@ -5526,6 +5528,8 @@ direction in the table", the owner chose: "yea"
 
 (Changed by D182: a handler that can jump is marked `^`, as `?? _::^give_up`.)
 
+(Changed by D209: a fourth place, the type of a name being made, as `x: _ = 19`.)
+
 ## D180. A statement holding a slide ends with `;`
 
 2026-11-27.
@@ -6274,3 +6278,44 @@ what is it", "You don't type it, though", "Why?", "Mf is doing anything but maki
 none? Just like `end \\`?", then, asked "Go with both off by default?", the owner chose: "Y. Feeling like making
 ty_infer use `x: _ = 19`
 And when it infers list: `x: List<_> = [1, 2]`"
+
+## D209. Making a name needs a type or `_`, as `x: _ = 19`, and plain `x = …` only changes
+
+2026-11-30.
+
+**Chosen.**
+- **Every name made with `=` writes its type, or `_` for the type Wax assumes from the value** (D179): `x: _ = 19`,
+  `mut hp: _ = 10`, `unused saved: _ = save(game) ?? 0` (D3), and `empty: List<Int> = []` where the value can't say it.
+- **`_` can stand for part of a type,** with the rest written: `bag: List<_> = ["sword"]`, as D82 already lets a
+  written type leave out what the value shows.
+- **Plain `x = value` only ever changes a name,** which must be `mut` (D2). Used where no name `x` exists, it's
+  refused, with `x: _ = value` as the fix. Making a name that already exists is refused as before (D71).
+- **Names made other ways are as they were:** parameters, which always write their types, and `for_each`'s names.
+
+```
+mut tries: _ = 0
+tries = _ + 1
+best: List<_> = [3, 12, 7]
+```
+
+This adds a fourth place to D179's table: the type of a name being made, where `_` assumes the value's type. Decisions
+before this one keep writing `x = 19` as they were written.
+
+**Weighed.**
+- Plain `x = 19` making a name, as D2 chose, "as light as Python". A name's type left out says nothing, yet means
+  "work it out", and `x = 19` reads the same whether it makes a name or changes one.
+- Unio's `let` in front of every new name (Unio D13), which D2 turned down as heavier than Wax wants.
+- The design session's case against it: a third meaning for `_`, and weight on the most common line. D179 already
+  makes `_` one idea, the one Wax assumes from where it stands, and the type assumed from the value is that idea.
+
+**Why this won.** A line that makes a name always says so, and says what Wax will assume, the way `hp = _ - 1` says
+what it changes: nothing written never quietly means something. A missing type was the one place in Wax where
+nothing meant "work it out".
+
+**Tankun's words.** "Y. Feeling like making ty_infer use `x: _ = 19`
+And when it infers list: `x: List<_> = [1, 2]`" (quoted in D208), "required", "Yet you complain about one spelling.
+Nothing meant nothing, `[]`, `""` never meant infer.
+`_` was never 9 billion ideas, it just meant assume", "Next time you should probably read related stuff", "No
+memories, bro. That should be in the hook", "What does "and argue from them by number" mean?", "Y", then, asked
+"Back to `x: _ = 19`: making a name needs a type or `_` (D179's "assumed"), and plain `x = 19` only ever changes a
+`mut` name.", the owner chose: "yup"

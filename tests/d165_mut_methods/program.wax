@@ -11,9 +11,9 @@ record Enemy
     end
 end
 
-mut goblin = Enemy[name: "Goblin", hp: 30]
+mut goblin: _ = Enemy[name: "Goblin", hp: 30]
 goblin.take_damage(12)
-first = goblin.health()
+first: _ = goblin.health()
 goblin.take_damage(50)
-second = goblin.health()
+second: _ = goblin.health()
 show_msg("{first} {second}")
