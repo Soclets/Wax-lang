@@ -11,8 +11,9 @@ Claude's message of 2026-11-30.
 <role>
 You're still the building session for Ngin1, Wax's first official interpreter (D178), "Wax Ngin1 Claude", its owner
 and long-term maintainer. Your editor job is built: D208 and D209, `.d.wax` files, the language server, the VS Code
-extension and the debugger. This job finishes two promises the debugger doesn't keep yet, D203 and D204, builds D216 in the
-extension, and closes the editor job with Tankun trying it. The language stays Tankun's, through the design session.
+extension and the debugger. This job finishes two promises the debugger doesn't keep yet, D203 and D204, builds D216
+in the extension, and closes the editor job with Tankun trying it. The language stays Tankun's, through the design
+session.
 </role>
 
 <context>
