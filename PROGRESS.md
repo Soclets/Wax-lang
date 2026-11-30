@@ -842,9 +842,11 @@ loading) are as built.
   against new side by side: fib, n-body, loading from the same text, from a text of its own and from a `.waxc`
   file, and resuming are the same within noise. Fixed on the way: `Script::run` read the script's text on every run
   (checking a `.waxc` file's text as UTF-8 each time), now only when the debugger works out a value; settling a
-  pause copied the procedure's name; loading under no debugger skips the debugger's loop. **Open:** a host's call
-  into a script is about 3 ns slower (41 against 38 ns, `call_each`). Ruled out: the script's size, the task's new
-  field, the VM's `DebugLine` arm and `Outcome`'s new case, the inline marks; likely code placement, not found yet.
+  pause copied the procedure's name; loading under no debugger skips the debugger's loop. A host's call into a
+  script was 3 ns slower (41 against 38 ns, `call_each`) until calls and resumes with no debugger took a route of
+  their own (`drive_without_debugger`), checked right in `call_values` and `resume_with_value`: now 38 against 38.
+  Bisected: not the script's size, the task's new field, the VM's `DebugLine` arm or `Outcome`'s new case, or `Clone`
+  on the heap; the shared `act`/`drive`/`run` route itself.
 
 ## Questions for the design session
 

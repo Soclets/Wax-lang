@@ -889,14 +889,33 @@ impl Script {
                 }
             }
         }
-        self.act(Running { task, procedure: index, debug: None }, None)
+        let running = Running { task, procedure: index, debug: None };
+        if self.debugger.is_none() {
+            return self.drive_without_debugger(running, None);
+        }
+        self.act(running, None)
+    }
+
+    /// A call or resume with no debugger, kept apart from the debugger's way: sharing one route cost every host's
+    /// call 3 ns (D202's "pays nothing").
+    fn drive_without_debugger(&mut self, mut running: Running, reuse: Option<TaskId>) -> Result<Called<Value>, Error> {
+        let outcome = self.run_without_debugger(&mut running.task);
+        self.settle(outcome, running, reuse)
+    }
+
+    /// Runs a task with a fresh step budget (D53), with no debugger.
+    fn run_without_debugger(&mut self, task: &mut Task) -> Result<Outcome, (Stop, usize)> {
+        let (machine, compiled, doors) = (&mut self.machine, &self.compiled, &self.doors);
+        let (steps, failures) = (self.limits.steps, self.failures);
+        match catch_unwind(AssertUnwindSafe(|| run(machine, task, compiled, doors, steps, failures))) {
+            Ok(outcome) => outcome,
+            Err(_) => Err((Stop::Internal("the VM went wrong while running".to_owned()), task.pc)),
+        }
     }
 
     /// The host calls or resumes a task: while debugging, the script is kept as it is now, for stepping back (D205).
     fn act(&mut self, running: Running, reuse: Option<TaskId>) -> Result<Called<Value>, Error> {
-        if self.debugger.is_some() {
-            self.keep_for_stepping_back(&running);
-        }
+        self.keep_for_stepping_back(&running);
         self.drive(running, reuse, self.limits.steps)
     }
 
@@ -1131,6 +1150,9 @@ impl Script {
             }
         }
         running.task.waiting = None;
+        if self.debugger.is_none() {
+            return self.drive_without_debugger(running, Some(task));
+        }
         self.act(running, Some(task))
     }
 
