@@ -6024,3 +6024,29 @@ modder; text that appears in the line by itself is neither.
 **Tankun's words.** Tankun's own, given with D197's answer: asked "A modder new to VS Code would never hit "my code is
 there but the file is empty".", the owner chose: "Y, also there should be no "tab to accept this suggestion", we rely on
 dropdown"
+
+## D199. The language server is also a library a host's own editor builds in, handed the doors directly
+
+2026-11-30.
+
+**Chosen.** Wax's language server (D7) is a Rust library as well as a program. A host with an editor of its own, as
+Roblox Studio is for Luau, builds the library in and hands it its doors and types straight from memory, with no
+`.d.wax` file (D189); every other editor, VS Code included, runs the program, which reads `.d.wax` files. Either way
+the editor gets the language server's work: suggestions (D194), hover (D195), refusals and spacing (D196), and the
+kinds of code for colouring (D7). The VS Code extension's own extras, its Run button and its suggestions of Auto Save
+and Unio's colours (D78, D197), are VS Code's; a host's editor chooses its own, and its Run button can run a script
+inside the game, doors and all.
+
+This changes D47's "hosts depend on the library alone": a host with its own editor may depend on the language
+server's library too, and the rest still depend on the library alone.
+
+**Weighed.**
+- A host's editor running the language server program, as VS Code does. It works, but the host would write its doors
+  to a `.d.wax` file only to have them read back from it.
+
+**Why this won.** A game with its own editor already has its doors in memory, so it hands them over, and the
+`.d.wax` file is for the editors that can't be handed them.
+
+**Tankun's words.** "Wait, what if the host provids their own IDE?", then, asked "My recommendation is that **the
+language server is also a Rust library**, so a host can build it into its editor and hand it the doors directly.",
+the owner chose: "Y"

@@ -42,6 +42,8 @@ the building session's to propose.
   script (D191).
 - **It starts by listing the scripts it's for,** as `scripts ["enemies/*.wax"]`, paths counted from its own folder
   with `*` for any name, written by the host from how it chooses each script's doors (D192).
+- **A host with its own editor can build the language server in,** as a library, and hand it its doors directly,
+  with no `.d.wax` file (D199).
 
 **Not decided:** defaults on doors.
 
