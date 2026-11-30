@@ -5,7 +5,7 @@ message once the open questions are settled. Removed once sent.
 
 ## Since the commit checker (2026-11-30)
 
-To go in the prompt for the editor job, not yet written:
+All of these are in `design/wax-editor-prompt.md` (2026-11-30), for Tankun to paste:
 - D189 to D207: the editor: `.d.wax` descriptions of a host's doors, the "Wax" extension, suggestions, hover,
   refusals as you type with spacing kept right, Auto Save, no Tab-to-accept text, Run, going to definitions and
   renaming, a language server a host can build in, the debugger with stepping back, and when unused names are marked.
