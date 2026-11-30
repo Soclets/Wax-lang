@@ -3,6 +3,16 @@
 What the design session owes Seal Opus Claude, held by Tankun's choice ("No, later", 2026-11-25) to be sent in one
 message once the open questions are settled. Removed once sent.
 
+## Since the commit checker (2026-11-30)
+
+To go in the prompt for the editor job, not yet written:
+- D189 to D207: the editor: `.d.wax` descriptions of a host's doors, the "Wax" extension, suggestions, hover,
+  refusals as you type with spacing kept right, Auto Save, no Tab-to-accept text, Run, going to definitions and
+  renaming, a language server a host can build in, the debugger with stepping back, and when unused names are marked.
+- D208: `\\` notes giving a name's type, checked, with "Type notes" and "Block notes" settings, off by default.
+- D209: making a name needs a type or `_`, as `x: _ = 19`. Every test now makes names this way, so all of them fail on
+  today's build until it's built; with `: _` taken out, all 35 old ones still give their expected output.
+
 ## Since the big-number job (2026-11-29)
 
 Its new trailer and the SPARK commit checker were in `design/wax-commit-checker-prompt.md`, pasted by Tankun and built
