@@ -5099,6 +5099,8 @@ call.
 "Wait, what? Is it all or nah", then, asked "Should Seal have requirements that list the methods a type must have,
 which a generic can ask for, alongside built-ins starting with `Number`?", the owner chose: "yea"
 
+(Changed by D218: generics over units are written with a unit to be filled in, `?U`.)
+
 ## D167. A type meets a requirement only by saying so: `meets [ … ]` as its first line
 
 2026-11-26.
@@ -6565,3 +6567,35 @@ line and every value can be seen, replayed exactly from what was recorded (D50),
 
 **Tankun's words.** "why", then, asked "So look-only lets you see the whole past, and it never pretends the game went
 differently.", the owner chose: "Y"
+
+## D218. Generics over units: a unit to be filled in, `?U`, in a type's `unit:` slot
+
+2026-12-01.
+
+**Chosen.** A procedure can be generic over a unit, as over a type (D161): a unit to be filled in is declared in
+`< >` and written with `?`, and stands in a type's `unit:` slot (D111), on its own or in a rate with `per` (D120):
+
+```
+proc biggest<?U>[a: Float[unit: ?U], b: Float[unit: ?U]] -> Float[unit: ?U]
+
+proc speed<?U>[moved: Float[unit: ?U], took: Float[unit: secs]] -> Float[unit: ?U per secs]
+    return moved / took
+end
+```
+
+Wax works out what `?U` is at each call, as it does for a type: `speed(30.0 px, 2.0 secs)` gives `15.0 px per secs`,
+and `speed(3.0 tiles, 2.0 secs)` gives `1.5 tiles per secs`. Inside, values with `?U` follow D120's rules with `?U`
+worked through them, so a result whose units don't fit is refused when the script loads, as for any unit.
+
+Still open: whether `?U` can be limited to one group, as "any time unit"; whether a point unit (D121) can fill it in;
+and measuring with `in` (D122) a value whose unit is `?U`.
+
+**Weighed.**
+- A requirement for numbers with any unit, as `<?N: Amount>`, beside `Number` (D166). Simpler, but it can't say how
+  units relate, so rates, as speed from a distance and a time, couldn't be written.
+
+**Why this won.** It needs no new word, reusing the `unit:` slot and the `?` that exist, and it writes the rates games
+are full of: speed, spin and damage per second.
+
+**Tankun's words.** "Do we have unit generics yet", "y", then, asked "Go with `?U` in the `unit:` slot?", the owner
+chose: "Y"

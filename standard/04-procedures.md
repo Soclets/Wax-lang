@@ -94,7 +94,11 @@ end
   `meets [Scored]`; Wax checks there that it has every method the requirement lists (D167). Nothing meets one by
   accident.
 
-**Not decided:** generics over units; generic records and `one_of`s; how generics are compiled.
+- **A procedure can be generic over a unit,** with a unit to be filled in, `?U`, in a type's `unit:` slot, rates
+  included: `proc speed<?U>[moved: Float[unit: ?U], took: Float[unit: secs]] -> Float[unit: ?U per secs]` (D218).
+
+**Not decided:** limiting a unit to be filled in to one group, a point unit filling one in, and measuring one with
+`in`; generic records and `one_of`s; how generics are compiled.
 
 **Not decided:** parameter words for reading, changing or taking over (Unio D130).
 A procedure's failures: chapter 7.
