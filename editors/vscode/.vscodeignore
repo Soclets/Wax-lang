@@ -3,3 +3,4 @@ package.sh
 **/*.vsix
 node_modules/@vscode/vsce/**
 try/**
+zig-linux-cc.sh

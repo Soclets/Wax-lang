@@ -23,8 +23,21 @@ function program(context, setting, name) {
   if (chosen) {
     return chosen;
   }
-  const bundled = context.asAbsolutePath(path.join('bin', name));
-  return fs.existsSync(bundled) ? bundled : name;
+  // Windows names its programs with `.exe`.
+  const file = process.platform === 'win32' ? `${name}.exe` : name;
+  const bundled = context.asAbsolutePath(path.join('bin', file));
+  if (!fs.existsSync(bundled)) {
+    return file;
+  }
+  // A .vsix is a zip, which can lose a program's permission to run on macOS and Linux.
+  if (process.platform !== 'win32') {
+    try {
+      fs.chmodSync(bundled, 0o755);
+    } catch (_) {
+      // Left as it is: running it says why, if it can't.
+    }
+  }
+  return bundled;
 }
 
 function isWax(document) {

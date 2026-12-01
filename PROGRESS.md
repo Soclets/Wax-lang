@@ -921,6 +921,16 @@ debugger following a game's many scripts; (6) Tankun tries it; one message to th
   `d202_one_debugger_follows_a_games_many_scripts`, two scripts with breakpoints in their own files, paused and gone
   on apart.
 
+- [x] **C63. The extension for every kind of computer** (D193): `editors/vscode/package.sh [darwin-arm64 |
+  darwin-x64 | win32-x64 | linux-x64 | all]` builds Wax's language server and `wax` for each and packages
+  `wax-<target>.vsix`: Intel Macs with Rust's `x86_64-apple-darwin`, Windows with `x86_64-pc-windows-gnu` linked by
+  Homebrew's `mingw-w64`, Linux with `x86_64-unknown-linux-musl` linked by Homebrew's `zig` (`zig-linux-cc.sh`, with
+  `-C link-self-contained=no`, so zig alone gives the start-up code), a program needing nothing from the system. The
+  three Rust targets were added with Tankun's OK (2026-12-01). The extension finds `.exe` names on Windows and makes
+  its programs runnable again on macOS and Linux, since a `.vsix` is a zip. **Run here:** the Intel Mac build, under
+  Rosetta. **Not run here:** the Windows and Linux builds, which need Windows or Linux (or Wine, or a Linux image, a
+  download) to run; they're built, linked and packaged, and `file` shows each the right kind of program.
+
 **D218 and D219** (generics over units, `?U`; `any.type`, `any.unit`) are held for a later job
 (`design/held-for-the-building-session.md`); `d218_unit_generics`, `d219_type_and_unit_parameters`, and
 `d161_generic_procedures` and `d166_number_requirement`, which now write `any.type`, fail until then, and with them the
