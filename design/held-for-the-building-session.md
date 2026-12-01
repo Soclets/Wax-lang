@@ -17,6 +17,8 @@ message once the open questions are settled. Removed once sent.
 - D223: a `mut` method on a field or a list item, with the new test `d223_mut_methods_on_places`.
 - D224: a `mut` method that fails changes nothing, with the new test `d224_failed_method_changes_nothing`
   (today's build says NotDesignedYet).
+- D225: `mut` parameters on any procedure, nothing at the call, the editor marking what can change, with the new
+  test `d225_mut_parameters`.
 
 ## Since the commit checker (2026-11-30)
 
@@ -77,7 +79,6 @@ All of these were in `design/wax-rename-prompt.md`, pasted by Tankun and built o
 ## Still to settle with Tankun
 
 
-- `mut` parameters outside methods (Unio D130's parameter words).
 - A host calling a method or a generic procedure by name.
 
 - A `Whole` with a unit into a `Float` with a unit of its group (asked; recommended yes, whenever exact).

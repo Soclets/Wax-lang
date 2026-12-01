@@ -5071,6 +5071,8 @@ method that changes its value mark its first parameter `mut`, and only work on a
 
 (Changed by D223: a method that changes its value also works on a field or a list item of a mutable variable.)
 
+(Changed by D225: any procedure's parameters can be `mut`.)
+
 ## D166. Requirements on type parameters: built-ins starting with `Number`, and ones listing methods
 
 2026-11-26.
@@ -6802,3 +6804,46 @@ can't fail still changes it in place, as now.
 holds.
 
 **Tankun's words.** "What is the benefit of 2?", then, asked "Go with all-or-nothing?", the owner chose: "Y"
+
+## D225. Any procedure can take `mut` parameters, with nothing written at the call
+
+2026-12-01.
+
+**Chosen.** Any parameter of any procedure can be `mut`, not only a method's first (D165). When the procedure ends,
+the parameter's value goes back into what the caller gave, under D165's, D223's and D224's rules: it must be a mutable
+variable or a place a change can reach; nothing else in the call can reach it while it's lent; and a procedure that
+fails leaves it as it was.
+
+```
+proc heal[mut target: Enemy, potion: Int]
+    labels [potion as with]
+    target.hp = _ + potion
+end
+
+proc swap_hp[mut a: Enemy, mut b: Enemy]
+    old: _ = a.hp
+    a.hp = b.hp
+    b.hp = old
+end
+
+heal(goblin, with: 5)
+swap_hp(goblin, orc)
+```
+
+Nothing is written at the call. The procedure's name and its labels say what changes, as nobody reads `heal(goblin,
+with: potion)` as healing the potion, and the editor marks each argument that can change, as D52 has it mark a line
+that can pause.
+
+**Weighed.**
+- `mut` written at the call too, as `heal(mut goblin, with: potion)`, as Swift writes `&goblin`, which the design
+  session first recommended. It's a word about how a value moves, which Wax leaves to the compiler, writing no `copy`
+  or `share` (Unio D130), and labels already say it.
+- No `mut` parameters outside methods, with a new value given back, as `goblin = heal(goblin, with: 5)`. A procedure
+  changing two things, as `swap_hp`, couldn't be written.
+
+**Why this won.** A procedure can change what it's given as a method can, the call reads as a sentence, and the
+editor shows what may change without a word for it in the code.
+
+**Tankun's words.** "Why marked at the call?", "It's a little more of ownership, though, and we didn't have`share` or
+`copy`", "`heal(goblin, potion)`
+Labels can help, also who expects a potion to get healed?", then, asked "Go with that?", the owner chose: "Y"

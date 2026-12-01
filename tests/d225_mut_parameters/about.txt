@@ -1,0 +1,1 @@
+A procedure can take mut parameters; nothing is written at the call, and the change goes back into what was given. D225, D165, D223.

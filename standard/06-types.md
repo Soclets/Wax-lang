@@ -217,13 +217,15 @@ alive: _ = goblin.is_alive()
 - **It also works on a field or a list item of a mutable variable,** as `enemies[pos: 1].take_damage(12)`, wherever a
   change can reach, the value going back into that place (D223, D62).
 - **If such a method fails, what it was lent holds what it held before the call:** all or nothing (D224).
+- **Any procedure's parameters can be `mut`,** under the same rules, with nothing written at the call; the editor
+  marks each argument that can change (D225).
 
 - **A record or `one_of` can be generic,** with its parameters in `< >` after its name, each saying what it takes,
   as `record Pair<?A: any.type, ?B: any.type>` and `one_of Result<?Value: any.type>`. Making a value works its types
   out from its fields, and where nothing does, the name's written type says them, as `lost: Result<Int> =
   Result.failed[reason: "lost"]` (D222, D161, D219).
 
-**Not decided:** defaults for fields; methods on types a script didn't declare; `mut` parameters outside methods.
+**Not decided:** defaults for fields; methods on types a script didn't declare.
 
 ## Dictionaries
 
