@@ -10,6 +10,9 @@ the building session's to propose.
   load, and the host gets the messages (D17, D26).
 - **The host then calls the script's procedures by name,** whenever its own events happen, as a game engine calls an
   enemy's `on_hit` (D4). The call is checked against the types in the procedure's header (D81).
+- **A host calls a method by its type and name,** as `"Enemy.take_damage"`, giving the value first, and gets back
+  every `mut` parameter's changed value; a generic procedure's types are filled in by its arguments, and a call they
+  don't fit is refused with an error (D226).
 - **A script with no procedures is a program,** run once from top to bottom (D4).
 - **A host can load a script from its text, or from a bytecode file compiled ahead of time,** which Wax verifies
   before loading and refuses if it's been changed or comes from another Wax version. The script means the same

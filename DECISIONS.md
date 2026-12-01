@@ -6847,3 +6847,26 @@ editor shows what may change without a word for it in the code.
 **Tankun's words.** "Why marked at the call?", "It's a little more of ownership, though, and we didn't have`share` or
 `copy`", "`heal(goblin, potion)`
 Labels can help, also who expects a potion to get healed?", then, asked "Go with that?", the owner chose: "Y"
+
+## D226. A host calls a method by its type and name, and a generic procedure as a script does
+
+2026-12-01.
+
+**Chosen.** A host's calls into a script (D4, D48) reach its methods and generic procedures:
+- **A method is called by its type and name,** as `"Enemy.take_damage"`, with the value it's called on given first,
+  as a script gives it before the dot (D164).
+- **When a parameter is `mut`** (D165, D225), the host gets each changed value back with the result, since a host
+  only ever holds copies of a script's values (D15).
+- **A generic procedure's types are filled in by the host's arguments,** as a script's call fills them in (D161,
+  D219). A call whose types don't meet what a parameter takes is refused with an error, never a crash (D48).
+
+How the host's side is written in Rust and in C is the building session's to choose.
+
+**Weighed.**
+- Only plain procedures callable by a host, as D48 came before methods and generics. A host would need a plain
+  procedure written in the script for every method and generic it wants to reach.
+
+**Why this won.** Whatever a script can call, its host can, checked the same way.
+
+**Tankun's words.** On a host calling a script's methods and generic procedures, asked "Go with that?", the owner
+chose: "Y"
