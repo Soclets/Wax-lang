@@ -3,6 +3,11 @@
 What the design session owes Seal Opus Claude, held by Tankun's choice ("No, later", 2026-11-25) to be sent in one
 message once the open questions are settled. Removed once sent.
 
+## Since the editor-support prompt (2026-12-01)
+
+- D218: generics over units, `?U` in a type's `unit:` slot, with the new test `d218_unit_generics` failing until
+  it's built.
+
 ## Since the commit checker (2026-11-30)
 
 All of these are in `design/wax-editor-prompt.md` (2026-11-30), for Tankun to paste:
