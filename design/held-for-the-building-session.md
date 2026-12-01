@@ -10,6 +10,9 @@ message once the open questions are settled. Removed once sent.
 - D219: a bare `<?Item>` is refused; `any.type`, `any.unit`, a requirement, or a unit group as `<?U: time>`.
   `d161_generic_procedures` and `d166_number_requirement` now write `any.type`, so they fail until it's built (with
   `: any.type` taken out they give their expected output), and there's a new test, `d219_type_and_unit_parameters`.
+- D220: a unit to be filled in is a span, and `?U.point` its point.
+- D221: measuring `to ?U`, or to a named unit where `?U` is limited to its group, with the new test
+  `d221_measuring_a_filled_in_unit`.
 
 ## Since the commit checker (2026-11-30)
 
