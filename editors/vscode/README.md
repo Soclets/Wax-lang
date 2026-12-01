@@ -12,9 +12,13 @@ Wax is a sandboxed scripting language for game mods. This extension brings it to
   when you leave a line, the editor puts its spacing right.
 - **Names not used yet** are marked once you leave the block they're made in, or their line at the top level, so
   you're never nagged while still writing.
-- **Suggestions** in the dropdown, with what fits where you are first and nothing left out: where a type goes, as
-  after `->`, it has types. No grey text appears for Tab to accept, from Wax or another extension such as Copilot,
+- **Suggestions that know where you are,** from Wax's own reading and checking of the script: after a value's `.`,
+  its fields, facts and methods; inside a call, what fits the value it wants first, and its labels; after `case`, the
+  cases not handled yet; inside a record's `[ ]`, the fields not given yet; where a type goes, types; at a line's
+  start, the keywords its block allows; inside text, only within braces; inside a comment, nothing. No grey text appears for Tab to accept, from Wax or another extension such as Copilot,
   in `.wax` files (D198).
+- **The Outline panel,** folding by block, every use of a name picked out, **Format Document**, a call's parameters
+  shown as it's typed, and **Go to Symbol in Workspace** across every script.
 - **Hover** shows a name's kind and type, a procedure's or door's first line, and its `///` note.
 - **Go to definition, find every use, rename** everywhere. A door goes to its line in the game's `.d.wax` file.
 - **Colouring** from the language server: variables, procedures, narrowings, methods, doors, types and labels each
@@ -25,7 +29,8 @@ Wax is a sandboxed scripting language for game mods. This extension brings it to
 - **▶ Run** saves the script and runs it with `wax run`. A script that uses a game's doors says so, since it runs
   only in its game.
 - **Debug** runs the script under Wax's debugger: breakpoints, stepping forwards and backwards, and changing `mut`
-  names while paused.
+  names while paused. A game that turns the debugger on shows each of its scripts, and stepping back reaches its
+  whole past, look-only before its last call.
 
 ## A game's doors
 

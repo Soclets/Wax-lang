@@ -1,5 +1,14 @@
 # Changes
 
+## 0.3.0
+
+- Suggestions know where the cursor is: Wax's own reading and checking of the script says what fits there, a value of
+  the wanted type, a field, a case not handled yet, a type, a keyword its block allows, and nothing a run would refuse.
+- The Outline panel, folding by block, every use of a name picked out, Format Document, a call's parameters shown as
+  it's typed, and finding a name in every script of the workspace.
+- The debugger follows every script a game loads, and in a game, stepping back reaches before its last call, where
+  the past can be looked at, not changed.
+
 ## 0.2.0
 
 - Under Solarized Dark and Solarized Light, `.wax` files take Unio's colours by default, with a setting to turn it off.
