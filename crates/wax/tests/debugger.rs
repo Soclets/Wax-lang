@@ -117,7 +117,7 @@ mod editor {
             (debugger, editor)
         }
 
-        fn send(&mut self, command: &str, arguments: Json) -> u32 {
+        pub fn send(&mut self, command: &str, arguments: Json) -> u32 {
             self.seq += 1;
             let mut bytes = Vec::new();
             let _ = write_message(&mut bytes, &request(self.seq, command, arguments));
@@ -369,5 +369,56 @@ fn d217_the_past_before_the_hosts_last_call_is_look_only() -> Result<(), wax::Er
     let (_, called) = editor.ask(&mut ticking, task, "continue", object([("threadId", thread.into())]));
     assert_eq!(called, Called::Finished(512));
     ticking.audit().map_err(|why| wax::Error::Stopped(wax::Message::internal(why)))?;
+    Ok(())
+}
+
+const ORCS: &str = "mut rage: _ = 0
+
+proc roar[loud: Int] -> Int
+    rage = _ + loud
+    return rage
+end
+";
+
+// trace: D202, D203, D51. One editor follows every script a game loads for it: each script's top level and tasks are
+// threads of their own, breakpoints are kept by file, and each script pauses and goes on by itself.
+#[test]
+fn d202_one_debugger_follows_a_games_many_scripts() -> Result<(), wax::Error> {
+    let (debugger, mut editor) = Editor::new(&[]);
+    // Breakpoints set file by file, as an editor sets them.
+    for (file, line) in [("/game/scripts/ticking.wax", 5u32), ("/game/scripts/orcs.wax", 4)] {
+        let breakpoints = Json::List(vec![object([("line", line.into())])]);
+        editor.send(
+            "setBreakpoints",
+            object([("source", object([("path", file.into())])), ("breakpoints", breakpoints)]),
+        );
+    }
+    assert!(debugger.start().is_ok());
+    debugger.begin_run();
+    let doors = Doors::new();
+    let mut ticking = Script::load_for_debugger("ticking.wax", TICKING, &doors, LIMITS, &debugger)?;
+    let mut orcs = Script::load_for_debugger("orcs.wax", ORCS, &doors, LIMITS, &debugger)?;
+    let Called::Paused(tick) = ticking.call::<i64>("tick", (5,))? else { panic!("ticking.wax didn't pause") };
+    let first = editor.stopped().at(&["body", "threadId"]).count().unwrap_or(0);
+    let Called::Paused(roar) = orcs.call::<i64>("roar", (3,))? else { panic!("orcs.wax didn't pause") };
+    let second = editor.stopped().at(&["body", "threadId"]).count().unwrap_or(0);
+    assert_ne!(first, second, "each script's task is a thread of its own");
+    // Each thread shows its own script's line, and its own names.
+    assert_eq!(editor.line(&mut ticking, tick, first), 5);
+    assert_eq!(editor.line(&mut orcs, roar, second), 4);
+    assert_eq!(value_of(&editor.names(&mut orcs, roar, second), "loud"), "3");
+    let (threads, _) = editor.ask(&mut orcs, roar, "threads", object([]));
+    let shown: Vec<u32> =
+        threads.at(&["body", "threads"]).list().iter().filter_map(|thread| thread.get("id").count()).collect();
+    assert!(shown.contains(&first) && shown.contains(&second) && shown.len() >= 4, "{}", threads.write());
+    // Going on: every paused task goes on, each when its own script is polled.
+    let (_, called) = editor.ask(&mut ticking, tick, "continue", object([("threadId", first.into())]));
+    assert_eq!(called, Called::Finished(5));
+    assert_eq!(orcs.resume_debugged::<i64>(roar)?, Called::Finished(3));
+    // A breakpoint in one file never stops another script.
+    let Called::Paused(again) = orcs.call::<i64>("roar", (2,))? else { panic!("orcs.wax's own breakpoint") };
+    editor.stopped();
+    let (_, called) = editor.ask(&mut orcs, again, "continue", object([("threadId", second.into())]));
+    assert_eq!(called, Called::Finished(5));
     Ok(())
 }

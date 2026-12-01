@@ -1,6 +1,6 @@
 {
   "passed": 35,
-  "failed": 4,
+  "failed": 5,
   "tests": {
     "d002_mut_and_unused": { "status": "pass" },
     "d004_guessing_game": { "status": "pass" },
@@ -40,6 +40,7 @@
     "d208_type_notes": { "status": "pass" },
     "d209_making_needs_a_type": { "status": "pass" },
     "d218_unit_generics": { "status": "fail", "why": "exit status 1, expected 0" },
-    "d219_type_and_unit_parameters": { "status": "fail", "why": "exit status 1, expected 0" }
+    "d219_type_and_unit_parameters": { "status": "fail", "why": "exit status 1, expected 0" },
+    "d221_measuring_a_filled_in_unit": { "status": "fail", "why": "exit status 1, expected 0" }
   }
 }

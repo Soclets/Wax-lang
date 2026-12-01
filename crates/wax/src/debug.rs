@@ -108,21 +108,19 @@ struct Paused {
     event: u64,
 }
 
+/// What the debugger keeps for each script it follows (D202): one game has many.
 #[derive(Default)]
-struct State {
-    /// The next number for a message the debugger sends.
-    seq: u64,
-    /// The lines with breakpoints, counting from 1.
-    breakpoints: Vec<u32>,
-    /// How the running task moves on.
+struct ScriptState {
+    /// The script's name, and the file it's in, for the editor.
+    name: String,
+    path: Option<String>,
+    /// Loaded since the last [`Debugger::begin_run`], so a script loaded again after it gets a number of its own.
+    claimed: bool,
+    /// How its running task moves on.
     mode: Mode,
-    /// Paused threads' modes for when they go on.
-    thread_modes: Vec<(u32, Mode)>,
     /// The mode for the host's next call, when a step went past the end of the last one.
     after_finish: Option<Mode>,
-    /// The editor asked to pause: the next statement pauses.
-    pause_asked: bool,
-    /// Why the last pause was asked for, for its `stopped` event.
+    /// Why its last pause was asked for, for its `stopped` event.
     reason: &'static str,
     /// How many statements this run has started.
     events: u64,
@@ -132,12 +130,24 @@ struct State {
     rewind_to: Option<u64>,
     /// The statements this run paused at for a breakpoint, for going back to the last one.
     breakpoint_events: Vec<u64>,
-    /// Every door's answer while debugging, in order, since the host's last call or resume (D205).
+    /// Every door's answer while debugging, in order (D205, D217).
     record: Vec<DoorAnswer>,
     /// How many of `record` this run has used in place of the doors.
     replayed: usize,
-    /// The statement count when the host last called or resumed the script: going back stops after it.
+    /// The statement count when the host last called or resumed the script: going back past it looks at the past.
     earliest: u64,
+}
+
+#[derive(Default)]
+struct State {
+    /// The next number for a message the debugger sends.
+    seq: u64,
+    /// The lines with breakpoints, counting from 1, by the file the editor set them in; `None` for every script.
+    breakpoints: Vec<(Option<String>, Vec<u32>)>,
+    /// Paused threads' modes for when they go on.
+    thread_modes: Vec<(u32, Mode)>,
+    /// The editor asked to pause: the next statement pauses.
+    pause_asked: bool,
     /// The host runs the whole script again from its start to go back further (D205).
     runs_again: bool,
     /// The threads paused now.
@@ -151,9 +161,45 @@ struct State {
     past: Option<(u32, u64)>,
     /// trace: D217. A debugger with no editor, replaying the past for one that has one.
     quiet: Option<Quiet>,
-    /// The script's name, and the file it's in, for the editor.
-    name: String,
-    path: Option<String>,
+    /// Each script it follows, by its number.
+    scripts: std::collections::BTreeMap<u32, ScriptState>,
+}
+
+impl State {
+    fn script(&mut self, script: u32) -> &mut ScriptState {
+        self.scripts.entry(script).or_default()
+    }
+
+    /// The breakpoints' lines in a script: those set in its file, and those set for every script.
+    fn breakpoints_in(&self, script: u32) -> Vec<u32> {
+        let (name, path) =
+            self.scripts.get(&script).map_or((String::new(), None), |known| (known.name.clone(), known.path.clone()));
+        self.breakpoints
+            .iter()
+            .filter(|(file, _)| file.as_deref().is_none_or(|file| same_file(file, &name, path.as_deref())))
+            .flat_map(|(_, lines)| lines.iter().copied())
+            .collect()
+    }
+}
+
+/// Whether a file an editor names is a script's: its own path, or a path ending in the name its host gave it.
+fn same_file(file: &str, name: &str, path: Option<&str>) -> bool {
+    let file = file.replace('\\', "/");
+    path.is_some_and(|path| path.replace('\\', "/") == file)
+        || (!name.is_empty() && (file == name || file.ends_with(&format!("/{}", name.trim_start_matches("./")))))
+}
+
+/// How many threads each script has room for: its top level, then its tasks (D51, D203).
+pub(crate) const STRIDE: u32 = 1024;
+
+/// A script's top level's thread.
+pub(crate) fn top_thread(script: u32) -> u32 {
+    script.saturating_mul(STRIDE).saturating_add(TOP_LEVEL)
+}
+
+/// The script a thread belongs to.
+pub(crate) fn script_of(thread: u32) -> u32 {
+    thread.saturating_sub(1) / STRIDE
 }
 
 struct Shared {
@@ -173,7 +219,7 @@ pub struct Launch {
     pub arguments: Json,
 }
 
-/// Wax's debugger, connected to one editor, for one script (D202).
+/// Wax's debugger, connected to one editor, following every script its host loads for it (D202).
 #[derive(Clone)]
 pub struct Debugger {
     shared: Arc<Shared>,
@@ -254,15 +300,18 @@ impl Debugger {
 
     /// trace: D217. A debugger with no editor, replaying a script's past quietly from what `of` recorded, to stop at
     /// `stop`, or at the present's first statement, whichever comes first.
-    pub(crate) fn quiet(of: &Debugger, stop: PastStop) -> Debugger {
+    pub(crate) fn quiet(of: &Debugger, script: u32, stop: PastStop) -> Debugger {
         let quiet = Debugger::new(std::io::empty(), std::io::sink());
         {
-            let source = of.state();
+            let mut source = of.state();
+            let known = source.script(script);
             let mut state = quiet.state();
-            state.record.clone_from(&source.record);
-            state.name.clone_from(&source.name);
-            state.path.clone_from(&source.path);
-            state.quiet = Some(Quiet { stop, present: source.earliest + 1, stopped: false });
+            let own = state.script(0);
+            own.record.clone_from(&known.record);
+            own.name.clone_from(&known.name);
+            own.path.clone_from(&known.path);
+            let present = known.earliest + 1;
+            state.quiet = Some(Quiet { stop, present, stopped: false });
         }
         quiet
     }
@@ -274,14 +323,18 @@ impl Debugger {
 
     /// The quiet replay's stop: the statement count it stopped at, if it has stopped (D217).
     pub(crate) fn stopped_at(&self) -> Option<u64> {
-        let state = self.state();
-        state.quiet.filter(|quiet| quiet.stopped).map(|_| state.events)
+        let mut state = self.state();
+        let events = state.script(0).events;
+        state.quiet.filter(|quiet| quiet.stopped).map(|_| events)
     }
 
     /// The statement count of the present's first statement: the one after the host's last call or resume (D217).
-    pub(crate) fn present_starts(&self) -> u64 {
-        let state = self.state();
-        state.quiet.map_or(state.earliest + 1, |quiet| quiet.present)
+    pub(crate) fn present_starts(&self, script: u32) -> u64 {
+        let mut state = self.state();
+        match state.quiet {
+            Some(quiet) => quiet.present,
+            None => state.script(script).earliest + 1,
+        }
     }
 
     /// trace: D217. The thread now looking at the past, at the statement with this count; `None` back in the present.
@@ -404,7 +457,7 @@ impl Debugger {
     }
 
     /// Puts requests back, first in line, to be answered later.
-    fn put_back(&self, requests: Vec<Json>) {
+    pub(crate) fn put_back(&self, requests: Vec<Json>) {
         let mut pending = lock(&self.shared.pending);
         for request in requests.into_iter().rev() {
             pending.push_front(request);
@@ -464,10 +517,11 @@ impl Debugger {
                     let program = arguments.get("program").text().map(str::to_owned);
                     if let Some(program) = &program {
                         let mut state = self.state();
-                        state.name = std::path::Path::new(program)
+                        let first = state.script(0);
+                        first.name = std::path::Path::new(program)
                             .file_name()
                             .map_or_else(|| program.clone(), |name| name.to_string_lossy().into_owned());
-                        state.path = Some(program.clone());
+                        first.path = Some(program.clone());
                     }
                     launch = Some(Launch { program, arguments });
                     self.respond(&request, empty());
@@ -486,11 +540,27 @@ impl Debugger {
         Ok(launch.unwrap_or_default())
     }
 
-    /// Sets the script's name and file, for a host that loads it itself rather than from a `launch`.
+    /// Sets the first script's name and file, for a host that loads one itself rather than from a `launch`.
     pub fn set_script(&self, name: &str, path: Option<&str>) {
         let mut state = self.state();
-        name.clone_into(&mut state.name);
-        state.path = path.map(str::to_owned);
+        let first = state.script(0);
+        name.clone_into(&mut first.name);
+        first.path = path.map(str::to_owned);
+    }
+
+    /// A script loaded to run under this debugger: its number, the first not loaded since [`Debugger::begin_run`],
+    /// so a host that runs its scripts again in the same order finds each under the same number.
+    pub(crate) fn add_script(&self, name: &str) -> u32 {
+        let mut state = self.state();
+        let count = u32::try_from(state.scripts.len()).unwrap_or(u32::MAX);
+        let number =
+            (0..=count).find(|number| state.scripts.get(number).is_none_or(|known| !known.claimed)).unwrap_or(count);
+        let script = state.script(number);
+        script.claimed = true;
+        if script.name.is_empty() {
+            name.clone_into(&mut script.name);
+        }
+        number
     }
 
     /// Starts a run of the script, from its start: the host calls this before loading the script, each time. After
@@ -498,27 +568,47 @@ impl Debugger {
     /// it's a run again, with the doors' recorded answers used in their place, up to the statement to pause at (D205).
     pub fn begin_run(&self) {
         let mut state = self.state();
-        state.events = 0;
-        state.replayed = 0;
-        state.earliest = 0;
-        state.target = state.rewind_to.take();
-        let target = state.target.unwrap_or(u64::MAX);
-        state.breakpoint_events.retain(|event| *event < target);
+        for script in state.scripts.values_mut() {
+            script.claimed = false;
+            script.events = 0;
+            script.replayed = 0;
+            script.earliest = 0;
+            script.target = script.rewind_to.take();
+            let target = script.target.unwrap_or(u64::MAX);
+            script.breakpoint_events.retain(|event| *event < target);
+            script.after_finish = None;
+            if script.target.is_some() {
+                script.mode = Mode::Run;
+            }
+        }
         state.paused.clear();
         state.orders.clear();
         state.thread_modes.clear();
-        state.after_finish = None;
         state.references.clear();
-        if state.target.is_some() {
-            state.mode = Mode::Run;
-        }
+    }
+
+    /// trace: D205, D215. One script's top level runs again from its start, inside its load, up to the statement
+    /// stepping back asked for; the other scripts are left as they are.
+    pub(crate) fn begin_script_run(&self, script: u32) {
+        let mut state = self.state();
+        let own = state.script(script);
+        own.events = 0;
+        own.replayed = 0;
+        own.earliest = 0;
+        own.target = own.rewind_to.take();
+        let target = own.target.unwrap_or(u64::MAX);
+        own.breakpoint_events.retain(|event| *event < target);
+        own.mode = Mode::Run;
+        let thread = top_thread(script);
+        state.paused.retain(|paused| paused.thread != thread);
+        state.orders.retain(|(known, _)| *known != thread);
     }
 
     /// Whether the run just ended because the editor stepped back, so the host runs the script again from its start.
     #[must_use]
     pub fn wants_another_run(&self) -> bool {
         let state = self.state();
-        state.rewind_to.is_some() && !state.ended
+        state.scripts.values().any(|script| script.rewind_to.is_some()) && !state.ended
     }
 
     /// Whether the editor has disconnected.
@@ -549,55 +639,58 @@ impl Debugger {
 
     /// trace: D205. The host calls or resumes the script: going back stops after here, and the doors' answers are
     /// recorded from here. Gives the statement count and the record's place, to run again from.
-    pub(crate) fn host_acts(&self) -> (u64, usize) {
+    pub(crate) fn host_acts(&self, script: u32) -> (u64, usize) {
         let mut state = self.state();
-        state.earliest = state.events;
+        let script = state.script(script);
+        script.earliest = script.events;
         // trace: D217. Everything recorded is kept: the whole past can be looked at.
-        (state.events, state.replayed)
+        (script.events, script.replayed)
     }
 
     /// trace: D205. Runs again from the host's last call or resume, put back as it was, up to the statement stepping
     /// back asked for.
-    pub(crate) fn run_again_from(&self, events: u64, replayed: usize) {
+    pub(crate) fn run_again_from(&self, script: u32, events: u64, replayed: usize) {
         let mut state = self.state();
-        state.events = events;
-        state.replayed = replayed;
-        state.target = state.rewind_to.take();
-        let target = state.target.unwrap_or(u64::MAX);
-        state.breakpoint_events.retain(|event| *event < target);
-        state.mode = Mode::Run;
+        let script = state.script(script);
+        script.events = events;
+        script.replayed = replayed;
+        script.target = script.rewind_to.take();
+        let target = script.target.unwrap_or(u64::MAX);
+        script.breakpoint_events.retain(|event| *event < target);
+        script.mode = Mode::Run;
     }
 
-    /// The statement stepping back asked to go to, if it did.
-    pub(crate) fn rewinding_to(&self) -> Option<u64> {
-        self.state().rewind_to
+    /// The statement stepping back asked to go to in a script, if it did.
+    pub(crate) fn rewinding_to(&self, script: u32) -> Option<u64> {
+        self.state().script(script).rewind_to
     }
 
     /// A run of a task starts: the thread it's on, once it has one, and how it moves on.
-    pub(crate) fn enter(&self, thread: Option<u32>) {
+    pub(crate) fn enter(&self, script: u32, thread: Option<u32>) {
         let mut state = self.state();
         let kept = thread.and_then(|thread| {
             let at = state.thread_modes.iter().position(|(known, _)| *known == thread)?;
             Some(state.thread_modes.swap_remove(at).1)
         });
-        state.mode = match (kept, thread) {
+        let script = state.script(script);
+        script.mode = match (kept, thread) {
             (Some(mode), _) => mode,
-            (None, None) => state.after_finish.take().unwrap_or_default(),
+            (None, None) => script.after_finish.take().unwrap_or_default(),
             (None, Some(_)) => Mode::Run,
         };
     }
 
     /// A run of a task ended. A step still under way goes on where the thread next runs, or the host's next call
     /// when it finished.
-    pub(crate) fn left(&self, thread: Option<u32>, end: RunEnd) {
+    pub(crate) fn left(&self, script: u32, thread: Option<u32>, end: RunEnd) {
         let mut state = self.state();
-        let mode = std::mem::take(&mut state.mode);
+        let mode = std::mem::take(&mut state.script(script).mode);
         if mode == Mode::Run || end == RunEnd::Debugger {
             return;
         }
         match (end, thread) {
             (RunEnd::Door, Some(thread)) => state.thread_modes.push((thread, mode)),
-            _ => state.after_finish = Some(Mode::StepIn),
+            _ => state.script(script).after_finish = Some(Mode::StepIn),
         }
     }
 
@@ -605,16 +698,21 @@ impl Debugger {
     pub(crate) fn stopped(&self, thread: u32, procedure: &str) {
         let reason = {
             let mut state = self.state();
-            let name = format!("{}: {procedure}", state.name);
-            let event = state.events;
+            let script = state.script(script_of(thread));
+            let (name, event, reason) = (format!("{}: {procedure}", script.name), script.events, script.reason);
             state.paused.retain(|paused| paused.thread != thread);
             state.paused.push(Paused { thread, name, event });
-            state.reason
+            reason
         };
         self.event(
             "stopped",
             object([("reason", reason.into()), ("threadId", thread.into()), ("allThreadsStopped", false.into())]),
         );
+    }
+
+    /// Whether a thread is paused, so a request about it waits for its script to be polled rather than being refused.
+    pub(crate) fn is_paused(&self, thread: u32) -> bool {
+        self.state().paused.iter().any(|paused| paused.thread == thread)
     }
 
     /// What the editor told a paused thread, taken: it goes on in the mode the editor asked for. Once the editor has
@@ -679,12 +777,20 @@ impl Debugger {
 
     /// trace: D205. A door's answer: the recorded one, while running again up to an earlier statement, or the door's
     /// own, recorded.
-    fn door(&self, doors: &dyn DoorCaller, door: u32, bits: &[u64], values: &mut Vec<Value>) -> DoorAnswer {
+    fn door(
+        &self,
+        script: u32,
+        doors: &dyn DoorCaller,
+        door: u32,
+        bits: &[u64],
+        values: &mut Vec<Value>,
+    ) -> DoorAnswer {
         {
             let mut state = self.state();
-            if state.replayed < state.record.len() {
-                let answer = state.record.get(state.replayed).cloned().unwrap_or(DoorAnswer::Plain(0));
-                state.replayed += 1;
+            let script = state.script(script);
+            if script.replayed < script.record.len() {
+                let answer = script.record.get(script.replayed).cloned().unwrap_or(DoorAnswer::Plain(0));
+                script.replayed += 1;
                 values.clear();
                 return answer;
             }
@@ -695,14 +801,15 @@ impl Debugger {
         }
         let answer = doors.call_door(door, bits, values);
         let mut state = self.state();
-        state.record.push(answer.clone());
-        state.replayed = state.record.len();
+        let script = state.script(script);
+        script.record.push(answer.clone());
+        script.replayed = script.record.len();
         answer
     }
 
     /// A statement starts: whether the script pauses here. In the top level, the pause holds up the loading until the
     /// editor moves it on (D215); anywhere else, the task pauses and its host carries on (D203).
-    fn line(&self, view: &mut DebugView, loading: bool, reader: Reader) -> DebugAction {
+    fn line(&self, script: u32, view: &mut DebugView, loading: bool, reader: Reader) -> DebugAction {
         let Some(info) = view.compiled.debug.clone() else { return DebugAction::Continue };
         let Some(site) = info.sites.get(view.site as usize) else { return DebugAction::Continue };
         let depth = view.frames.len();
@@ -712,15 +819,17 @@ impl Debugger {
         }
         let reason = {
             let mut state = self.state();
-            state.events += 1;
             if state.ended {
+                state.script(script).events += 1;
                 return DebugAction::Continue;
             }
-            if let Some(target) = state.target {
-                if state.events < target {
+            let own = state.script(script);
+            own.events += 1;
+            if let Some(target) = own.target {
+                if own.events < target {
                     return DebugAction::Continue;
                 }
-                state.target = None;
+                own.target = None;
                 Some("step")
             } else {
                 None
@@ -738,13 +847,15 @@ impl Debugger {
                 state.pause_asked = false;
                 Some("pause")
             } else {
-                match state.mode {
+                let on_breakpoint = state.breakpoints_in(script).contains(&site.line);
+                let own = state.script(script);
+                match own.mode {
                     Mode::StepIn => Some("step"),
                     Mode::StepOver(at_most) if depth <= at_most => Some("step"),
                     Mode::StepOut(below) if depth < below => Some("step"),
-                    _ if state.breakpoints.contains(&site.line) => {
-                        let event = state.events;
-                        state.breakpoint_events.push(event);
+                    _ if on_breakpoint => {
+                        let event = own.events;
+                        own.breakpoint_events.push(event);
                         Some("breakpoint")
                     }
                     _ => None,
@@ -754,18 +865,20 @@ impl Debugger {
         let Some(reason) = reason else { return DebugAction::Continue };
         {
             let mut state = self.state();
-            state.reason = reason;
-            state.mode = Mode::Run;
+            let own = state.script(script);
+            own.reason = reason;
+            own.mode = Mode::Run;
         }
-        if loading { self.hold(view, reader) } else { DebugAction::Pause }
+        if loading { self.hold(script, view, reader) } else { DebugAction::Pause }
     }
 
     /// trace: D217. A statement starts in a quiet replay of the past: it stops at the statement wanted, or at the
     /// present's first, never holding anything up.
     fn replay_line(&self, stop: PastStop, present: u64, depth: usize) -> DebugAction {
         let mut state = self.state();
-        state.events += 1;
-        let events = state.events;
+        let own = state.script(0);
+        own.events += 1;
+        let events = own.events;
         let stops = events >= present
             || match stop {
                 PastStop::At(at) => events >= at,
@@ -783,7 +896,7 @@ impl Debugger {
             if let Some(quiet) = state.quiet.as_mut() {
                 quiet.stopped = true;
             }
-            state.reason = "step";
+            state.script(0).reason = "step";
             DebugAction::Pause
         } else {
             DebugAction::Continue
@@ -792,31 +905,42 @@ impl Debugger {
 
     /// trace: D215. The top level is paused, holding up the loading: the editor looks at it, changes `mut` names, and
     /// moves it on.
-    fn hold(&self, view: &mut DebugView, reader: Reader) -> DebugAction {
+    fn hold(&self, script: u32, view: &mut DebugView, reader: Reader) -> DebugAction {
+        let thread = top_thread(script);
         let reason = {
             let mut state = self.state();
-            let (name, event) = (state.name.clone(), state.events);
-            state.paused.retain(|paused| paused.thread != TOP_LEVEL);
-            state.paused.push(Paused { thread: TOP_LEVEL, name, event });
-            state.reason
+            let own = state.script(script);
+            let (name, event, reason) = (own.name.clone(), own.events, own.reason);
+            state.paused.retain(|paused| paused.thread != thread);
+            state.paused.push(Paused { thread, name, event });
+            reason
         };
         self.event(
             "stopped",
-            object([("reason", reason.into()), ("threadId", TOP_LEVEL.into()), ("allThreadsStopped", true.into())]),
+            object([("reason", reason.into()), ("threadId", thread.into()), ("allThreadsStopped", true.into())]),
         );
-        loop {
-            let Some(request) = self.receive() else { return DebugAction::Continue };
-            self.answer(&request, Some(PausedThread { thread: TOP_LEVEL, view, reader }));
-            match self.order(TOP_LEVEL) {
+        // Requests about other scripts' paused threads wait for their own scripts, after the hold.
+        let mut theirs = Vec::new();
+        let action = loop {
+            let Some(request) = self.receive() else { break DebugAction::Continue };
+            let about = self.thread_of(&request);
+            if about.is_some_and(|about| about != thread && self.is_paused(about)) {
+                theirs.push(request);
+                continue;
+            }
+            self.answer(&request, Some(PausedThread { thread, view, reader }));
+            match self.order(thread) {
                 Some(Order::Go) => {
-                    self.enter(Some(TOP_LEVEL));
-                    return DebugAction::Continue;
+                    self.enter(script, Some(thread));
+                    break DebugAction::Continue;
                 }
-                Some(Order::Rewind) => return DebugAction::Rewind,
+                Some(Order::Rewind) => break DebugAction::Rewind,
                 // The top level, while it loads, is always within the present.
                 Some(Order::Past(_) | Order::PastStep(_) | Order::Present) | None => {}
             }
-        }
+        };
+        self.put_back(theirs);
+        action
     }
 
     /// Answers one request from the editor, with the paused thread it's about when there is one.
@@ -856,6 +980,7 @@ impl Debugger {
             _ => {}
         }
         let wanted = self.thread_of(request).unwrap_or(TOP_LEVEL);
+        let script = script_of(wanted);
         let Some(PausedThread { thread, view, reader }) = paused.filter(|paused| paused.thread == wanted) else {
             return self.refuse(request, &format!("`{command}` needs the script paused"));
         };
@@ -865,8 +990,9 @@ impl Debugger {
         match command {
             "stackTrace" => {
                 let (name, path) = {
-                    let state = self.state();
-                    (state.name.clone(), state.path.clone())
+                    let mut state = self.state();
+                    let own = state.script(script);
+                    (own.name.clone(), own.path.clone())
                 };
                 let source = match path {
                     Some(path) => object([("name", name.into()), ("path", path.into())]),
@@ -1008,9 +1134,11 @@ impl Debugger {
     /// host's last call or resume, unless the host runs the script again from its start.
     fn step_back(&self, request: &Json, thread: u32) {
         let mut state = self.state();
+        let script = script_of(thread);
         let in_past = state.past.filter(|(known, _)| *known == thread).map(|(_, event)| event);
+        let events = state.script(script).events;
         let now = in_past.unwrap_or_else(|| {
-            state.paused.iter().find(|paused| paused.thread == thread).map_or(state.events, |paused| paused.event)
+            state.paused.iter().find(|paused| paused.thread == thread).map_or(events, |paused| paused.event)
         });
         if now <= 1 {
             drop(state);
@@ -1019,14 +1147,15 @@ impl Debugger {
         let to = if request.get("command").text() == Some("stepBack") {
             now - 1
         } else {
-            state.breakpoint_events.iter().copied().filter(|event| *event < now).max().unwrap_or(1)
+            state.script(script).breakpoint_events.iter().copied().filter(|event| *event < now).max().unwrap_or(1)
         };
         state.thread_modes.retain(|(known, _)| *known != thread);
         state.orders.retain(|(known, _)| *known != thread);
         // trace: D205, D217. Within the host's last call or resume, the script goes back and can go on from there;
         // before it, in a game, the past is only looked at. A host that runs the whole script again reaches anywhere.
-        if in_past.is_none() && (state.runs_again || to > state.earliest) {
-            state.rewind_to = Some(to);
+        let earliest = state.script(script).earliest;
+        if in_past.is_none() && (state.runs_again || to > earliest) {
+            state.script(script).rewind_to = Some(to);
             state.orders.push((thread, Order::Rewind));
         } else {
             state.orders.push((thread, Order::Past(to)));
@@ -1042,10 +1171,17 @@ impl Debugger {
         state.orders.push((thread, order));
     }
 
+    /// Each script's top level, and every task paused: the threads an editor shows (D51).
     fn threads(&self) -> Json {
         let state = self.state();
-        let mut threads = vec![object([("id", TOP_LEVEL.into()), ("name", state.name.clone().into())])];
-        for paused in state.paused.iter().filter(|paused| paused.thread != TOP_LEVEL) {
+        let mut threads = Vec::new();
+        for (number, script) in &state.scripts {
+            threads.push(object([("id", top_thread(*number).into()), ("name", script.name.clone().into())]));
+        }
+        if threads.is_empty() {
+            threads.push(object([("id", TOP_LEVEL.into()), ("name", "script".into())]));
+        }
+        for paused in state.paused.iter().filter(|paused| (paused.thread - 1) % STRIDE != 0) {
             threads.push(object([("id", paused.thread.into()), ("name", paused.name.clone().into())]));
         }
         object([("threads", Json::List(threads))])
@@ -1060,7 +1196,19 @@ impl Debugger {
             .collect();
         let verified: Vec<Json> =
             lines.iter().map(|line| object([("verified", true.into()), ("line", (*line).into())])).collect();
-        self.state().breakpoints = lines;
+        // Kept by the file the editor set them in; a script whose file is that path takes it as its own.
+        let file = request.at(&["arguments", "source", "path"]).text().map(str::to_owned);
+        let mut state = self.state();
+        state.breakpoints.retain(|(known, _)| *known != file);
+        state.breakpoints.push((file.clone(), lines));
+        if let Some(file) = file {
+            for script in state.scripts.values_mut() {
+                if script.path.is_none() && same_file(&file, &script.name, None) {
+                    script.path = Some(file.clone());
+                }
+            }
+        }
+        drop(state);
         self.respond(request, object([("breakpoints", Json::List(verified))]));
     }
 
@@ -1284,14 +1432,16 @@ pub(crate) struct DebugCaller<'a> {
     /// The script's top level is running, while it loads (D215).
     pub loading: bool,
     pub reader: Reader<'a>,
+    /// The script's number in its debugger.
+    pub script: u32,
 }
 
 impl DoorCaller for DebugCaller<'_> {
     fn call_door(&self, door: u32, bits: &[u64], values: &mut Vec<Value>) -> DoorAnswer {
-        self.debugger.door(self.doors, door, bits, values)
+        self.debugger.door(self.script, self.doors, door, bits, values)
     }
 
     fn debug_line(&self, view: &mut DebugView) -> DebugAction {
-        self.debugger.line(view, self.loading, self.reader)
+        self.debugger.line(self.script, view, self.loading, self.reader)
     }
 }

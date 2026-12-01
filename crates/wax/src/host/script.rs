@@ -197,6 +197,8 @@ pub struct Script {
     past: Option<Box<Script>>,
     /// A quiet replay's top level, stopped in the past while it loaded, with its debug site (D217).
     top_pause: Option<(Task, u32)>,
+    /// The script's number in its debugger, which follows every script its host loads for it (D202).
+    debug_id: u32,
 }
 
 /// trace: D217. One thing a host did to a script, kept while debugging to replay its past exactly (D50).
@@ -358,12 +360,13 @@ pub(crate) fn read_debug_value(
     }
 }
 
-/// A task's DAP thread, for the debugger: the top level is 1 (D203).
-fn thread_of(task: TaskId) -> u32 {
-    task.index.saturating_add(2)
-}
-
 impl Script {
+    /// A task's DAP thread, for the debugger: the script's top level is its first, and each task its place plus 2
+    /// (D203).
+    fn thread_of(&self, task: TaskId) -> u32 {
+        crate::debug::top_thread(self.debug_id).saturating_add(task.index).saturating_add(1)
+    }
+
     /// Loads a script: reads it, checks it, compiles it, and runs its top level once (D4, D17, D48).
     ///
     /// `name` is the file's name, as `goblin.wax`, for messages. The script gets these doors and limits, and
@@ -470,6 +473,7 @@ impl Script {
             actions: Vec::new(),
             past: None,
             top_pause: None,
+            debug_id: 0,
         };
         script.start()?;
         Ok(script)
@@ -528,6 +532,7 @@ impl Script {
             actions: Vec::new(),
             past: None,
             top_pause: None,
+            debug_id: debugger.add_script(name),
         };
         script.start()?;
         Ok(script)
@@ -598,15 +603,16 @@ impl Script {
         loop {
             match self.start_once() {
                 Err(Error::Stopped(_))
-                    if self
-                        .debugger
-                        .as_ref()
-                        .is_some_and(|debugger| debugger.wants_another_run() && self.stopped_by_rewinding()) =>
+                    if self.debugger.as_ref().is_some_and(|debugger| {
+                        debugger.rewinding_to(self.debug_id).is_some()
+                            && !debugger.ended()
+                            && self.stopped_by_rewinding()
+                    }) =>
                 {
                     self.stopped = None;
                     self.machine = Machine { heap: Heap::new(self.limits.memory), ..Machine::default() };
                     if let Some(debugger) = &self.debugger {
-                        debugger.begin_run();
+                        debugger.begin_script_run(self.debug_id);
                     }
                 }
                 ended => return ended,
@@ -644,11 +650,11 @@ impl Script {
             return Err(self.stop(Stop::from(error), 0));
         }
         if let Some(debugger) = &self.debugger {
-            debugger.enter(Some(crate::debug::TOP_LEVEL));
+            debugger.enter(self.debug_id, Some(crate::debug::top_thread(self.debug_id)));
         }
         let outcome = self.run(&mut task, self.limits.steps, true);
         if let Some(debugger) = &self.debugger {
-            debugger.left(None, crate::debug::RunEnd::Finished);
+            debugger.left(self.debug_id, None, crate::debug::RunEnd::Finished);
         }
         match outcome {
             Ok(Outcome::Finished) => {
@@ -678,11 +684,13 @@ impl Script {
         // The script's text is read only when the debugger works out a new value (D204).
         let reader =
             |written: &str, type_text: &str| read_debug_value(source.as_str(), doors, limits, written, type_text);
+        let script = self.debug_id;
         let debugging = self.debugger.as_ref().map(|debugger| crate::debug::DebugCaller {
             doors,
             debugger,
             loading,
             reader: &reader,
+            script,
         });
         let caller: &dyn crate::vm::machine::DoorCaller = match &debugging {
             Some(debugging) => debugging,
@@ -952,7 +960,7 @@ impl Script {
     #[inline(never)]
     fn keep_for_stepping_back(&mut self, running: &Running) {
         if let Some(debugger) = self.debugger.as_ref().filter(|debugger| !debugger.is_quiet()) {
-            let (events, replayed) = debugger.host_acts();
+            let (events, replayed) = debugger.host_acts(self.debug_id);
             self.snapshot =
                 Some(Box::new(Snapshot { machine: self.machine.clone(), running: running.clone(), events, replayed }));
         }
@@ -963,7 +971,7 @@ impl Script {
     #[inline(never)]
     fn debug_enter(&self, reuse: Option<TaskId>) {
         if let Some(debugger) = &self.debugger {
-            debugger.enter(reuse.map(thread_of));
+            debugger.enter(self.debug_id, reuse.map(|task| self.thread_of(task)));
         }
     }
 
@@ -977,7 +985,7 @@ impl Script {
                 Ok(Outcome::DebugPaused { .. }) => crate::debug::RunEnd::Debugger,
                 _ => crate::debug::RunEnd::Finished,
             };
-            debugger.left(reuse.map(thread_of), end);
+            debugger.left(self.debug_id, reuse.map(|task| self.thread_of(task)), end);
         }
     }
 
@@ -1013,7 +1021,7 @@ impl Script {
                 if let (Some(debugger), Some(procedure)) =
                     (&self.debugger, self.compiled.procedures.get(procedure_index))
                 {
-                    debugger.stopped(thread_of(id), &procedure.name);
+                    debugger.stopped(self.thread_of(id), &procedure.name);
                 }
                 Ok(Called::Paused(id))
             }
@@ -1204,7 +1212,7 @@ impl Script {
         if running.debug.is_some()
             && let Some(debugger) = &self.debugger
         {
-            debugger.dropped(thread_of(task));
+            debugger.dropped(self.thread_of(task));
         }
         Ok(())
     }
@@ -1259,7 +1267,7 @@ impl Script {
             }
         }
         self.answer_editor(&debugger);
-        match debugger.order(thread_of(task)) {
+        match debugger.order(self.thread_of(task)) {
             None => Ok(Called::Paused(task)),
             Some(crate::debug::Order::Go) => {
                 self.past = None;
@@ -1305,8 +1313,8 @@ impl Script {
     /// with everything the host did and every door's recorded answer, run quietly to `stop`. Reaching the present
     /// comes back to it. Nothing in the replay reaches the game.
     fn look_back(&mut self, task: TaskId, debugger: &crate::debug::Debugger, stop: crate::debug::PastStop) {
-        let thread = thread_of(task);
-        let quiet = crate::debug::Debugger::quiet(debugger, stop);
+        let thread = self.thread_of(task);
+        let quiet = crate::debug::Debugger::quiet(debugger, self.debug_id, stop);
         quiet.begin_run();
         let replay = Script::load_for_debugger(&self.name, self.source.as_str(), &self.doors, self.limits, &quiet);
         let Ok(mut replay) = replay else { return self.come_back(task, debugger) };
@@ -1325,7 +1333,7 @@ impl Script {
             }
         }
         match quiet.stopped_at() {
-            Some(at) if at < quiet.present_starts() => {
+            Some(at) if at < quiet.present_starts(0) => {
                 self.past = Some(Box::new(replay));
                 debugger.set_past(thread, Some(at));
                 debugger.stopped_again(thread, "step", "the past, before the game's last call: look-only (D217)");
@@ -1336,7 +1344,7 @@ impl Script {
 
     /// trace: D217. Back from the past to where the thread is paused.
     fn come_back(&mut self, task: TaskId, debugger: &crate::debug::Debugger) {
-        let thread = thread_of(task);
+        let thread = self.thread_of(task);
         self.past = None;
         debugger.set_past(thread, None);
         debugger.stopped_again(thread, "step", "back in the present");
@@ -1372,7 +1380,7 @@ impl Script {
     /// and runs that again, quietly, up to the statement, where it pauses. Further back, for a host that runs the
     /// script again from its start, the script stops, and [`crate::debug::Debugger::wants_another_run`] says so.
     fn rewind(&mut self, task: TaskId, debugger: &crate::debug::Debugger) -> Result<Called<Value>, Error> {
-        let within = match (&self.snapshot, debugger.rewinding_to()) {
+        let within = match (&self.snapshot, debugger.rewinding_to(self.debug_id)) {
             (Some(snapshot), Some(to)) => to > snapshot.events,
             _ => false,
         };
@@ -1383,21 +1391,31 @@ impl Script {
         drop(running);
         self.machine = snapshot.machine.clone();
         let again = snapshot.running.clone();
-        debugger.run_again_from(snapshot.events, snapshot.replayed);
+        debugger.run_again_from(self.debug_id, snapshot.events, snapshot.replayed);
         self.drive(again, Some(task), self.limits.steps)
     }
 
     /// Answers every request the editor has sent, each about the paused task it names.
     fn answer_editor(&mut self, debugger: &crate::debug::Debugger) {
+        let mut theirs = Vec::new();
         for request in debugger.requests() {
             let thread = debugger.thread_of(&request);
+            // trace: D202. A request about another script's paused task waits for that script to be polled.
+            if let Some(about) = thread
+                && crate::debug::script_of(about) != self.debug_id
+                && debugger.is_paused(about)
+            {
+                theirs.push(request);
+                continue;
+            }
             if let Some(thread) = thread.filter(|thread| debugger.in_past(*thread))
                 && let Some(past) = self.past.as_mut()
             {
                 past.answer_from_past(&request, thread, debugger);
                 continue;
             }
-            let task = thread.and_then(|thread| thread.checked_sub(2)).map(|index| index as usize);
+            let first = crate::debug::top_thread(self.debug_id).saturating_add(1);
+            let task = thread.and_then(|thread| thread.checked_sub(first)).map(|index| index as usize);
             let Script { tasks, machine, compiled, source, doors, limits, .. } = self;
             let (source, doors, limits) = (source.as_str(), &*doors, *limits);
             let reader = |written: &str, type_text: &str| read_debug_value(source, doors, limits, written, type_text);
@@ -1423,6 +1441,7 @@ impl Script {
                 _ => debugger.answer(&request, None),
             }
         }
+        debugger.put_back(theirs);
     }
 
     fn check_result<R: FromWax>(&self, procedure: usize) -> Result<(), Error> {

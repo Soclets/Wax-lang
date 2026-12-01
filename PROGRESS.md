@@ -910,10 +910,22 @@ debugger following a game's many scripts; (6) Tankun tries it; one message to th
   reading's `CursorPlace::call`, and its labels and `///` note), and finding a name in every `.wax` script of the
   workspace (`workspace/symbol`, `.d.wax` aside, an open one as the editor holds it). Six tests through LSP.
 
+- [x] **C62. One debugger follows a game's many scripts** (D202, D203). The debugger's state is split: what's each
+  script's (`ScriptState`: name, file, statement count, record of door answers, stepping, stepping back) is kept by
+  the script's number, which `load_for_debugger` gets from `Debugger::add_script` (the first not loaded since
+  `begin_run`, so a host that loads its scripts again in the same order finds the same numbers). Threads are numbered
+  by script: script `n`'s top level is `n * 1024 + 1`, its tasks after it (script 0's are 1, 2, … as before).
+  Breakpoints are kept by the file the editor set them in and matched to a script by its path, or a path ending in its
+  name; a request about another script's paused task waits for that script to be polled (`answer_editor`, `hold`).
+  Stepping back inside one script's top level runs only that one again (`begin_script_run`). Test:
+  `d202_one_debugger_follows_a_games_many_scripts`, two scripts with breakpoints in their own files, paused and gone
+  on apart.
+
 **D218 and D219** (generics over units, `?U`; `any.type`, `any.unit`) are held for a later job
 (`design/held-for-the-building-session.md`); `d218_unit_generics`, `d219_type_and_unit_parameters`, and
 `d161_generic_procedures` and `d166_number_requirement`, which now write `any.type`, fail until then, and with them the
-unit test that every test script passes checking.
+unit test that every test script passes checking; `d221_measuring_a_filled_in_unit` came since, from the same
+family.
 
 ## Questions for the design session
 
