@@ -6870,3 +6870,23 @@ How the host's side is written in Rust and in C is the building session's to cho
 
 **Tankun's words.** On a host calling a script's methods and generic procedures, asked "Go with that?", the owner
 chose: "Y"
+
+## D227. A unit never changes which number types mix: an `Int` with a unit goes into a `Float` only written out
+
+2026-12-01.
+
+**Chosen.** A number with a unit follows the same rule as one without (D116, Unio D162): it becomes a bigger type by
+itself only where it always fits exactly, so `Int[unit: secs]` goes into `Decimal[unit: secs]` by itself, and into
+`Float[unit: secs]` only written out, as `2.0 secs` or `be.Float(…)`. So `wait(2 secs)`, where `wait` takes
+`Float[unit: secs]`, is refused, with `wait(2.0 secs)` as the fix. D120's converting by itself when exact stays about
+units of one group, as `ms` into `secs`, not about number types.
+
+**Weighed.**
+- An `Int` with a unit going into a `Float` with one by itself whenever exact, which the design session recommended
+  when first asked. `Int` and `Float` mix quietly nowhere else, and a unit would make one exception.
+
+**Why this won.** One rule says which number types mix, with a unit or without.
+
+**Tankun's words.** On an `Int` with a unit where a `Float` with one is wanted, Tankun: "Is that consistent?", then,
+asked "A unit never changes which number types mix, and D120's "when exact" stays about converting between units, like
+`ms` to `secs`.", the owner chose: "Y"

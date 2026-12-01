@@ -21,6 +21,7 @@ message once the open questions are settled. Removed once sent.
   test `d225_mut_parameters`.
 - D226: a host calling a method by its type and name, and a generic procedure, with `mut` values given back. No
   test in `tests/`, which only run scripts; it's for the host's own tests.
+- D227: an `Int` with a unit goes into a `Float` with one only written out.
 
 ## Since the commit checker (2026-11-30)
 
@@ -82,7 +83,6 @@ All of these were in `design/wax-rename-prompt.md`, pasted by Tankun and built o
 
 
 
-- A `Whole` with a unit into a `Float` with a unit of its group (asked; recommended yes, whenever exact).
 - Unit maths with no written form, as `px * px`, and maths on points beyond adding a span.
 - `clamp` with `low:` above `high:`.
 - `///` on a name made inside a block.

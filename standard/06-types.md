@@ -18,7 +18,8 @@ examples in Wax's syntax (README).
 - **A number never starts with a leading zero,** as `007`; `0` itself and `0.5` are fine (D93).
 - **A number with a point is a `Float`, and one without is an `Int`** (Unio D180), so a worked-out type is never in
   doubt for a literal: `speed: _ = 2.0` makes a `Float`.
-- **`Int` and `Float` don't mix quietly:** `be.Float(lives) * speed` (Unio D162).
+- **`Int` and `Float` don't mix quietly:** `be.Float(lives) * speed` (Unio D162), with a unit or without, so
+  `wait(2 secs)` is refused where `wait` takes `Float[unit: secs]`, with `wait(2.0 secs)` as the fix (D227).
 - **An `Int` becomes a `HugeInt` by itself,** since it always fits exactly, as in `cookies + clicks`; a `HugeInt`
   becomes an `Int` only through `be.Int`, failing with `too_big` when it doesn't fit, and a `HugeInt` and a
   `Float` don't mix quietly (D115). A number written too big for an `Int` is a `HugeInt` where one is wanted, and
