@@ -6636,3 +6636,30 @@ takes.
 
 **Tankun's words.** "Wait a fucking minute, is bare meaning any consistent?", "Not what I meant, look at the others",
 then, asked "Go with `any.type` and `any.unit`, with bare refused?", the owner chose: "Y"
+
+## D220. A unit to be filled in is a span; `?U.point` is its point
+
+2026-12-01.
+
+**Chosen.** A unit to be filled in (D218) always stands for a span, an amount, as a unit with nothing on it does
+(D121). A point is written by narrowing it, `?U.point`, "a point kind of `?U`", as D121 writes `px.point`:
+
+```
+proc midpoint<?Dist: distance>[a: Float[unit: ?Dist.point], b: Float[unit: ?Dist.point]] -> Float[unit: ?Dist.point]
+    return a + (b - a) / 2.0
+end
+```
+
+Inside, D121's rules are checked once, in the body: `b - a` is a point minus a point, a span, and `a + …` a point
+plus a span, a point. A point passed where a plain `?U` is asked for is refused at the call, as a point is wherever a
+span is wanted (D121).
+
+**Weighed.**
+- Letting a point fill in `?U`. A body adding two `?U` values would be fine for spans and wrong for points, so it
+  couldn't be checked once, in the body.
+
+**Why this won.** It's D121's own rule, applied to a unit filled in later, and code that never writes `.point` never
+meets a point.
+
+**Tankun's words.** "Ah, okay. Now, why the fuck are you not moving to the next Q?", "Is that consistent?", then,
+asked "The one thing it rules out is a caller passing a point where a plain `?U` is asked for.", the owner chose: "Y"

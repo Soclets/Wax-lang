@@ -99,8 +99,10 @@ end
   included: `proc speed<?U: any.unit>[moved: Float[unit: ?U], took: Float[unit: secs]] -> Float[unit: ?U per secs]`
   (D218, D219). `any.unit` takes any unit, and a group's name, as `<?U: time>`, takes only that group's units (D219).
 
-**Not decided:** a point unit filling in a unit to be filled in, and measuring one with
-`in`; generic records and `one_of`s; how generics are compiled.
+- **A unit to be filled in is a span;** its point is `?U.point`, as `Float[unit: ?Dist.point]` (D220, D121).
+
+**Not decided:** measuring a value whose unit is to be filled in with `in`; generic records and `one_of`s; how
+generics are compiled.
 
 **Not decided:** parameter words for reading, changing or taking over (Unio D130).
 A procedure's failures: chapter 7.
