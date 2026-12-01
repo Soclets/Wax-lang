@@ -4920,6 +4920,8 @@ separately.
 declare its type parameters as `?` plus a capitalised name in `< >` after its name, as `largest<?Item>`, with calls
 never writing the type?", the owner chose: "yea"
 
+(Changed by D219: a type parameter says what it takes, as `<?Item: any.type>`; a bare one is refused.)
+
 ## D162. They're called variables: mutable with `mut`, immutable without
 
 2026-11-26.
@@ -5100,6 +5102,8 @@ call.
 which a generic can ask for, alongside built-ins starting with `Number`?", the owner chose: "yea"
 
 (Changed by D218: generics over units are written with a unit to be filled in, `?U`.)
+
+(Changed by D219: no requirement is written `any.type`; a bare type parameter is refused.)
 
 ## D167. A type meets a requirement only by saying so: `meets [ … ]` as its first line
 
@@ -6599,3 +6603,36 @@ are full of: speed, spin and damage per second.
 
 **Tankun's words.** "Do we have unit generics yet", "y", then, asked "Go with `?U` in the `unit:` slot?", the owner
 chose: "Y"
+
+(Changed by D219: written `<?U: any.unit>`, or a group's name to take only its units.)
+
+## D219. A type or unit to be filled in says what it takes: `any.type`, `any.unit`, a requirement or a group
+
+2026-12-01.
+
+**Chosen.** Every parameter in a generic's `< >` says after `:` what it takes, and a bare one is refused, with the fix
+named:
+- **`<?Item: any.type>`** takes any type, as a bare `<?Item>` did (D161, D166), and Cyborg writes (Cyborg D239).
+- **`<?Item: Number>`**, or a script's own requirement (D168), takes the types that meet it, as before.
+- **`<?U: any.unit>`** takes any unit (D218).
+- **`<?U: time>`**, a unit group's name, takes only that group's units, so `cooldown(2.0 secs, 0.5 secs)` passes and
+  `cooldown(2.0 px, 1.0 px)` is refused at the call.
+
+```
+proc first<?Item: any.type>[items: List<?Item>] -> Maybe<?Item>
+proc biggest<?U: any.unit>[a: Float[unit: ?U], b: Float[unit: ?U]] -> Float[unit: ?U]
+proc cooldown<?U: time>[left: Float[unit: ?U], dt: Float[unit: ?U]] -> Float[unit: ?U]
+```
+
+It also says up front whether a parameter stands for a type or a unit.
+
+**Weighed.**
+- A bare parameter taking anything, as D166 had it, "Seal leaves out what goes without saying (D2)". D209 overturned
+  that lightness, and Wax refuses bare forms elsewhere: a bare type on a new name (D209), a bare `::` (D179) and a bare
+  `be.Decimal` on a `Float` (D178).
+
+**Why this won.** Nothing left bare stands for something, as D209 has it, and a reader sees at once what a generic
+takes.
+
+**Tankun's words.** "Wait a fucking minute, is bare meaning any consistent?", "Not what I meant, look at the others",
+then, asked "Go with `any.type` and `any.unit`, with bare refused?", the owner chose: "Y"

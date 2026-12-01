@@ -43,7 +43,7 @@ A procedure can work on any type, written as a type parameter in `< >` right aft
 name, as `?Item`, marking a type that's filled in by each call (D161, from Cyborg D234 and D239):
 
 ```
-proc first<?Item>[items: List<?Item>] -> Maybe<?Item>
+proc first<?Item: any.type>[items: List<?Item>] -> Maybe<?Item>
     for_each item in items
         return Maybe.some[value: item]
     end
@@ -59,8 +59,9 @@ name: _ = first(["Ann", "Bo"])       // ?Item is Text
 - **A call never writes the type:** it's worked out from the arguments, or from where the result goes, and refused
   where nothing says it.
 
-- **A type parameter with no requirement takes any type,** and inside, its values can only be stored, passed on,
-  returned, compared with `eq` and `not_eq`, and shown in braces (D166).
+- **Every type parameter says what it takes after `:`,** and a bare one is refused (D219). `any.type` takes any type,
+  and inside, its values can only be stored, passed on, returned, compared with `eq` and `not_eq`, and shown in braces
+  (D166, D219).
 - **A requirement after `:` says what the type must be able to do,** and lets the body do it: `<?Item: Number>` allows
   maths and ordering on `?Item` (D166). Each call is checked: a type that doesn't meet it is refused at the call.
 
@@ -95,9 +96,10 @@ end
   accident.
 
 - **A procedure can be generic over a unit,** with a unit to be filled in, `?U`, in a type's `unit:` slot, rates
-  included: `proc speed<?U>[moved: Float[unit: ?U], took: Float[unit: secs]] -> Float[unit: ?U per secs]` (D218).
+  included: `proc speed<?U: any.unit>[moved: Float[unit: ?U], took: Float[unit: secs]] -> Float[unit: ?U per secs]`
+  (D218, D219). `any.unit` takes any unit, and a group's name, as `<?U: time>`, takes only that group's units (D219).
 
-**Not decided:** limiting a unit to be filled in to one group, a point unit filling one in, and measuring one with
+**Not decided:** a point unit filling in a unit to be filled in, and measuring one with
 `in`; generic records and `one_of`s; how generics are compiled.
 
 **Not decided:** parameter words for reading, changing or taking over (Unio D130).

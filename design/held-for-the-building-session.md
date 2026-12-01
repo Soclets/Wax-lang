@@ -7,6 +7,9 @@ message once the open questions are settled. Removed once sent.
 
 - D218: generics over units, `?U` in a type's `unit:` slot, with the new test `d218_unit_generics` failing until
   it's built.
+- D219: a bare `<?Item>` is refused; `any.type`, `any.unit`, a requirement, or a unit group as `<?U: time>`.
+  `d161_generic_procedures` and `d166_number_requirement` now write `any.type`, so they fail until it's built (with
+  `: any.type` taken out they give their expected output), and there's a new test, `d219_type_and_unit_parameters`.
 
 ## Since the commit checker (2026-11-30)
 
