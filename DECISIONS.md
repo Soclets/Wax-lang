@@ -6663,3 +6663,33 @@ meets a point.
 
 **Tankun's words.** "Ah, okay. Now, why the fuck are you not moving to the next Q?", "Is that consistent?", then,
 asked "The one thing it rules out is a caller passing a point where a plain `?U` is asked for.", the owner chose: "Y"
+
+## D221. A value whose unit is filled in is measured `to ?U`, or to a unit of the group `?U` is limited to
+
+2026-12-01.
+
+**Chosen.** Inside a generic over units (D218), measuring (D122, written `to` by D148) works so:
+- **`value to ?U`** gives the plain number in whatever unit the call filled in: `amount to ?U` is `30.0` for
+  `30.0 px`, and `3.0` for `3.0 tiles`.
+- **`value to secs`, a named unit, is allowed only where `?U` is limited to that unit's group** (D219), as
+  `<?U: time>` can measure to `secs`. Under `<?U: any.unit>` it's refused, since `?U` might be pixels: D122's own
+  rule, that only a unit of the value's group measures it, checked once, in the body.
+
+```
+proc show_wait<?U: time>[left: Float[unit: ?U]]
+    show_msg("{left to secs} seconds left")
+end
+```
+
+`show_wait(1500.0 ms)` shows "1.5 seconds left".
+
+**Weighed.**
+- Measuring only to `?U`. A procedure limited to time couldn't show its value in seconds.
+- Measuring to any named unit, refused at a call whose `?U` is of another group. The body couldn't be checked once.
+
+**Why this won.** A generic can always read its own value's number, and can read it in a named unit exactly when its
+limit guarantees the group, so nothing is left to a call to refuse.
+
+**Tankun's words.** On measuring, which the design session wrote with `in` before seeing that D148 had renamed it
+`to`, asked "That's D122's own rule, "only a unit of the value's own group measures it", checked once in the body.",
+the owner chose: "Y"

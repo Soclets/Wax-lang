@@ -101,8 +101,10 @@ end
 
 - **A unit to be filled in is a span;** its point is `?U.point`, as `Float[unit: ?Dist.point]` (D220, D121).
 
-**Not decided:** measuring a value whose unit is to be filled in with `in`; generic records and `one_of`s; how
-generics are compiled.
+- **A value whose unit is filled in is measured `to ?U`,** or to a named unit where `?U` is limited to that unit's
+  group, as `<?U: time>` measuring `to secs` (D221, D148).
+
+**Not decided:** generic records and `one_of`s; how generics are compiled.
 
 **Not decided:** parameter words for reading, changing or taking over (Unio D130).
 A procedure's failures: chapter 7.
