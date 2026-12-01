@@ -220,6 +220,8 @@ pub(crate) struct Checker<'a> {
     cursor: Option<cursor::CursorPlace>,
     /// The labels a call still has to give, when the cursor starts one of its arguments (D41, D194).
     cursor_labels: Option<Vec<String>>,
+    /// The call whose argument the cursor is, and which parameter it is (D194).
+    cursor_call: Option<(String, usize)>,
 }
 
 /// Checks a script against the doors its host opened.
@@ -308,6 +310,7 @@ pub fn inspect(
         requirement_methods: Vec::new(),
         cursor: None,
         cursor_labels: None,
+        cursor_call: None,
     };
     checker.run(script);
     // The tables are emptied and kept for the next script this thread checks, when they're not too big to keep.
@@ -322,6 +325,7 @@ pub fn inspect(
             kind: cursor::CursorKind::Words(words),
             wanted: None,
             names: Vec::new(),
+            call: None,
         })
     });
     Inspection { messages: checker.messages, program: checker.program, cursor }

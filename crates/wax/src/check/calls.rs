@@ -466,16 +466,17 @@ impl<'a> Checker<'a> {
 
     /// Matches a call's arguments to parameters by position and label (D41, D42, Unio D24). Gives, for each
     /// parameter, which argument fills it, or nothing where a default does.
-    pub(super) fn bind_arguments<L: Labels + ?Sized>(
+    /// trace: D194, D41. When the editor's cursor is one of a call's arguments: the labels not given yet, where an
+    /// argument starts, and the call and the parameter the cursor is, for signature help.
+    fn note_cursor_in_call<L: Labels + ?Sized>(
         &mut self,
         name: &str,
-        (labels, any_order): (&L, bool),
-        has_default: &[bool],
+        labels: &L,
         arguments: &[syntax::Entry<'a>],
-        place: Place,
-    ) -> Option<Bound> {
-        // trace: D194, D41. The editor's cursor where an argument starts: the labels not given yet.
-        if arguments.iter().any(|entry| entry.label.is_none() && Self::is_cursor(&entry.value)) {
+        bound: &Bound,
+    ) {
+        let Some(at) = arguments.iter().position(|entry| Self::is_cursor(&entry.value)) else { return };
+        if arguments.get(at).is_some_and(|entry| entry.label.is_none()) {
             let given: Vec<&str> =
                 arguments.iter().filter_map(|entry| entry.label.as_ref().map(|label| label.text)).collect();
             self.cursor_labels = Some(
@@ -486,6 +487,22 @@ impl<'a> Checker<'a> {
                     .collect(),
             );
         }
+        let parameter = bound
+            .iter()
+            .position(|slot| *slot == Some(at))
+            .or_else(|| (0..labels.count()).find(|&parameter| bound.get(parameter).is_some_and(Option::is_none)))
+            .unwrap_or(0);
+        self.cursor_call = Some((name.to_owned(), parameter));
+    }
+
+    pub(super) fn bind_arguments<L: Labels + ?Sized>(
+        &mut self,
+        name: &str,
+        (labels, any_order): (&L, bool),
+        has_default: &[bool],
+        arguments: &[syntax::Entry<'a>],
+        place: Place,
+    ) -> Option<Bound> {
         let mut out_of_order = false;
         let mut bound = Bound::empty(labels.count());
         let mut last: Option<usize> = None;
@@ -539,6 +556,7 @@ impl<'a> Checker<'a> {
             }
             last = Some(parameter);
         }
+        self.note_cursor_in_call(name, labels, arguments, &bound);
         if failed {
             return None;
         }

@@ -71,6 +71,8 @@ pub struct Server {
     next_request: u32,
     /// Set once the editor has said `exit`.
     pub finished: bool,
+    /// The workspace's folder, for finding a name in every script (D201).
+    root: Option<PathBuf>,
 }
 
 /// A `file:` URI's path, with `%` escapes read.
@@ -240,7 +242,16 @@ impl Server {
             return Vec::new();
         }
         let result = match method {
-            "initialize" => Some(Server::capabilities()),
+            "initialize" => {
+                self.root = params
+                    .get("workspaceFolders")
+                    .list()
+                    .first()
+                    .and_then(|folder| folder.get("uri").text())
+                    .or_else(|| params.get("rootUri").text())
+                    .and_then(path_of);
+                Some(Server::capabilities())
+            }
             "shutdown" => Some(Json::Null),
             "exit" => {
                 self.finished = true;
@@ -289,6 +300,12 @@ impl Server {
             "wax/scriptInfo" => Some(self.script_info(params.get("uri").text().unwrap_or(""))),
             "textDocument/hover" => Some(self.with_document(params, hover)),
             "textDocument/completion" => Some(self.completion(params)),
+            "textDocument/signatureHelp" => Some(self.signature(params)),
+            "textDocument/documentSymbol" => Some(self.document(params, crate::features::outline)),
+            "textDocument/foldingRange" => Some(self.document(params, crate::features::folding)),
+            "textDocument/formatting" => Some(self.document(params, crate::features::format)),
+            "textDocument/documentHighlight" => Some(self.with_document(params, crate::features::highlights)),
+            "workspace/symbol" => Some(self.workspace_symbols(params.get("query").text().unwrap_or(""))),
             "textDocument/definition" => Some(self.definition(params)),
             "textDocument/references" => Some(self.references(params)),
             "textDocument/prepareRename" => Some(self.prepare_rename(params)),
@@ -330,6 +347,18 @@ impl Server {
                         )]),
                     ),
                     ("definitionProvider", true.into()),
+                    (
+                        "signatureHelpProvider",
+                        object([
+                            ("triggerCharacters", Json::List(vec!["(".into(), ",".into()])),
+                            ("retriggerCharacters", Json::List(vec![" ".into(), ":".into()])),
+                        ]),
+                    ),
+                    ("documentSymbolProvider", true.into()),
+                    ("foldingRangeProvider", true.into()),
+                    ("documentHighlightProvider", true.into()),
+                    ("documentFormattingProvider", true.into()),
+                    ("workspaceSymbolProvider", true.into()),
                     ("referencesProvider", true.into()),
                     ("renameProvider", object([("prepareProvider", true.into())])),
                     ("codeActionProvider", true.into()),
@@ -348,6 +377,44 @@ impl Server {
                 object([("name", "wax-language-server".into()), ("version", env!("CARGO_PKG_VERSION").into())]),
             ),
         ])
+    }
+
+    /// What one script's analysis gives, for a request about the whole script.
+    fn document(&self, params: &Json, work: impl FnOnce(&Analysis) -> Json) -> Json {
+        let uri = params.at(&["textDocument", "uri"]).text().unwrap_or("");
+        self.documents.get(uri).map_or(Json::Null, |document| work(&document.analysis))
+    }
+
+    /// trace: D41. The box showing a call's parameters while it's typed.
+    fn signature(&self, params: &Json) -> Json {
+        let uri = params.at(&["textDocument", "uri"]).text().unwrap_or("");
+        let Some(document) = self.documents.get(uri) else { return Json::Null };
+        let line = params.at(&["position", "line"]).count().unwrap_or(0);
+        let character = params.at(&["position", "character"]).count().unwrap_or(0);
+        crate::features::signature(&document.text, &document.analysis, &document.doorset, line, character)
+    }
+
+    /// trace: D201. A name found in every script of the workspace, an open one as the editor holds it.
+    fn workspace_symbols(&self, query: &str) -> Json {
+        let mut found = Vec::new();
+        let mut seen: Vec<String> = Vec::new();
+        for (uri, document) in &self.documents {
+            found.extend(crate::features::symbols_matching(uri, &document.analysis, query));
+            seen.push(uri.clone());
+        }
+        if let Some(root) = &self.root {
+            for path in crate::features::scripts_under(root) {
+                let uri = uri_of(&path);
+                if seen.contains(&uri) {
+                    continue;
+                }
+                let Ok(text) = std::fs::read_to_string(&path) else { continue };
+                let (doorset, _) = self.doors_for(&uri);
+                let analysis = Analysis::new(&text, &doorset);
+                found.extend(crate::features::symbols_matching(&uri, &analysis, query));
+            }
+        }
+        Json::List(found)
     }
 
     /// trace: D194. The dropdown's suggestions where the cursor is.

@@ -48,6 +48,8 @@ struct Parser<'a> {
     to_ends_at: Option<u32>,
     /// Each `end` read, by its line, with the note that names its block, for an editor that writes it (D102, D208).
     end_notes: Vec<(u32, &'static str, std::borrow::Cow<'a, str>)>,
+    /// Each block's first line and its `end`'s, for an editor's outline and folding.
+    block_lines: Vec<(u32, u32)>,
     /// trace: D194. Reading for an editor's cursor: the words that can stand on the cursor's line, when it's on a
     /// line of its own where only a block's closers can, as `end` or `elif`.
     cursor_closers: Option<Vec<&'static str>>,
@@ -138,6 +140,7 @@ fn parse_lexed<'a>(source: &'a str, lexed: super::lexer::Lexed<'a>, cursor: bool
         nesting: 0,
         to_ends_at: None,
         end_notes: Vec::new(),
+        block_lines: Vec::new(),
         cursor_closers: None,
         in_else: Vec::new(),
         cursor: false,
@@ -158,7 +161,8 @@ fn parse_lexed<'a>(source: &'a str, lexed: super::lexer::Lexed<'a>, cursor: bool
     parser.spare.give_back();
     let end_notes = parser.end_notes.drain(..).map(|(line, start, name)| (line, format!("{start}{name}"))).collect();
     let cursor_closers = parser.cursor_closers.take();
-    Ok(Script { items, expression_count, source, end_notes, cursor_closers })
+    let block_lines = std::mem::take(&mut parser.block_lines);
+    Ok(Script { items, expression_count, source, end_notes, cursor_closers, block_lines })
 }
 
 /// Reads a host's description of its doors, a `.d.wax` file (D189 to D192): its `scripts [ … ]` line first, then
@@ -186,6 +190,7 @@ pub fn parse_description(source: &str) -> Result<DescriptionTree<'_>, Message> {
         nesting: 0,
         to_ends_at: None,
         end_notes: Vec::new(),
+        block_lines: Vec::new(),
         cursor_closers: None,
         in_else: Vec::new(),
         cursor: false,
@@ -637,6 +642,7 @@ impl<'a> Parser<'a> {
         }
         let place = self.expect_keyword(Keyword::End)?;
         self.end_notes.push((place.line, opener.note.start, opener.note.name.clone()));
+        self.block_lines.push((opener.place.line, place.line));
         if let Some(Token { kind: TokenKind::Note(note), place: note_place, .. }) = self.peek() {
             if !opener.note.is(note) {
                 // trace: D102. The note is checked, so it can't go stale.

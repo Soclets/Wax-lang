@@ -212,6 +212,8 @@ pub struct Analysis {
     pub makings: Vec<(u32, usize)>,
     /// Whether the script read as Wax, so its names are known.
     pub read: bool,
+    /// Each block's first line and its `end`'s, counting from 0, as the parser read them, for the outline and folding.
+    pub blocks: Vec<(u32, u32)>,
 }
 
 /// A line with a message's fix written into it: the fix line itself, or the line indented as it says (D63).
@@ -220,6 +222,11 @@ fn fixed_line(message: &Message, line: &str) -> Option<String> {
         return Some(fix.clone());
     }
     message.fix_indentation.map(|spaces| format!("{}{}", " ".repeat(spaces as usize), line.trim_start()))
+}
+
+/// A script's blocks, each its first line and its `end`'s, counting from 0.
+fn blocks_of(script: &wax::syntax::tree::Script) -> Vec<(u32, u32)> {
+    script.block_lines.iter().map(|&(start, end)| (start.saturating_sub(1), end.saturating_sub(1))).collect()
 }
 
 /// Replaces one line of a text, counting from 0.
@@ -302,6 +309,7 @@ impl Analysis {
                         replace_line(&salvaged, line - 1, &format!("{}// set aside", " ".repeat(depth as usize)));
                     match wax::syntax::parser::parse(&salvaged) {
                         Ok(script) => {
+                            analysis.blocks = blocks_of(&script);
                             let description = &doorset.description;
                             let inspection = wax::check::inspect(
                                 &script,
@@ -320,6 +328,7 @@ impl Analysis {
             }
         };
         analysis.read = true;
+        analysis.blocks = blocks_of(&script);
         analysis.end_notes =
             script.end_notes.iter().map(|(line, note)| (line.saturating_sub(1), note.clone())).collect();
         let description = &doorset.description;

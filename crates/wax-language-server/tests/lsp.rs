@@ -30,6 +30,11 @@ mod editor {
 
     impl Editor {
         pub fn start() -> Editor {
+            Editor::start_in(None)
+        }
+
+        /// The language server started for a workspace folder, when one is given.
+        pub fn start_in(root: Option<&Path>) -> Editor {
             let Ok(mut child) = Command::new(env!("CARGO_BIN_EXE_wax-language-server"))
                 .stdin(Stdio::piped())
                 .stdout(Stdio::piped())
@@ -46,7 +51,11 @@ mod editor {
                 notifications: Vec::new(),
                 edits: Vec::new(),
             };
-            let reply = editor.request("initialize", object([("capabilities", object([]))]));
+            let mut initialize = vec![("capabilities".to_owned(), object([]))];
+            if let Some(root) = root {
+                initialize.push(("rootUri".to_owned(), uri_of(root).into()));
+            }
+            let reply = editor.request("initialize", Json::Object(initialize));
             // trace: D198. Suggestions come only in the dropdown: no inline completion.
             assert!(reply.at(&["capabilities", "inlineCompletionProvider"]).is_null());
             assert!(!reply.at(&["capabilities", "completionProvider"]).is_null());
@@ -918,4 +927,164 @@ fn d194_suggestions_know_where_the_cursor_is() {
     assert!(suggested(places, "// a note about gol|").is_empty(), "a comment");
     // Where an `Int` goes, a `Bool` written out never is.
     has(&suggested(places, "gold = |"), &["gold", "sqrt"], &["true", "false", "show_msg"], "an Int's place");
+}
+
+fn request_for(editor: &mut Editor, method: &str, uri: &str) -> Json {
+    editor.request(
+        method,
+        object([
+            ("textDocument", object([("uri", uri.into())])),
+            ("options", object([("tabSize", 4u32.into()), ("insertSpaces", true.into())])),
+        ]),
+    )
+}
+
+// trace: D7. The outline: procedures, records and `one_of`s with their fields, methods and cases inside, and the top
+// level's names, each running from its first line to its `end`.
+#[test]
+fn d7_the_outline_shows_what_a_script_declares() {
+    let mut editor = Editor::start();
+    let uri = "file:///tmp/wax-lsp-unsaved/outline.wax";
+    editor.open(uri, PLACES);
+    let symbols = request_for(&mut editor, "textDocument/documentSymbol", uri);
+    let named = |name: &str| symbols.list().iter().find(|symbol| symbol.get("name").text() == Some(name)).cloned();
+    let children = |symbol: &Json| -> Vec<String> {
+        symbol.get("children").list().iter().filter_map(|child| child.get("name").text().map(str::to_owned)).collect()
+    };
+    let enemy = named("Enemy").unwrap_or(Json::Null);
+    assert_eq!(children(&enemy), ["name", "hp", "is_alive"], "{}", symbols.write());
+    assert_eq!(enemy.at(&["range", "start", "line"]).count(), Some(0));
+    assert_eq!(enemy.at(&["range", "end", "line"]).count(), Some(7), "the record's `end`");
+    assert_eq!(children(&named("Mood").unwrap_or(Json::Null)), ["calm", "angry"]);
+    let heal = named("heal").unwrap_or(Json::Null);
+    assert_eq!(
+        (heal.at(&["range", "start", "line"]).count(), heal.at(&["range", "end", "line"]).count()),
+        (Some(18), Some(21))
+    );
+    assert!(named("gold").is_some() && named("goblin").is_some(), "{}", symbols.write());
+    assert!(named("target").is_none(), "a parameter isn't the script's own declaration");
+}
+
+// trace: D20. Folding: each block from its first line to the line before its `end`, and a run of comment lines.
+#[test]
+fn d20_blocks_and_comment_runs_fold() {
+    let mut editor = Editor::start();
+    let uri = "file:///tmp/wax-lsp-unsaved/folding.wax";
+    editor.open(
+        uri,
+        "// one\n// two\nproc tally[n: Int] -> Int\n    if n > 2\n        return n\n    end\n    return 0\nend\n",
+    );
+    let folds: Vec<(u32, u32)> = request_for(&mut editor, "textDocument/foldingRange", uri)
+        .list()
+        .iter()
+        .map(|fold| (fold.get("startLine").count().unwrap_or(99), fold.get("endLine").count().unwrap_or(99)))
+        .collect();
+    for wanted in [(0, 1), (2, 6), (3, 4)] {
+        assert!(folds.contains(&wanted), "no fold {wanted:?} in {folds:?}");
+    }
+}
+
+// trace: D201. Every use of the name under the cursor is picked out, where it's made marked as written.
+#[test]
+fn d201_every_use_of_a_name_is_picked_out() {
+    let mut editor = Editor::start();
+    let uri = "file:///tmp/wax-lsp-unsaved/uses.wax";
+    editor.open(uri, "mut gold: _ = 10\ngold = gold + 5\nshow_msg(\"{gold}\")\n");
+    let marks = editor.at("textDocument/documentHighlight", uri, 1, 9);
+    let lines: Vec<u32> = marks.list().iter().filter_map(|mark| mark.at(&["range", "start", "line"]).count()).collect();
+    assert!(lines.iter().filter(|line| **line == 1).count() == 2 && lines.contains(&0), "{}", marks.write());
+    assert!(
+        marks
+            .list()
+            .iter()
+            .any(|mark| mark.at(&["range", "start", "line"]).count() == Some(0) && mark.get("kind").count() == Some(3)),
+        "where it's made: {}",
+        marks.write()
+    );
+}
+
+// trace: D196. Formatting a whole file puts every line's spacing right at once.
+#[test]
+fn d196_formatting_puts_the_whole_file_right() {
+    let mut editor = Editor::start();
+    let uri = "file:///tmp/wax-lsp-unsaved/format.wax";
+    editor.open(uri, "total: _ = 1+2\nshow_msg(\"{total}\" )\n");
+    let edits = request_for(&mut editor, "textDocument/formatting", uri);
+    let fixed: Vec<(u32, String)> = edits
+        .list()
+        .iter()
+        .map(|edit| {
+            (
+                edit.at(&["range", "start", "line"]).count().unwrap_or(99),
+                edit.get("newText").text().unwrap_or("").to_owned(),
+            )
+        })
+        .collect();
+    assert!(fixed.contains(&(0, "total: _ = 1 + 2".to_owned())), "{fixed:?}");
+    assert!(fixed.contains(&(1, "show_msg(\"{total}\")".to_owned())), "{fixed:?}");
+}
+
+// trace: D41, D195. While a call is typed, its first line shows with the parameter the cursor is at picked out.
+#[test]
+fn d41_a_calls_parameters_show_while_its_typed() {
+    let mut editor = Editor::start();
+    let uri = "file:///tmp/wax-lsp-unsaved/signature.wax";
+    let mut shown = |typed: &str| -> (String, Option<u32>, String) {
+        let text = format!("{PLACES}{typed}\n");
+        let line = u32::try_from(text.lines().count() - 1).unwrap_or(0);
+        let character = u32::try_from(typed.chars().count()).unwrap_or(0);
+        editor.open(uri, &text);
+        let help = editor.at("textDocument/signatureHelp", uri, line, character);
+        let signature = help.get("signatures").list().first().cloned().unwrap_or(Json::Null);
+        let active = help.get("activeParameter").count();
+        let picked = active
+            .and_then(|active| signature.get("parameters").list().get(active as usize).cloned())
+            .map(|parameter| {
+                let label = signature.get("label").text().unwrap_or("").to_owned();
+                let range = parameter.get("label").list().iter().filter_map(Json::count).collect::<Vec<u32>>();
+                let utf16: Vec<u16> = label.encode_utf16().collect();
+                match range.as_slice() {
+                    [start, end] => String::from_utf16_lossy(utf16.get(*start as usize..*end as usize).unwrap_or(&[])),
+                    _ => String::new(),
+                }
+            })
+            .unwrap_or_default();
+        (signature.get("label").text().unwrap_or("").to_owned(), active, picked)
+    };
+    let (label, active, picked) = shown("unused h: _ = heal(");
+    assert_eq!(
+        (label.as_str(), active, picked.as_str()),
+        ("proc heal[target: Enemy, amount: Int] -> Int", Some(0), "target: Enemy")
+    );
+    let (_, active, picked) = shown("unused h: _ = heal(goblin, by: ");
+    assert_eq!((active, picked.as_str()), (Some(1), "amount: Int"));
+    let (label, active, _) = shown("show_msg(");
+    assert!(label.contains("show_msg") && active == Some(0), "{label} {active:?}");
+}
+
+// trace: D201. A name is found in every script of the workspace, a description aside.
+#[test]
+fn d201_a_name_is_found_in_every_script() {
+    let root = folder("workspace-symbols");
+    let _ = std::fs::create_dir_all(root.join("guards"));
+    write(&root.join("guards").join("patrol.wax"), "proc patrol[steps: Int]\n    show_msg(\"{steps}\")\nend\n");
+    write(&root.join("records.wax"), "record Guard\n    name: Text\nend\n");
+    let mut editor = Editor::start_in(Some(&root));
+    let found = |editor: &mut Editor, query: &str| -> Vec<(String, String)> {
+        editor
+            .request("workspace/symbol", object([("query", query.into())]))
+            .list()
+            .iter()
+            .map(|symbol| {
+                (
+                    symbol.get("name").text().unwrap_or("").to_owned(),
+                    symbol.at(&["location", "uri"]).text().unwrap_or("").rsplit('/').next().unwrap_or("").to_owned(),
+                )
+            })
+            .collect()
+    };
+    assert!(found(&mut editor, "patr").contains(&("patrol".to_owned(), "patrol.wax".to_owned())));
+    let guards = found(&mut editor, "Guard");
+    assert!(guards.contains(&("Guard".to_owned(), "records.wax".to_owned())), "{guards:?}");
+    assert!(!found(&mut editor, "zzz").iter().any(|(name, _)| name == "patrol"));
 }

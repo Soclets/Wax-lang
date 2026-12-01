@@ -16,6 +16,8 @@ pub struct Script<'a> {
     /// trace: D194. Read for an editor's cursor: the words that can stand on the cursor's line, when it holds only the
     /// cursor where only a block's closers can stand.
     pub cursor_closers: Option<Vec<&'static str>>,
+    /// Each block's first line and its `end`'s, counting from 1, for an editor's outline and folding.
+    pub block_lines: Vec<(u32, u32)>,
 }
 
 #[derive(Clone, Debug)]

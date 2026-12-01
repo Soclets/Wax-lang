@@ -901,8 +901,19 @@ debugger following a game's many scripts; (6) Tankun tries it; one message to th
   "nothing left out"), since `name.len` or `Enemy[…].hp` can still become what's wanted; only what can never be a value
   there is left out. `fmt`, not among the standard's built-ins (chapter 8), is gone from the server's list.
 
-**D218** (generics over units, `?U`) is held for a later job (`design/held-for-the-building-session.md`); its test
-`d218_unit_generics` fails until then, and with it the unit test that every test script passes checking.
+- [x] **C61. The rest of the editor** (`crates/wax-language-server/src/features.rs`): the outline
+  (`documentSymbol`: procedures, records and `one_of`s with their fields, methods and cases, and the top level's names,
+  each to its `end`, in the order written), folding (every block to the line before its `end`, from the parser's new
+  `Script::block_lines`, and runs of comment lines), every use of the name under the cursor (`documentHighlight`,
+  where it's made marked as written), the whole file's spacing put right (`formatting`, D196's fixes), signature help
+  (the called procedure's or door's first line with the parameter the cursor is at picked out, from the cursor
+  reading's `CursorPlace::call`, and its labels and `///` note), and finding a name in every `.wax` script of the
+  workspace (`workspace/symbol`, `.d.wax` aside, an open one as the editor holds it). Six tests through LSP.
+
+**D218 and D219** (generics over units, `?U`; `any.type`, `any.unit`) are held for a later job
+(`design/held-for-the-building-session.md`); `d218_unit_generics`, `d219_type_and_unit_parameters`, and
+`d161_generic_procedures` and `d166_number_requirement`, which now write `any.type`, fail until then, and with them the
+unit test that every test script passes checking.
 
 ## Questions for the design session
 

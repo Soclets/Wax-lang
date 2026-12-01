@@ -75,6 +75,9 @@ pub struct CursorPlace {
     pub wanted: Option<String>,
     /// The names in reach there, innermost first.
     pub names: Vec<NameInReach>,
+    /// When the cursor is one of a call's arguments: the procedure, door or built-in called, by its full name, and
+    /// the parameter the argument is, counting from 0, for an editor's signature help.
+    pub call: Option<(String, usize)>,
 }
 
 /// Wax's own types, as a type's place offers them.
@@ -90,7 +93,8 @@ impl<'a> Checker<'a> {
             return;
         }
         let names = self.names_in_reach();
-        self.cursor = Some(CursorPlace { kind, wanted, names });
+        let call = self.cursor_call.take().or_else(|| self.cursor.as_mut().and_then(|known| known.call.take()));
+        self.cursor = Some(CursorPlace { kind, wanted, names, call });
     }
 
     fn wanted_text(&self, wanted: Option<TypeId>) -> Option<String> {

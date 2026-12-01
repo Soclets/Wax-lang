@@ -11,6 +11,7 @@
 pub mod analysis;
 pub mod colour;
 pub mod complete;
+pub mod features;
 pub mod json;
 pub mod server;
 pub mod text;
