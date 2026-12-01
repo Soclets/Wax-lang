@@ -5069,6 +5069,8 @@ memory model stays whole.
 method that changes its value mark its first parameter `mut`, and only work on a mutable variable?", the owner chose:
 "yea"
 
+(Changed by D223: a method that changes its value also works on a field or a list item of a mutable variable.)
+
 ## D166. Requirements on type parameters: built-ins starting with `Number`, and ones listing methods
 
 2026-11-26.
@@ -6733,3 +6735,32 @@ lost: Result<Int> = Result.failed[reason: "lost"]  // nothing says ?Value, so th
 **Why this won.** A script's types can be as general as Wax's own, in the same syntax as its generic procedures.
 
 **Tankun's words.** "That's too little, we gotta add more work", then, asked "Go with that?", the owner chose: "Y"
+
+## D223. A method that changes its value works anywhere a change can reach
+
+2026-12-01.
+
+**Chosen.** A method whose first parameter is `mut` (D165) can be called on any place a change can already reach
+(D62), not only on a variable: a field, a list's item, and any depth of them, as Wax's own `add` already is at the end
+of a chain, as `goblin.items.add("Gem")`:
+
+```
+enemies[pos: 1].take_damage(12)
+party.leader.take_damage(3)
+```
+
+- **When the method ends, the value goes back into that exact place,** as an `=` there would put it.
+- **The variable the chain starts from must be mutable,** as for any change through it (D62).
+- **A `Dict` key partway along is refused,** as D62 has it, since a missing key would leave nowhere to put the value
+  back.
+- **D165's lending covers the whole variable:** while `enemies` is lent to the method, nothing in the call can reach
+  `enemies` directly.
+
+**Weighed.**
+- Methods only on a variable, as D165 stopped. A list's enemy would have to be taken out, changed, and put back by
+  hand.
+
+**Why this won.** A script's own methods change a value wherever Wax's own `add` can, under the same rules.
+
+**Tankun's words.** On methods that change a field or a list item, asked "So my recommendation is that **a `mut`
+method works anywhere a change can already reach** (D62):", the owner chose: "Y"

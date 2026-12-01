@@ -214,6 +214,8 @@ alive: _ = goblin.is_alive()
   Int]`. Inside, it's a mutable variable; when the method ends, its value goes back into the variable it was called
   on, which must be mutable, as for `bag.add` (D165, Unio D77). A top-level variable can't be lent this way to a
   method that also reaches it directly (D165, as D69).
+- **It also works on a field or a list item of a mutable variable,** as `enemies[pos: 1].take_damage(12)`, wherever a
+  change can reach, the value going back into that place (D223, D62).
 
 - **A record or `one_of` can be generic,** with its parameters in `< >` after its name, each saying what it takes,
   as `record Pair<?A: any.type, ?B: any.type>` and `one_of Result<?Value: any.type>`. Making a value works its types

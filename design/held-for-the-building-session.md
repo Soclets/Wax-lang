@@ -14,6 +14,7 @@ message once the open questions are settled. Removed once sent.
 - D221: measuring `to ?U`, or to a named unit where `?U` is limited to its group, with the new test
   `d221_measuring_a_filled_in_unit`.
 - D222: generic records and `one_of`s, with the new test `d222_generic_records`.
+- D223: a `mut` method on a field or a list item, with the new test `d223_mut_methods_on_places`.
 
 ## Since the commit checker (2026-11-30)
 
@@ -74,7 +75,6 @@ All of these were in `design/wax-rename-prompt.md`, pasted by Tankun and built o
 ## Still to settle with Tankun
 
 
-- A method that changes its value, called on a field or a list item (D165 stops there).
 - A method that changes its value and can fail: what the lent variable holds after a failure.
 - `mut` parameters outside methods (Unio D130's parameter words).
 - A host calling a method or a generic procedure by name.
