@@ -6192,6 +6192,8 @@ can't go back.
 **Tankun's words.** "Fuck no, now?", then, asked "Put stepping back in the first version?", the owner chose: "Bro's
 saying like it's big. It's a small job, bro"
 
+(Changed by D217: in a running game, stepping back before the host's last call into the script is look-only.)
+
 ## D206. Every mark the editor shows is a refusal, and an unused name is marked once the cursor leaves its block
 
 2026-11-30.
@@ -6542,3 +6544,24 @@ gives procedures and names one blue. Under another theme they'd clash, so it sta
 **Tankun's words.** "Don't we already use Unio's colors", "The fuck does that mean", "does that force?", "Why the
 fuck does Solarized auto?", "Then why the fuck did you make it build non-Solarized", "So, why the fuck is Solarized
 gonna be auto?", then, asked "**Automatic under Solarized,** with a setting to turn it off.", the owner chose: "Y"
+
+## D217. In a running game, the past before the host's last call can be looked at, not changed
+
+2026-12-01.
+
+**Chosen.** Stepping back (D205) in a script a game is running reaches through everything the script has done, as
+D205 says, not only back to the host's last call or resume into it. Before that call, the past is look-only: every
+line and every value can be seen, replayed exactly from what was recorded (D50), but nothing can be changed there
+(D204) and the script can't go on from there. Stepping forward again returns to the present, where it was paused. In
+`wax debug`, which runs the whole script itself with no game, stepping back reaches anywhere, as before.
+
+**Weighed.**
+- Stopping at the host's last call, as built first. A bug from three hits ago, in an earlier `on_hit`, couldn't be
+  reached.
+- Going on from an earlier point in a game. The game has already used the results from after it, as the damage it
+  showed, and they can't be taken back.
+
+**Why this won.** The whole past is there to be read, and the debugger never pretends the game went differently.
+
+**Tankun's words.** "why", then, asked "So look-only lets you see the whole past, and it never pretends the game went
+differently.", the owner chose: "Y"

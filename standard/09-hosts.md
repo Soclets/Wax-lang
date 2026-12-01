@@ -64,6 +64,8 @@ the building session's to propose.
 
 ## Scripts apart, and pausing
 
+- **In a running game, the past before the host's last call is look-only:** seen in full, never changed or gone on
+  from (D217).
 - **Each loaded script is fully separate,** with its own names, memory, limits and doors; two never share a value, and
   talk only through the host's doors (D15, D49).
 - **A door can pause a script,** and the host resumes it later, as `wait(seconds: 2)` in a patrol might (D49).
