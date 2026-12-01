@@ -858,6 +858,27 @@ loading) are as built.
   the block has one (D102's "the language server writes when it closes a block"). **Chosen here:** the last two, as
   D60 and D102 imply; told to the design session.
 
+## Plan from 2026-12-01 (Wax Ngin1 Claude): editor support that knows where the cursor is, with D217
+
+Steps, each committed and pushed: (1) D217; (2) suggestions from the parser and checker, every place in the prompt,
+tested through LSP from half-typed scripts; (3) outline, signature help, folding, highlighting uses, formatting a whole
+file, workspace symbols; (4) packages for Intel Macs, Windows and Linux (ask Tankun before any download); (5) the
+debugger following a game's many scripts; (6) Tankun tries it; one message to the design session.
+
+- [x] **C59. D217: the past before the host's last call is look-only.** While debugging, a script keeps every door's
+  answer (no longer trimmed) and what the host did to it (`HostAction`: calls with their arguments, resumes with their
+  values, cancels). Stepping back before the host's last call or resume, in a game, gives `Order::Past(at)`: the
+  script builds a replay (`look_back`), loaded again with a quiet debugger (`Debugger::quiet`: no editor, sends
+  nothing, never calls a real door, never holds a load) that replays the actions with the recorded answers and stops
+  at the statement with that count, or at the present's first, whichever is first; a stop in the top level is kept
+  (`top_pause`). The editor's requests about that thread are answered from the replay (`answer_from_past`): frames
+  say "(the past, look-only)", `setVariable` is refused, `next`/`stepIn`/`stepOut` replay again from the stop in that
+  mode (`PastStep`), stepping back goes further back, and `continue`, or a step reaching the present, comes back to
+  where the thread is paused (`Present`). `wax debug` (`can_run_again`) reaches anywhere as before. **Chosen here:**
+  the past is shown on the thread being stepped back, whichever task the past statement belonged to; each move in
+  the past replays from the load, which is exact (D50) and needs no saved points. Test:
+  `d217_the_past_before_the_hosts_last_call_is_look_only`.
+
 ## Questions for the design session
 
 Sent 2026-11-25 (batch 1 of this session, 21 questions): all answered by D119 to D129 and built, and n-body's Normal

@@ -271,13 +271,18 @@ fn d203_a_breakpoint_hands_control_back_to_its_host() -> Result<(), wax::Error> 
     let Called::Paused(task) = ticking.call::<i64>("tick", (7,))? else { panic!("the breakpoint didn't pause") };
     editor.stopped();
     assert_eq!(value_of(&editor.names(&mut ticking, task, thread), "total"), "5");
-    // Back past the host's call, whose result the host has used, is refused.
+    // Back to this call's first line, and past it into the first call, which is look-only (D217); going on comes back.
     let (back, _) = editor.ask(&mut ticking, task, "stepBack", object([("threadId", thread.into())]));
     assert_eq!(back.get("success"), &Json::Bool(true));
     editor.stopped();
     assert_eq!(editor.line(&mut ticking, task, thread), 4);
     let (back, _) = editor.ask(&mut ticking, task, "stepBack", object([("threadId", thread.into())]));
-    assert_eq!(back.get("success"), &Json::Bool(false));
+    assert_eq!(back.get("success"), &Json::Bool(true));
+    editor.stopped();
+    let (_, called) = editor.ask(&mut ticking, task, "continue", object([("threadId", thread.into())]));
+    assert_eq!(called, Called::Paused(task));
+    editor.stopped();
+    assert_eq!(editor.line(&mut ticking, task, thread), 4);
     // Going on from line 4 meets the breakpoint on line 5 again.
     let (_, called) = editor.ask(&mut ticking, task, "continue", object([("threadId", thread.into())]));
     assert_eq!(called, Called::Paused(task));
@@ -302,5 +307,67 @@ fn d203_a_task_paused_by_the_debugger_can_be_cancelled() -> Result<(), wax::Erro
     script.cancel(task)?;
     assert_eq!(script.paused_by(task), None);
     script.audit().map_err(|why| wax::Error::Stopped(wax::Message::internal(why)))?;
+    Ok(())
+}
+
+// trace: D217. In a game, stepping back reaches before the host's last call into the script: that past can be looked
+// at, every line and value as it was, but not changed, and going on comes back to where the script is paused.
+#[test]
+fn d217_the_past_before_the_hosts_last_call_is_look_only() -> Result<(), wax::Error> {
+    let (debugger, mut editor) = Editor::new(&[6]);
+    assert!(debugger.start().is_ok());
+    debugger.begin_run();
+    let doors = Doors::new();
+    let mut ticking = Script::load_for_debugger("ticking.wax", TICKING, &doors, LIMITS, &debugger)?;
+    let Called::Paused(first) = ticking.call::<i64>("tick", (5,))? else { panic!("the breakpoint didn't pause") };
+    editor.stopped();
+    let (_, called) = editor.ask(&mut ticking, first, "continue", object([("threadId", 2u32.into())]));
+    assert_eq!(called, Called::Finished(5));
+    let Called::Paused(task) = ticking.call::<i64>("tick", (7,))? else { panic!("the breakpoint didn't pause") };
+    let thread = editor.stopped().at(&["body", "threadId"]).count().unwrap_or(0);
+    assert_eq!(value_of(&editor.names(&mut ticking, task, thread), "total"), "12");
+    // Back three statements: line 5 and 4 of this call, then line 6 of the first, before the host's last call.
+    for line in [5, 4, 6] {
+        let (back, _) = editor.ask(&mut ticking, task, "stepBack", object([("threadId", thread.into())]));
+        assert_eq!(back.get("success"), &Json::Bool(true), "{}", back.write());
+        editor.stopped();
+        assert_eq!(editor.line(&mut ticking, task, thread), line);
+    }
+    let names = editor.names(&mut ticking, task, thread);
+    assert_eq!((value_of(&names, "amount"), value_of(&names, "total")), ("5".to_owned(), "5".to_owned()));
+    // The past can't be changed.
+    let (scopes, _) = editor.ask(&mut ticking, task, "scopes", object([("frameId", ((thread - 1) << 16).into())]));
+    let reference = scopes
+        .at(&["body", "scopes"])
+        .list()
+        .first()
+        .map_or(0, |scope| scope.get("variablesReference").count().unwrap_or(0));
+    let (changed, _) = editor.ask(
+        &mut ticking,
+        task,
+        "setVariable",
+        object([("variablesReference", reference.into()), ("name", "total".into()), ("value", "100".into())]),
+    );
+    assert_eq!(changed.get("success"), &Json::Bool(false), "{}", changed.write());
+    // Further back, into the first call's start; then a step forward within the past.
+    let (_, _) = editor.ask(&mut ticking, task, "stepBack", object([("threadId", thread.into())]));
+    editor.stopped();
+    assert_eq!(editor.line(&mut ticking, task, thread), 5);
+    let (_, _) = editor.ask(&mut ticking, task, "next", object([("threadId", thread.into())]));
+    editor.stopped();
+    assert_eq!(editor.line(&mut ticking, task, thread), 6);
+    // Going on returns to the present, paused where it was before looking back: this call's first line, before
+    // `total` changed; then the call finishes as it would have.
+    let (_, called) = editor.ask(&mut ticking, task, "continue", object([("threadId", thread.into())]));
+    assert_eq!(called, Called::Paused(task));
+    editor.stopped();
+    assert_eq!(editor.line(&mut ticking, task, thread), 4);
+    assert_eq!(value_of(&editor.names(&mut ticking, task, thread), "total"), "5");
+    let (_, called) = editor.ask(&mut ticking, task, "continue", object([("threadId", thread.into())]));
+    assert_eq!(called, Called::Paused(task), "the breakpoint on line 6 again");
+    editor.stopped();
+    let (_, called) = editor.ask(&mut ticking, task, "continue", object([("threadId", thread.into())]));
+    assert_eq!(called, Called::Finished(512));
+    ticking.audit().map_err(|why| wax::Error::Stopped(wax::Message::internal(why)))?;
     Ok(())
 }

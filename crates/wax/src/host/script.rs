@@ -191,6 +191,20 @@ pub struct Script {
     debugger: Option<crate::debug::Debugger>,
     /// While debugging, the script as the host last called or resumed it (D205).
     snapshot: Option<Box<Snapshot>>,
+    /// While debugging, what the host did to the script since it loaded, for replaying the past (D217).
+    actions: Vec<HostAction>,
+    /// trace: D217. A look-only replay of the past, while a thread looks at it.
+    past: Option<Box<Script>>,
+    /// A quiet replay's top level, stopped in the past while it loaded, with its debug site (D217).
+    top_pause: Option<(Task, u32)>,
+}
+
+/// trace: D217. One thing a host did to a script, kept while debugging to replay its past exactly (D50).
+#[derive(Clone, Debug)]
+enum HostAction {
+    Call { procedure: String, arguments: Vec<Argument> },
+    Resume { task: TaskId, value: Value },
+    Cancel { task: TaskId },
 }
 
 impl fmt::Debug for Script {
@@ -453,6 +467,9 @@ impl Script {
             from_file,
             debugger: None,
             snapshot: None,
+            actions: Vec::new(),
+            past: None,
+            top_pause: None,
         };
         script.start()?;
         Ok(script)
@@ -508,6 +525,9 @@ impl Script {
             from_file: false,
             debugger: Some(debugger.clone()),
             snapshot: None,
+            actions: Vec::new(),
+            past: None,
+            top_pause: None,
         };
         script.start()?;
         Ok(script)
@@ -635,6 +655,13 @@ impl Script {
                 task.finish(&mut self.machine.heap);
                 // The top level's room is where the first call runs.
                 self.spare_task = Some(task);
+                Ok(())
+            }
+            // trace: D217. A quiet replay of the past can stop in the top level, which is kept to be looked at.
+            Ok(Outcome::DebugPaused { site, .. })
+                if self.debugger.as_ref().is_some_and(crate::debug::Debugger::is_quiet) =>
+            {
+                self.top_pause = Some((task, site));
                 Ok(())
             }
             Ok(Outcome::Paused | Outcome::Failed(_) | Outcome::DebugPaused { .. }) => Err(self
@@ -893,6 +920,7 @@ impl Script {
         if self.debugger.is_none() {
             return self.drive_without_debugger(running, None);
         }
+        self.remember(HostAction::Call { procedure: procedure.to_owned(), arguments: arguments.to_vec() });
         self.act(running, None)
     }
 
@@ -923,7 +951,7 @@ impl Script {
     #[cold]
     #[inline(never)]
     fn keep_for_stepping_back(&mut self, running: &Running) {
-        if let Some(debugger) = &self.debugger {
+        if let Some(debugger) = self.debugger.as_ref().filter(|debugger| !debugger.is_quiet()) {
             let (events, replayed) = debugger.host_acts();
             self.snapshot =
                 Some(Box::new(Snapshot { machine: self.machine.clone(), running: running.clone(), events, replayed }));
@@ -1153,6 +1181,7 @@ impl Script {
         if self.debugger.is_none() {
             return self.drive_without_debugger(running, Some(task));
         }
+        self.remember(HostAction::Resume { task, value: value.clone() });
         self.act(running, Some(task))
     }
 
@@ -1162,6 +1191,9 @@ impl Script {
     ///
     /// [`Error::Refused`] when the task isn't paused, and [`Error::Stopped`] when the script has stopped.
     pub fn cancel(&mut self, task: TaskId) -> Result<(), Error> {
+        if self.debugger.is_some() {
+            self.remember(HostAction::Cancel { task });
+        }
         let mut running = self.take_task(task)?;
         // What each of the task's frames holds at its pause is freed, the arguments the host gave among it (D15).
         for slot in running.task.held_slots(&self.compiled) {
@@ -1230,12 +1262,110 @@ impl Script {
         match debugger.order(thread_of(task)) {
             None => Ok(Called::Paused(task)),
             Some(crate::debug::Order::Go) => {
+                self.past = None;
                 let mut running = self.take_task(task)?;
                 let steps = running.debug.take().map_or(self.limits.steps, |pause| pause.steps_left);
                 self.drive(running, Some(task), steps)
             }
-            Some(crate::debug::Order::Rewind) => self.rewind(task, &debugger),
+            Some(crate::debug::Order::Rewind) => {
+                self.past = None;
+                self.rewind(task, &debugger)
+            }
+            Some(crate::debug::Order::Past(at)) => {
+                self.look_back(task, &debugger, crate::debug::PastStop::At(at));
+                Ok(Called::Paused(task))
+            }
+            Some(crate::debug::Order::PastStep(mode)) => {
+                let from = self
+                    .past
+                    .as_ref()
+                    .and_then(|past| past.debugger.as_ref())
+                    .and_then(crate::debug::Debugger::stopped_at);
+                match from {
+                    Some(from) => self.look_back(task, &debugger, crate::debug::PastStop::After(from, mode)),
+                    None => self.come_back(task, &debugger),
+                }
+                Ok(Called::Paused(task))
+            }
+            Some(crate::debug::Order::Present) => {
+                self.come_back(task, &debugger);
+                Ok(Called::Paused(task))
+            }
         }
+    }
+
+    /// While debugging, keeps what the host does to the script, to replay its past (D217).
+    fn remember(&mut self, action: HostAction) {
+        if self.debugger.as_ref().is_some_and(|debugger| !debugger.is_quiet()) {
+            self.actions.push(action);
+        }
+    }
+
+    /// trace: D217. Shows the past, before the host's last call or resume: a replay of the script, from its load,
+    /// with everything the host did and every door's recorded answer, run quietly to `stop`. Reaching the present
+    /// comes back to it. Nothing in the replay reaches the game.
+    fn look_back(&mut self, task: TaskId, debugger: &crate::debug::Debugger, stop: crate::debug::PastStop) {
+        let thread = thread_of(task);
+        let quiet = crate::debug::Debugger::quiet(debugger, stop);
+        quiet.begin_run();
+        let replay = Script::load_for_debugger(&self.name, self.source.as_str(), &self.doors, self.limits, &quiet);
+        let Ok(mut replay) = replay else { return self.come_back(task, debugger) };
+        for action in &self.actions {
+            if quiet.stopped_at().is_some() {
+                break;
+            }
+            let done = match action {
+                HostAction::Call { procedure, arguments } => replay.call_values(procedure, arguments).map(|_| ()),
+                HostAction::Resume { task, value } => replay.resume_with_value(*task, value).map(|_| ()),
+                HostAction::Cancel { task } => replay.cancel(*task),
+            };
+            // A call that failed on purpose was part of the past too; anything else ends the replay.
+            if matches!(done, Err(Error::Stopped(_) | Error::Refused(_))) {
+                break;
+            }
+        }
+        match quiet.stopped_at() {
+            Some(at) if at < quiet.present_starts() => {
+                self.past = Some(Box::new(replay));
+                debugger.set_past(thread, Some(at));
+                debugger.stopped_again(thread, "step", "the past, before the game's last call: look-only (D217)");
+            }
+            _ => self.come_back(task, debugger),
+        }
+    }
+
+    /// trace: D217. Back from the past to where the thread is paused.
+    fn come_back(&mut self, task: TaskId, debugger: &crate::debug::Debugger) {
+        let thread = thread_of(task);
+        self.past = None;
+        debugger.set_past(thread, None);
+        debugger.stopped_again(thread, "step", "back in the present");
+    }
+
+    /// Answers a request about the past from the replay showing it (D217).
+    fn answer_from_past(&mut self, request: &crate::json::Json, thread: u32, debugger: &crate::debug::Debugger) {
+        let Script { tasks, machine, compiled, source, doors, limits, top_pause, .. } = self;
+        let (source, doors, limits) = (source.as_str(), &*doors, *limits);
+        let reader = |written: &str, type_text: &str| read_debug_value(source, doors, limits, written, type_text);
+        let paused = match top_pause {
+            Some((task, site)) => Some((task, *site)),
+            None => tasks.more.iter_mut().chain(tasks.first.iter_mut()).find_map(|slot| {
+                let running = slot.running.as_mut()?;
+                let site = running.debug.as_ref()?.site;
+                Some((&mut running.task, site))
+            }),
+        };
+        let Some((task, site)) = paused else { return debugger.answer(request, None) };
+        let mut view = crate::vm::debug::DebugView {
+            site,
+            stack: &mut task.stack,
+            base: task.base,
+            frames: &task.frames,
+            globals: &mut machine.globals,
+            heap: &mut machine.heap,
+            compiled,
+        };
+        debugger.answer(request, Some(crate::debug::PausedThread { thread, view: &mut view, reader: &reader }));
     }
 
     /// trace: D205. Goes back to an earlier statement: puts the script back as the host last called or resumed it,
@@ -1261,6 +1391,12 @@ impl Script {
     fn answer_editor(&mut self, debugger: &crate::debug::Debugger) {
         for request in debugger.requests() {
             let thread = debugger.thread_of(&request);
+            if let Some(thread) = thread.filter(|thread| debugger.in_past(*thread))
+                && let Some(past) = self.past.as_mut()
+            {
+                past.answer_from_past(&request, thread, debugger);
+                continue;
+            }
             let task = thread.and_then(|thread| thread.checked_sub(2)).map(|index| index as usize);
             let Script { tasks, machine, compiled, source, doors, limits, .. } = self;
             let (source, doors, limits) = (source.as_str(), &*doors, *limits);

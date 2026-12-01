@@ -39,7 +39,7 @@ pub(crate) const TOP_LEVEL: u32 = 1;
 
 /// How a script moves on from a statement.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-enum Mode {
+pub(crate) enum Mode {
     #[default]
     Run,
     StepIn,
@@ -56,6 +56,19 @@ pub(crate) enum Order {
     Go,
     /// Go back to an earlier statement (D205).
     Rewind,
+    /// trace: D217. Look at the past, before the host's last call or resume: the statement with this count.
+    Past(u64),
+    /// trace: D217. In the past, step forward in this mode, back to the present once it's reached.
+    PastStep(Mode),
+    /// trace: D217. Back from the past to where the thread is paused.
+    Present,
+}
+
+/// trace: D217. Where a look-only replay of the past stops: at a statement's count, or past one in a mode.
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum PastStop {
+    At(u64),
+    After(u64, Mode),
 }
 
 /// How a run of a task ended, for the debugger.
@@ -75,6 +88,15 @@ enum Reference {
     Frame(usize),
     /// The top-level names shared with procedures.
     TopLevel,
+}
+
+/// trace: D217. A quiet replay of the past: where it stops, the count of the first statement past the host's last
+/// call, where the present starts, and whether it has stopped.
+#[derive(Clone, Copy, Debug)]
+struct Quiet {
+    stop: PastStop,
+    present: u64,
+    stopped: bool,
 }
 
 /// A thread the debugger has paused.
@@ -125,6 +147,10 @@ struct State {
     /// The editor has disconnected.
     ended: bool,
     references: Vec<(u32, Reference)>,
+    /// trace: D217. The thread looking at the past, and the statement count it's at there.
+    past: Option<(u32, u64)>,
+    /// trace: D217. A debugger with no editor, replaying the past for one that has one.
+    quiet: Option<Quiet>,
     /// The script's name, and the file it's in, for the editor.
     name: String,
     path: Option<String>,
@@ -226,6 +252,62 @@ impl Debugger {
         }
     }
 
+    /// trace: D217. A debugger with no editor, replaying a script's past quietly from what `of` recorded, to stop at
+    /// `stop`, or at the present's first statement, whichever comes first.
+    pub(crate) fn quiet(of: &Debugger, stop: PastStop) -> Debugger {
+        let quiet = Debugger::new(std::io::empty(), std::io::sink());
+        {
+            let source = of.state();
+            let mut state = quiet.state();
+            state.record.clone_from(&source.record);
+            state.name.clone_from(&source.name);
+            state.path.clone_from(&source.path);
+            state.quiet = Some(Quiet { stop, present: source.earliest + 1, stopped: false });
+        }
+        quiet
+    }
+
+    /// Whether this debugger replays the past quietly (D217).
+    pub(crate) fn is_quiet(&self) -> bool {
+        self.state().quiet.is_some()
+    }
+
+    /// The quiet replay's stop: the statement count it stopped at, if it has stopped (D217).
+    pub(crate) fn stopped_at(&self) -> Option<u64> {
+        let state = self.state();
+        state.quiet.filter(|quiet| quiet.stopped).map(|_| state.events)
+    }
+
+    /// The statement count of the present's first statement: the one after the host's last call or resume (D217).
+    pub(crate) fn present_starts(&self) -> u64 {
+        let state = self.state();
+        state.quiet.map_or(state.earliest + 1, |quiet| quiet.present)
+    }
+
+    /// trace: D217. The thread now looking at the past, at the statement with this count; `None` back in the present.
+    pub(crate) fn set_past(&self, thread: u32, at: Option<u64>) {
+        self.state().past = at.map(|event| (thread, event));
+    }
+
+    /// Whether this thread is looking at the past (D217).
+    pub(crate) fn in_past(&self, thread: u32) -> bool {
+        self.state().past.is_some_and(|(known, _)| known == thread)
+    }
+
+    /// Tells the editor a thread stopped, with why, as when it arrives in the past or comes back (D217).
+    pub(crate) fn stopped_again(&self, thread: u32, reason: &str, description: &str) {
+        self.event(
+            "stopped",
+            object([
+                ("reason", reason.into()),
+                ("description", description.into()),
+                ("threadId", thread.into()),
+                ("allThreadsStopped", false.into()),
+                ("preserveFocusHint", false.into()),
+            ]),
+        );
+    }
+
     /// A debugger an editor connects to on a TCP port of this machine, as a game turns it on (D202): waits for the
     /// editor to connect.
     ///
@@ -246,6 +328,9 @@ impl Debugger {
     fn send(&self, mut message: Vec<(String, Json)>) {
         let seq = {
             let mut state = self.state();
+            if state.quiet.is_some() {
+                return;
+            }
             state.seq += 1;
             state.seq
         };
@@ -467,12 +552,7 @@ impl Debugger {
     pub(crate) fn host_acts(&self) -> (u64, usize) {
         let mut state = self.state();
         state.earliest = state.events;
-        if !state.runs_again {
-            // What's recorded before can never be gone back to.
-            let used = state.replayed.min(state.record.len());
-            state.record.drain(..used);
-            state.replayed = 0;
-        }
+        // trace: D217. Everything recorded is kept: the whole past can be looked at.
         (state.events, state.replayed)
     }
 
@@ -546,8 +626,12 @@ impl Debugger {
             None if state.ended => Some(Order::Go),
             None => None,
         };
-        if order.is_some() {
+        // A thread looking at the past (D217) stays paused in the present.
+        if matches!(order, Some(Order::Go | Order::Rewind)) {
             state.paused.retain(|paused| paused.thread != thread);
+            if state.past.is_some_and(|(known, _)| known == thread) {
+                state.past = None;
+            }
             if state.paused.is_empty() {
                 state.references.clear();
             }
@@ -605,6 +689,10 @@ impl Debugger {
                 return answer;
             }
         }
+        if self.is_quiet() {
+            // trace: D217. Looking at the past never reaches the game.
+            return DoorAnswer::Mistake("looking at the past reached past what was recorded".to_owned());
+        }
         let answer = doors.call_door(door, bits, values);
         let mut state = self.state();
         state.record.push(answer.clone());
@@ -618,6 +706,10 @@ impl Debugger {
         let Some(info) = view.compiled.debug.clone() else { return DebugAction::Continue };
         let Some(site) = info.sites.get(view.site as usize) else { return DebugAction::Continue };
         let depth = view.frames.len();
+        let quiet = self.state().quiet;
+        if let Some(Quiet { stop, present, .. }) = quiet {
+            return self.replay_line(stop, present, depth);
+        }
         let reason = {
             let mut state = self.state();
             state.events += 1;
@@ -668,6 +760,36 @@ impl Debugger {
         if loading { self.hold(view, reader) } else { DebugAction::Pause }
     }
 
+    /// trace: D217. A statement starts in a quiet replay of the past: it stops at the statement wanted, or at the
+    /// present's first, never holding anything up.
+    fn replay_line(&self, stop: PastStop, present: u64, depth: usize) -> DebugAction {
+        let mut state = self.state();
+        state.events += 1;
+        let events = state.events;
+        let stops = events >= present
+            || match stop {
+                PastStop::At(at) => events >= at,
+                PastStop::After(after, mode) => {
+                    events > after
+                        && match mode {
+                            Mode::Run => false,
+                            Mode::StepIn => true,
+                            Mode::StepOver(at_most) => depth <= at_most,
+                            Mode::StepOut(below) => depth < below,
+                        }
+                }
+            };
+        if stops {
+            if let Some(quiet) = state.quiet.as_mut() {
+                quiet.stopped = true;
+            }
+            state.reason = "step";
+            DebugAction::Pause
+        } else {
+            DebugAction::Continue
+        }
+    }
+
     /// trace: D215. The top level is paused, holding up the loading: the editor looks at it, changes `mut` names, and
     /// moves it on.
     fn hold(&self, view: &mut DebugView, reader: Reader) -> DebugAction {
@@ -691,7 +813,8 @@ impl Debugger {
                     return DebugAction::Continue;
                 }
                 Some(Order::Rewind) => return DebugAction::Rewind,
-                None => {}
+                // The top level, while it loads, is always within the present.
+                Some(Order::Past(_) | Order::PastStep(_) | Order::Present) | None => {}
             }
         }
     }
@@ -712,6 +835,12 @@ impl Debugger {
                 return self.respond(request, empty());
             }
             "continue" => {
+                // trace: D217. From the past, going on returns to the present, where the thread is paused.
+                let past = self.state().past;
+                if let Some((thread, _)) = past {
+                    self.give(thread, Order::Present);
+                    return self.respond(request, object([("allThreadsContinued", false.into())]));
+                }
                 self.go_all(None, Mode::Run);
                 return self.respond(request, object([("allThreadsContinued", true.into())]));
             }
@@ -749,7 +878,15 @@ impl Debugger {
                     .map(|(index, frame)| {
                         object([
                             ("id", frame_id(thread, index).into()),
-                            ("name", frame.name(view).into()),
+                            (
+                                "name",
+                                if self.in_past(thread) {
+                                    format!("{} (the past, look-only)", frame.name(view))
+                                } else {
+                                    frame.name(view)
+                                }
+                                .into(),
+                            ),
                             ("line", frame.site.line.into()),
                             ("column", 1u32.into()),
                             ("source", source.clone()),
@@ -799,6 +936,9 @@ impl Debugger {
                     .collect();
                 self.respond(request, object([("variables", Json::List(shown))]));
             }
+            "setVariable" if self.in_past(thread) => {
+                self.refuse(request, "this is the past, before the game's last call into the script: it can be looked at, not changed (D217)");
+            }
             "setVariable" => {
                 let wanted = arguments.get("name").text().unwrap_or("");
                 let names = self.names_of(arguments, &frames);
@@ -835,7 +975,11 @@ impl Debugger {
                     "stepIn" => Mode::StepIn,
                     _ => Mode::StepOut(depth),
                 };
-                self.go_all(Some(thread), mode);
+                if self.in_past(thread) {
+                    self.give(thread, Order::PastStep(mode));
+                } else {
+                    self.go_all(Some(thread), mode);
+                }
                 self.respond(request, empty());
             }
             _ => self.step_back(request, thread),
@@ -864,35 +1008,38 @@ impl Debugger {
     /// host's last call or resume, unless the host runs the script again from its start.
     fn step_back(&self, request: &Json, thread: u32) {
         let mut state = self.state();
-        let now =
-            state.paused.iter().find(|paused| paused.thread == thread).map_or(state.events, |paused| paused.event);
-        let first = if state.runs_again { 1 } else { state.earliest + 1 };
-        if now <= first {
+        let in_past = state.past.filter(|(known, _)| *known == thread).map(|(_, event)| event);
+        let now = in_past.unwrap_or_else(|| {
+            state.paused.iter().find(|paused| paused.thread == thread).map_or(state.events, |paused| paused.event)
+        });
+        if now <= 1 {
             drop(state);
-            let why = if first == 1 {
-                "this is the script's first statement, so there's nothing before it"
-            } else {
-                "going back further would be before the host's last call into the script, whose result the host has already used"
-            };
-            return self.refuse(request, why);
+            return self.refuse(request, "this is the script's first statement, so there's nothing before it");
         }
         let to = if request.get("command").text() == Some("stepBack") {
             now - 1
         } else {
-            state
-                .breakpoint_events
-                .iter()
-                .copied()
-                .filter(|event| *event < now && *event >= first)
-                .max()
-                .unwrap_or(first)
+            state.breakpoint_events.iter().copied().filter(|event| *event < now).max().unwrap_or(1)
         };
-        state.rewind_to = Some(to);
         state.thread_modes.retain(|(known, _)| *known != thread);
         state.orders.retain(|(known, _)| *known != thread);
-        state.orders.push((thread, Order::Rewind));
+        // trace: D205, D217. Within the host's last call or resume, the script goes back and can go on from there;
+        // before it, in a game, the past is only looked at. A host that runs the whole script again reaches anywhere.
+        if in_past.is_none() && (state.runs_again || to > state.earliest) {
+            state.rewind_to = Some(to);
+            state.orders.push((thread, Order::Rewind));
+        } else {
+            state.orders.push((thread, Order::Past(to)));
+        }
         drop(state);
         self.respond(request, empty());
+    }
+
+    /// Gives a paused thread an order, in place of any it had.
+    fn give(&self, thread: u32, order: Order) {
+        let mut state = self.state();
+        state.orders.retain(|(known, _)| *known != thread);
+        state.orders.push((thread, order));
     }
 
     fn threads(&self) -> Json {
