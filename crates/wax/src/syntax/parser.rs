@@ -48,6 +48,14 @@ struct Parser<'a> {
     to_ends_at: Option<u32>,
     /// Each `end` read, by its line, with the note that names its block, for an editor that writes it (D102, D208).
     end_notes: Vec<(u32, &'static str, std::borrow::Cow<'a, str>)>,
+    /// trace: D194. Reading for an editor's cursor: the words that can stand on the cursor's line, when it's on a
+    /// line of its own where only a block's closers can, as `end` or `elif`.
+    cursor_closers: Option<Vec<&'static str>>,
+    /// The depths of the `if`s whose `else` is being read, which no `elif` or `else` can follow.
+    in_else: Vec<u32>,
+    /// Reading for an editor's cursor, where a block whose `end` isn't written yet counts as closed where its body
+    /// ends (D194).
+    cursor: bool,
 }
 
 /// What a block's body ran into: the line that isn't part of it.
@@ -99,7 +107,21 @@ fn wrong_indentation(line: &Line, wanted: u32) -> Message {
 ///
 /// Returns the first thing that can't be read, as a message.
 pub fn parse(source: &str) -> Result<Script<'_>, Message> {
-    let lexed = lex(source)?;
+    parse_lexed(source, lex(source)?, false)
+}
+
+/// trace: D194. Reads a script holding [`super::lexer::CURSOR`] where an editor's cursor is, so the checker can say
+/// what can stand there: as [`parse`], with the cursor read as a name, or as a type where one goes, and a line holding
+/// only the cursor where only a block's closers can stand noted in [`Script::cursor_closers`] and passed over.
+///
+/// # Errors
+///
+/// As [`parse`].
+pub fn parse_for_cursor(source: &str) -> Result<Script<'_>, Message> {
+    parse_lexed(source, super::lexer::lex_for_cursor(source)?, true)
+}
+
+fn parse_lexed<'a>(source: &'a str, lexed: super::lexer::Lexed<'a>, cursor: bool) -> Result<Script<'a>, Message> {
     let mut parser = Parser {
         lines: lexed.lines,
         tokens: lexed.tokens,
@@ -116,7 +138,11 @@ pub fn parse(source: &str) -> Result<Script<'_>, Message> {
         nesting: 0,
         to_ends_at: None,
         end_notes: Vec::new(),
+        cursor_closers: None,
+        in_else: Vec::new(),
+        cursor: false,
     };
+    parser.cursor = cursor;
     parser.enter_line();
     let mut items = parser.spare.items();
     while parser.line_index < parser.lines.len() {
@@ -131,7 +157,8 @@ pub fn parse(source: &str) -> Result<Script<'_>, Message> {
     super::lexer::keep(parser.tokens, parser.lines);
     parser.spare.give_back();
     let end_notes = parser.end_notes.drain(..).map(|(line, start, name)| (line, format!("{start}{name}"))).collect();
-    Ok(Script { items, expression_count, source, end_notes })
+    let cursor_closers = parser.cursor_closers.take();
+    Ok(Script { items, expression_count, source, end_notes, cursor_closers })
 }
 
 /// Reads a host's description of its doors, a `.d.wax` file (D189 to D192): its `scripts [ … ]` line first, then
@@ -159,6 +186,9 @@ pub fn parse_description(source: &str) -> Result<DescriptionTree<'_>, Message> {
         nesting: 0,
         to_ends_at: None,
         end_notes: Vec::new(),
+        cursor_closers: None,
+        in_else: Vec::new(),
+        cursor: false,
     };
     parser.enter_line();
     let scripts = parser.description_scripts()?;
@@ -454,6 +484,11 @@ impl<'a> Parser<'a> {
                 self.advance();
                 Ok(Word { text: "_", place })
             }
+            // trace: D194. The editor's cursor where a type goes.
+            Some(Token { kind: TokenKind::Name(name), place, .. }) if *name == super::lexer::CURSOR => {
+                let place = *place;
+                Ok(Word { text: self.take_text(), place })
+            }
             Some(Token { kind: TokenKind::Name(name), place, .. }) => {
                 // trace: D24
                 Err(Message::refused(*place, format!("a type's name starts with a capital, but `{name}` doesn't"))
@@ -512,8 +547,18 @@ impl<'a> Parser<'a> {
 
     /// Whether the current line belongs to `opener`'s body. A line at a depth that's neither the body's nor the
     /// opener's is an error.
-    fn in_body(&self, opener: &Opener<'a>) -> Result<bool, Message> {
+    fn in_body(&mut self, opener: &Opener<'a>) -> Result<bool, Message> {
+        if let Some(closers) = self.closers_here(opener) {
+            // trace: D194. The cursor's line, where only these can stand: noted, and passed over.
+            self.cursor_closers = Some(closers);
+            self.line_index += 1;
+            self.enter_line();
+            return self.in_body(opener);
+        }
         let Some(line) = self.line() else {
+            if self.cursor {
+                return Ok(false);
+            }
             return Err(self.no_end(opener));
         };
         let body = opener.indentation + LEVEL;
@@ -533,12 +578,43 @@ impl<'a> Parser<'a> {
             return Ok(false);
         }
         if line.indentation < opener.indentation {
+            if self.cursor {
+                return Ok(false);
+            }
             return Err(self.no_end(opener));
         }
         if self.first_keyword() == Some(Keyword::End) {
             return Err(wrong_end());
         }
         Err(wrong_indentation(line, body))
+    }
+
+    /// trace: D194. When the current line holds only the editor's cursor at a depth where only `opener`'s closers or
+    /// its block's own words can stand, those words: `end`, `elif` and `else` at an `if`'s depth, `end` at any other
+    /// block's; `case` in a `match`'s body, `case` and `include` in an `otherwise`'s, `proc` in a record's, a
+    /// `one_of`'s or a requirement's.
+    fn closers_here(&self, opener: &Opener<'a>) -> Option<Vec<&'static str>> {
+        let line = self.line()?;
+        let only_cursor = line.end == line.start + 1
+            && matches!(self.tokens.get(line.start as usize), Some(Token { kind: TokenKind::Name(name), .. }) if *name == super::lexer::CURSOR);
+        if !only_cursor {
+            return None;
+        }
+        if line.indentation == opener.indentation {
+            return Some(match opener.word {
+                "if" if !self.in_else.contains(&opener.indentation) => vec!["elif", "else", "end"],
+                _ => vec!["end"],
+            });
+        }
+        if line.indentation == opener.indentation + LEVEL {
+            return match opener.word {
+                "match" => Some(vec!["case"]),
+                "otherwise" => Some(vec!["case", "include"]),
+                "record" | "one_of" | "requirement" => Some(vec!["proc"]),
+                _ => None,
+            };
+        }
+        None
     }
 
     /// trace: D20
@@ -552,6 +628,10 @@ impl<'a> Parser<'a> {
     /// Reads the `end` that closes `opener`'s block, with its note when one is written (D102).
     fn end_of(&mut self, opener: &Opener<'a>) -> Result<Place, Message> {
         let at_depth = self.line().is_some_and(|line| line.indentation == opener.indentation);
+        // trace: D194. Read for an editor's cursor, a block with no `end` yet ends where its body does.
+        if self.cursor && self.line().is_none_or(|line| line.indentation < opener.indentation) {
+            return Ok(opener.place);
+        }
         if !at_depth || self.first_keyword() != Some(Keyword::End) {
             return Err(self.no_end(opener));
         }
@@ -1584,6 +1664,9 @@ impl<'a> Parser<'a> {
         let mut body = Vec::new();
         loop {
             let Some(line) = self.line() else {
+                if self.cursor {
+                    break;
+                }
                 return Err(self.no_end(block));
             };
             if line.indentation <= case.indentation {
@@ -1609,6 +1692,9 @@ impl<'a> Parser<'a> {
         let mut otherwise = None;
         loop {
             if self.line().is_none() {
+                if self.cursor {
+                    break;
+                }
                 return Err(self.no_end(&opener));
             }
             match self.first_keyword() {
@@ -1626,7 +1712,10 @@ impl<'a> Parser<'a> {
                             .with_why("`elif` is short for \"else if\"."));
                     }
                     self.end_line()?;
-                    otherwise = Some(self.body(&opener)?);
+                    self.in_else.push(opener.indentation);
+                    let body = self.body(&opener);
+                    self.in_else.pop();
+                    otherwise = Some(body?);
                     break;
                 }
                 _ => break,

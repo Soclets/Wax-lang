@@ -474,6 +474,18 @@ impl<'a> Checker<'a> {
         arguments: &[syntax::Entry<'a>],
         place: Place,
     ) -> Option<Bound> {
+        // trace: D194, D41. The editor's cursor where an argument starts: the labels not given yet.
+        if arguments.iter().any(|entry| entry.label.is_none() && Self::is_cursor(&entry.value)) {
+            let given: Vec<&str> =
+                arguments.iter().filter_map(|entry| entry.label.as_ref().map(|label| label.text)).collect();
+            self.cursor_labels = Some(
+                (0..labels.count())
+                    .filter_map(|index| labels.label(index))
+                    .filter(|label| !given.contains(label))
+                    .map(str::to_owned)
+                    .collect(),
+            );
+        }
         let mut out_of_order = false;
         let mut bound = Bound::empty(labels.count());
         let mut last: Option<usize> = None;
@@ -535,8 +547,12 @@ impl<'a> Checker<'a> {
             self.refuse_order(name, &bound, arguments, place);
             return None;
         }
+        // trace: D194. A call still being typed at the cursor hasn't left anything out yet.
+        let typing = arguments.iter().any(|entry| Self::is_cursor(&entry.value));
         let missing = (0..labels.count()).find(|&parameter| {
-            bound.get(parameter).is_some_and(Option::is_none) && !has_default.get(parameter).copied().unwrap_or(false)
+            !typing
+                && bound.get(parameter).is_some_and(Option::is_none)
+                && !has_default.get(parameter).copied().unwrap_or(false)
         });
         if let Some(first) = missing {
             match labels.label(first) {

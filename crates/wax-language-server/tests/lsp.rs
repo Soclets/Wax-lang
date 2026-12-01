@@ -328,7 +328,8 @@ fn d194_suggestions_put_what_fits_first_and_hide_nothing() {
     let hp = labels.iter().position(|label| *label == "hp");
     let name = labels.iter().position(|label| *label == "name");
     assert!(hp.is_some() && name.is_some() && hp < name, "{labels:?}");
-    assert!(labels.contains(&"show_msg") && labels.contains(&"sqrt"), "{labels:?}");
+    // A value goes here: what gives one, and never what gives nothing, as `show_msg`, which a run refuses (D70).
+    assert!(labels.contains(&"sqrt") && !labels.contains(&"show_msg"), "{labels:?}");
     let narrowings = editor.at("textDocument/completion", uri, 4, 9);
     assert!(
         narrowings.list().iter().any(|item| item.get("label").text() == Some("same_line")),
@@ -706,7 +707,8 @@ fn d194_a_type_place_suggests_types() {
             .filter_map(|item| item.get("label").text().map(str::to_owned))
             .collect()
     };
-    for (line, character, underscore) in [(4, 26, false), (4, 16, false), (5, 4, true), (6, 10, false)] {
+    // trace: D209. `_` where a name is made, a part of its type included, as `List<_>`.
+    for (line, character, underscore) in [(4, 26, false), (4, 16, false), (5, 4, true), (6, 10, true)] {
         let found = labels(&mut editor, line, character);
         assert!(found.contains(&"Int".to_owned()) && found.contains(&"Enemy".to_owned()), "{line}: {found:?}");
         assert!(!found.contains(&"acos".to_owned()), "values where a type goes, line {line}: {found:?}");
@@ -770,4 +772,150 @@ fn d60_a_call_picked_from_the_dropdown_has_its_brackets() {
     assert_eq!(insert(&mut editor, 7, 3, "tick"), "tick()$0");
     assert_eq!(insert(&mut editor, 6, 4, "add"), "add($0)");
     assert_eq!(insert(&mut editor, 6, 4, "len"), "");
+}
+
+/// The script every place below is typed into: a record with a method, a `one_of`, names, and a procedure with a label.
+const PLACES: &str = "record Enemy
+    name: Text
+    hp: Int
+
+    proc is_alive[enemy: Enemy] -> Bool
+        return enemy.hp > 0
+    end
+end
+
+one_of Mood
+    calm
+    angry[level: Int]
+end
+
+mut gold: _ = 10
+bag: List<Text> = [\"sword\"]
+goblin: _ = Enemy[name: \"Goblin\", hp: 30]
+
+proc heal[target: Enemy, amount: Int] -> Int
+    labels [amount as by]
+    return target.hp + amount
+end
+
+";
+
+/// The suggestions where `|` is in `typed`, typed after [`PLACES`] as a person types it, each label in the order
+/// shown: what fits first.
+fn suggested(editor: &mut Editor, typed: &str) -> Vec<String> {
+    let text = format!("{PLACES}{typed}\n");
+    let (line, character) =
+        text.lines().enumerate().find_map(|(line, written)| written.find('|').map(|at| (line, at))).unwrap_or_default();
+    let uri = "file:///tmp/wax-lsp-unsaved/places.wax";
+    editor.open(uri, &text.replacen('|', "", 1));
+    let found = editor.at(
+        "textDocument/completion",
+        uri,
+        u32::try_from(line).unwrap_or(0),
+        u32::try_from(character).unwrap_or(0),
+    );
+    let mut items: Vec<(String, String)> = found
+        .list()
+        .iter()
+        .map(|item| {
+            (item.get("sortText").text().unwrap_or("").to_owned(), item.get("label").text().unwrap_or("").to_owned())
+        })
+        .collect();
+    items.sort();
+    items.into_iter().map(|(_, label)| label).collect()
+}
+
+fn has(found: &[String], wanted: &[&str], not: &[&str], place: &str) {
+    for label in wanted {
+        assert!(found.iter().any(|found| found == label), "{place}: no `{label}` in {found:?}");
+    }
+    for label in not {
+        assert!(!found.iter().any(|found| found == label), "{place}: `{label}` offered in {found:?}");
+    }
+}
+
+fn before(found: &[String], first: &str, then: &str, place: &str) {
+    let at = |label: &str| found.iter().position(|found| found == label);
+    assert!(at(first).is_some() && at(first) < at(then), "{place}: `{first}` isn't before `{then}` in {found:?}");
+}
+
+// trace: D194, D209, D12, D28, D37, D41, D70. Every place a script is typed, half written as a person types it,
+// suggests what a run accepts there, worked out by the parser and checker, and nothing it would refuse.
+#[test]
+fn d194_suggestions_know_where_the_cursor_is() {
+    let mut editor = Editor::start();
+    let places = &mut editor;
+    // After a value's `.`: its fields, facts and methods, and nothing of another type.
+    has(
+        &suggested(places, "unused alive: _ = goblin.|"),
+        &["name", "hp", "is_alive"],
+        &["len", "add", "gold"],
+        "record's .",
+    );
+    has(&suggested(places, "bag.|"), &["len", "add", "remove"], &["name", "hp", "has"], "list's .");
+    // After a door's or a built-in's word and `.`: its narrowings.
+    has(&suggested(places, "show_msg.|"), &["same_line"], &["gold", "len"], "door's .");
+    has(&suggested(places, "unused n: _ = be.|"), &["Int", "Float", "Text"], &["gold"], "built-in's .");
+    // Inside a call: values of the type that argument wants first; after a label, values for that label.
+    let call = suggested(places, "unused healed: _ = heal(|");
+    before(&call, "goblin", "gold", "first argument, an Enemy");
+    has(&call, &["goblin", "Enemy"], &["show_msg", "true"], "first argument");
+    let label = suggested(places, "unused healed: _ = heal(goblin, by: |");
+    before(&label, "gold", "goblin", "after `by:`, an Int");
+    has(&label, &["gold", "sqrt"], &["show_msg", "true", "by:"], "after a label");
+    has(&suggested(places, "unused healed: _ = heal(goblin, |"), &["by:"], &["show_msg"], "the next argument");
+    // Half typed: the word being typed narrows nothing here; the editor narrows the list by it.
+    has(&suggested(places, "unused healed: _ = heal(gob|"), &["goblin"], &["show_msg"], "half a name");
+    // After `case`: the cases not handled yet.
+    has(
+        &suggested(places, "mood: Mood = Mood.calm\nmatch mood\n    case calm\n    case |"),
+        &["angry"],
+        &["calm", "gold"],
+        "after `case`",
+    );
+    has(&suggested(places, "unused m: _ = Mood.|"), &["calm", "angry"], &["gold"], "a one_of's cases");
+    // Inside a record's brackets: its fields not given yet.
+    has(
+        &suggested(places, "unused orc: _ = Enemy[name: \"Orc\", |"),
+        &["hp:"],
+        &["name:", "gold"],
+        "a record's fields",
+    );
+    // Where a type goes: types only, with `_` where a name is made (D209).
+    has(
+        &suggested(places, "unused n: |"),
+        &["Int", "Text", "Enemy", "Mood", "_"],
+        &["gold", "show_msg"],
+        "a name's type",
+    );
+    has(&suggested(places, "unused n: List<|"), &["Int", "Enemy", "_"], &["gold"], "inside a type's < >");
+    has(&suggested(places, "proc tally[count: |"), &["Int", "Enemy"], &["_", "gold"], "a parameter's type");
+    has(&suggested(places, "proc tally -> |"), &["Int"], &["_", "gold"], "a result's type");
+    // At a line's start: what can start a line in that block, keywords only where they're allowed.
+    has(
+        &suggested(places, "|"),
+        &["proc", "record", "if", "mut", "gold", "show_msg"],
+        &["return", "break", "end", "bag", "sqrt", "instead"],
+        "the top level's start",
+    );
+    has(
+        &suggested(places, "proc loop_forever\n    while true\n        |\n    end\nend"),
+        &["break", "return", "if", "gold"],
+        &["proc", "record", "end"],
+        "a loop's start, in a procedure",
+    );
+    has(
+        &suggested(places, "if gold > 3\n    show_msg(\"rich\")\n|"),
+        &["end", "elif", "else"],
+        &["gold", "mut"],
+        "an `if`'s depth",
+    );
+    // Inside text: only within its braces, and only names, with their fields and facts.
+    has(&suggested(places, "show_msg(\"{gol|"), &["gold", "goblin", "newln"], &["show_msg", "sqrt", "true"], "braces");
+    has(&suggested(places, "show_msg(\"{goblin.|"), &["name", "hp"], &["is_alive"], "a name's fields in braces");
+    has(&suggested(places, "show_msg(\"hello |"), &[], &["gold", "show_msg"], "plain text");
+    // Inside a comment: nothing.
+    assert!(suggested(places, "// a note about gol|").is_empty(), "a comment");
+    // Where an `Int` goes, a `Bool` written out never is.
+    has(&suggested(places, "gold = |"), &["gold", "sqrt"], &["true", "false", "show_msg"], "an Int's place");
 }

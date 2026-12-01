@@ -80,6 +80,11 @@ impl<'a> Checker<'a> {
             // The text is kept as written until here, where `\` makes its next character literal (D63), and every
             // text fills in its braces (D75).
             Kind::Text(text) => self.text_literal(text, place),
+            // trace: D194. The editor's cursor where a value goes.
+            Kind::Name(name) if *name == crate::syntax::lexer::CURSOR => {
+                self.cursor_value(wanted);
+                Expression { type_id: wanted.unwrap_or(super::types::ERROR), ..Self::error(place) }
+            }
             Kind::Name(name) => self.name(name, place),
             // trace: D147
             Kind::Current => {
@@ -116,6 +121,11 @@ impl<'a> Checker<'a> {
                 } else {
                     self.refuse(place, format!("`{name}` is a type, not a value"));
                 }
+                Self::error(place)
+            }
+            // trace: D194. The editor's cursor after a `.`.
+            Kind::Member { receiver, name } if name.text == crate::syntax::lexer::CURSOR => {
+                self.cursor_member(receiver);
                 Self::error(place)
             }
             Kind::Member { receiver, name } => {
@@ -383,6 +393,11 @@ impl<'a> Checker<'a> {
     /// What's inside one pair of braces: a name, which may be followed by its fields and facts, and for a `Float`,
     /// `places:` (D28, D75, D94, D100).
     fn brace(&mut self, inside: &'a str, place: Place) -> Option<Expression> {
+        // trace: D194. The editor's cursor inside braces.
+        if inside.contains(crate::syntax::lexer::CURSOR) {
+            self.cursor_in_braces(inside);
+            return None;
+        }
         let is_name = |word: &str| {
             !word.is_empty()
                 && word.starts_with(|first: char| first.is_ascii_lowercase())
@@ -938,6 +953,13 @@ impl<'a> Checker<'a> {
         let mut built: Vec<(u32, Expression)> = Vec::new();
         for entry in entries {
             let Some(label) = &entry.label else {
+                // trace: D194, D27. The editor's cursor where a field starts: the fields not given yet.
+                if Self::is_cursor(&entry.value) {
+                    let given: Vec<&str> =
+                        entries.iter().filter_map(|entry| entry.label.as_ref().map(|label| label.text)).collect();
+                    self.cursor_fields(&what, &fields, &given);
+                    continue;
+                }
                 // trace: D27
                 self.refuse_why(
                     entry.value.place,

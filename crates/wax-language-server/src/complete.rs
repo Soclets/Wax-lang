@@ -1,36 +1,43 @@
-//! Suggestions as a script is typed (D194): what exists where the cursor is, each marked with its kind, what fits
-//! first and nothing left out. Only the dropdown suggests: nothing is written into the line for Tab (D198).
+//! Suggestions as a script is typed (D194): exactly what Wax would accept where the cursor is, worked out by the same
+//! reading and checking as a run (`wax::check::cursor::at`), never from the line's text. Each is marked with its
+//! kind, what fits the wanted type goes first, and nothing a run would accept there is left out. Only the dropdown
+//! suggests: nothing is written into the line for Tab (D198).
 
-use crate::analysis::{Analysis, BUILT_IN_MEMBERS, Kind};
+use wax::check::cursor::{CursorKind, CursorPlace, Member, MemberKind};
+
+use crate::analysis::{Analysis, Doorset, Kind};
 use crate::json::Json;
-use crate::text::{self, Piece};
 
-/// LSP's completion kinds, chosen so each of Wax's kinds of name gets its own mark and colour (D7, D194).
-fn lsp_kind(kind: Kind) -> u32 {
-    match kind {
-        Kind::Variable
-        | Kind::MutVariable
-        | Kind::Counter
-        | Kind::Item
-        | Kind::Position
-        | Kind::CaseValue
-        | Kind::Parameter => 6,
-        Kind::Procedure | Kind::Door | Kind::BuiltIn => 3,
-        Kind::Method => 2,
-        Kind::Narrowing => 4,
-        Kind::Record => 22,
-        Kind::OneOf => 13,
-        Kind::Case => 20,
-        Kind::Field => 5,
-    }
+/// LSP's completion kinds, chosen so each of Wax's kinds gets its own mark and colour (D7, D194).
+mod lsp {
+    pub const METHOD: u32 = 2;
+    pub const FUNCTION: u32 = 3;
+    pub const FIELD: u32 = 5;
+    pub const VARIABLE: u32 = 6;
+    pub const PROPERTY: u32 = 10;
+    pub const VALUE: u32 = 12;
+    pub const ENUM: u32 = 13;
+    pub const KEYWORD: u32 = 14;
+    pub const ENUM_MEMBER: u32 = 20;
+    pub const STRUCT: u32 = 22;
+    pub const TYPE_PARAMETER: u32 = 25;
+    /// A narrowing, as a door's own kind of procedure: shown as a module would be, so it looks unlike a method.
+    pub const NARROWING: u32 = 9;
 }
 
 struct Suggestion {
     label: String,
     kind: u32,
     detail: String,
+    documentation: Option<String>,
     fits: bool,
     insert: Option<String>,
+}
+
+impl Suggestion {
+    fn new(label: impl Into<String>, kind: u32, detail: impl Into<String>) -> Suggestion {
+        Suggestion { label: label.into(), kind, detail: detail.into(), documentation: None, fits: false, insert: None }
+    }
 }
 
 fn item(suggestion: Suggestion) -> Json {
@@ -41,6 +48,15 @@ fn item(suggestion: Suggestion) -> Json {
         // trace: D194. What fits goes first; the rest follows in the same list, by name.
         ("sortText".to_owned(), format!("{}{}", u8::from(!suggestion.fits), suggestion.label).into()),
     ];
+    if suggestion.fits {
+        members.push(("preselect".to_owned(), true.into()));
+    }
+    if let Some(documentation) = suggestion.documentation {
+        members.push((
+            "documentation".to_owned(),
+            crate::json::object([("kind", "markdown".into()), ("value", documentation.into())]),
+        ));
+    }
     if let Some(insert) = suggestion.insert {
         // A snippet, so a call's cursor lands inside its brackets.
         let snippet = insert.contains("$0");
@@ -52,326 +68,303 @@ fn item(suggestion: Suggestion) -> Json {
     Json::Object(members)
 }
 
-/// The type wanted where the cursor is, when it's known: after `name = ` with `name` a name of a known type.
-fn wanted_type(analysis: &Analysis, line: u32, before: &str) -> Option<String> {
-    let (left, _) = before.rsplit_once(" = ")?;
-    let target = left.trim().trim_start_matches("mut ").trim_start_matches("unused ");
-    let (name, written) = target.split_once(": ").map_or((target, None), |(name, written)| (name, Some(written)));
-    if let Some(written) = written.filter(|written| !written.contains('_')) {
-        return Some(written.to_owned());
-    }
-    analysis
-        .definitions
-        .iter()
-        .find(|definition| {
-            definition.kind.is_name()
-                && definition.name == name
-                && definition.reach.is_some_and(|(from, to)| from <= line && line <= to)
-        })
-        .and_then(|definition| definition.type_text.clone())
-}
-
-/// The suggestions for a place, counting lines and characters from 0.
-#[must_use]
-pub fn completions(analysis: &Analysis, line: u32, character: u32) -> Json {
-    let lines = text::lines(&analysis.text);
-    let written = lines.get(line as usize).copied().unwrap_or("");
-    let before: String = written.chars().take(character as usize).collect();
-    let typed_from = before.rfind(|letter: char| !(letter.is_alphanumeric() || letter == '_')).map_or(0, |at| at + 1);
-    let head = before.get(..typed_from).unwrap_or("");
-    // A word already followed by `(`, as when one is changed in place, keeps its brackets.
-    let bracketed =
-        written.chars().skip(character as usize).find(|letter| !(letter.is_alphanumeric() || *letter == '_'))
-            == Some('(');
-    let mut suggestions = Vec::new();
-    if let Some(receiver) = head.strip_suffix('.') {
-        members(analysis, line, receiver, &mut suggestions);
-        if bracketed {
-            for suggestion in &mut suggestions {
-                suggestion.insert = None;
-            }
-        }
-    } else if let Some(place) = type_place(head) {
-        types(analysis, place, &mut suggestions);
-    } else {
-        let wanted = wanted_type(analysis, line, head);
-        in_reach(analysis, line, wanted.as_deref(), bracketed, &mut suggestions);
-        call_labels(analysis, line, head, &mut suggestions);
-    }
-    Json::List(suggestions.into_iter().map(item).collect())
-}
-
-/// A place where a type is written, not a value.
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum TypePlace {
-    /// After a name made on its own line, as `hp: `, where `_` is the type Wax assumes (D209).
-    Making,
-    /// Anywhere else a type goes: after `->`, a parameter's `:`, or inside `< >`.
-    Other,
-}
-
-/// Whether the cursor is where a type is written: after `->`, after a parameter's `:` in a procedure's first line,
-/// after a name's `:` at a line's start, as a making line or a record's field writes it, or inside `< >`.
-fn type_place(head: &str) -> Option<TypePlace> {
-    let trimmed = head.trim_end();
-    if trimmed.ends_with("->") {
-        return Some(TypePlace::Other);
-    }
-    // Inside `< >` still open, right after a type's name, as `List<` or `Dict<key: Text, value: `: a comparison's `<`
-    // always has a space before it (D63).
-    if head.matches('<').count() > head.matches('>').count()
-        && let Some(open) = head.rfind('<')
-        && head.get(..open).is_some_and(|before| before.ends_with(|letter: char| letter.is_ascii_alphanumeric()))
-        && !head.get(open..).is_some_and(|after| after.contains(['(', '"']))
-    {
-        return Some(TypePlace::Other);
-    }
-    let before_colon = trimmed.strip_suffix(':')?;
-    let name_starts =
-        before_colon.rfind(|letter: char| !(letter.is_alphanumeric() || letter == '_')).map_or(0, |at| at + 1);
-    let rest = before_colon.get(..name_starts).unwrap_or("");
-    let at_start = rest.trim().is_empty() || matches!(rest.trim(), "mut" | "unused" | "mut unused" | "unused mut");
-    if at_start {
-        return Some(TypePlace::Making);
-    }
-    // A parameter in a procedure's first line: `proc heal[amount: `, not a record's value as `Enemy[hp: `.
-    let first = head.trim_start();
-    let opens_procedure = ["proc ", "proc.", "fam."].iter().any(|start| first.starts_with(start))
-        && head.matches('[').count() > head.matches(']').count()
-        && !head.contains('(');
-    opens_procedure.then_some(TypePlace::Other)
-}
-
-/// trace: D194, D209. Where a type is written, the dropdown has types: Wax's own, the script's and the host's
-/// records and `one_of`s, and `_` where a name is made.
-fn types(analysis: &Analysis, place: TypePlace, suggestions: &mut Vec<Suggestion>) {
-    for (name, what) in [
-        ("Int", "a whole number"),
-        ("Float", "a number with a fraction"),
-        ("Bool", "`true` or `false`"),
-        ("Text", "text"),
-        ("List", "a list of items, as `List<Text>`"),
-        ("Dict", "a dictionary, as `Dict<key: Text, value: Int>`"),
-        ("Maybe", "a value that may be missing, as `Maybe<Int>`"),
-        ("Array", "a list of a fixed length, as `Array<Int>[len: 3]`"),
-        ("HugeInt", "a whole number of any size"),
-        ("Decimal", "an exact decimal number"),
-        ("HugeDecimal", "an exact decimal number of any size"),
-    ] {
-        suggestions.push(Suggestion {
-            label: name.to_owned(),
-            kind: 25,
-            detail: what.to_owned(),
-            fits: true,
-            insert: None,
-        });
-    }
-    for definition in
-        analysis.definitions.iter().filter(|definition| matches!(definition.kind, Kind::Record | Kind::OneOf))
-    {
-        if suggestions.iter().any(|known| known.label == definition.name) {
-            continue;
-        }
-        suggestions.push(Suggestion {
-            label: definition.name.clone(),
-            kind: lsp_kind(definition.kind),
-            detail: definition.first_line.clone().unwrap_or_else(|| definition.kind.word().to_owned()),
-            fits: true,
-            insert: None,
-        });
-    }
-    if place == TypePlace::Making {
-        suggestions.push(Suggestion {
-            label: "_".to_owned(),
-            kind: 25,
-            detail: "the type Wax assumes from the value".to_owned(),
-            fits: true,
-            insert: None,
-        });
-    }
-}
-
-/// After a `.`: a value's fields, methods and its type's members, a word's narrowings, a type's cases (D194).
-fn members(analysis: &Analysis, line: u32, receiver: &str, suggestions: &mut Vec<Suggestion>) {
-    let spans = text::scan(receiver);
-    let path = spans
-        .iter()
-        .rev()
-        .take_while(|span| {
-            span.piece == Piece::Word || (span.piece == Piece::Symbol && text::piece_text(receiver, **span) == ".")
-        })
-        .collect::<Vec<_>>();
-    let start = path.last().map_or(0, |span| span.start);
-    let written: String = receiver.chars().skip(start as usize).collect();
-    // A word's narrowings, as `show_msg.` gives `show_msg.same_line` (D13).
-    let prefix = format!("{written}.");
-    for definition in &analysis.definitions {
-        if definition.kind.is_procedure() && definition.name.starts_with(&prefix) {
-            let rest = definition.name.get(prefix.len()..).unwrap_or("");
-            suggestions.push(Suggestion {
-                label: rest.to_owned(),
-                kind: lsp_kind(Kind::Narrowing),
-                detail: definition.first_line.clone().unwrap_or_else(|| definition.name.clone()),
-                fits: false,
-                insert: Some(call(rest, takes_values(definition, 0))),
-            });
-        }
-    }
-    let first_word = written.split('.').next().unwrap_or("");
-    let owner = analysis
-        .definitions
-        .iter()
-        .find(|definition| {
-            definition.kind.is_name()
-                && definition.name == written
-                && definition.reach.is_some_and(|(from, to)| from <= line && line <= to)
-        })
-        .and_then(|definition| definition.type_text.clone())
-        .or_else(|| {
-            analysis
-                .definitions
-                .iter()
-                .find(|definition| definition.kind == Kind::OneOf && definition.name == first_word)
-                .map(|definition| definition.name.clone())
-        });
-    let Some(owner) = owner else { return };
-    let base = owner.split(['<', '[']).next().unwrap_or(&owner).to_owned();
-    for definition in &analysis.definitions {
-        if matches!(definition.kind, Kind::Field | Kind::Method | Kind::Case)
-            && definition.owner.as_deref() == Some(base.as_str())
-        {
-            let insert = (definition.kind == Kind::Method).then(|| call(&definition.name, takes_values(definition, 1)));
-            suggestions.push(Suggestion {
-                label: definition.name.clone(),
-                kind: lsp_kind(definition.kind),
-                detail: definition.type_text.clone().map_or_else(
-                    || definition.kind.word().to_owned(),
-                    |type_text| format!("{}: {type_text}", definition.name),
-                ),
-                fits: false,
-                insert,
-            });
-        }
-    }
-    for (type_name, member, what) in BUILT_IN_MEMBERS {
-        if type_name == base {
-            // `len` is read, as `bag.len`; the rest are called.
-            let insert = (member != "len").then(|| call(member, true));
-            suggestions.push(Suggestion {
-                label: member.to_owned(),
-                kind: lsp_kind(Kind::Method),
-                detail: what.to_owned(),
-                fits: false,
-                insert,
-            });
-        }
-    }
-}
-
-/// Everything that can be named where the cursor is: the names in reach, the procedures, the doors, the built-ins
-/// and the types, with what has the wanted type first (D194).
-fn in_reach(analysis: &Analysis, line: u32, wanted: Option<&str>, bracketed: bool, suggestions: &mut Vec<Suggestion>) {
-    for definition in &analysis.definitions {
-        let reachable = match definition.kind {
-            kind if kind.is_name() => {
-                definition.reach.is_some_and(|(from, to)| from <= line && line <= to)
-                    && definition.spot.is_some_and(|spot| {
-                        spot.line < line
-                            || matches!(kind, Kind::Parameter | Kind::Counter | Kind::Item | Kind::Position)
-                    })
-            }
-            Kind::Procedure | Kind::Narrowing | Kind::Door | Kind::BuiltIn | Kind::Record | Kind::OneOf => true,
-            _ => false,
-        };
-        if !reachable || suggestions.iter().any(|known| known.label == definition.name) {
-            continue;
-        }
-        let fits = wanted.is_some_and(|wanted| definition.type_text.as_deref() == Some(wanted));
-        let detail = match (&definition.first_line, &definition.type_text) {
-            (Some(first), _) if !definition.kind.is_name() => first.clone(),
-            (_, Some(type_text)) => format!("{}: {type_text}", definition.name),
-            _ => definition.note.clone().unwrap_or_else(|| definition.kind.word().to_owned()),
-        };
-        // trace: D60. A procedure, door or built-in is only ever called, so it comes with its `()`.
-        let callable = matches!(definition.kind, Kind::Procedure | Kind::Narrowing | Kind::Door | Kind::BuiltIn);
-        let insert = (callable && !bracketed).then(|| call(&definition.name, takes_values(definition, 0)));
-        suggestions.push(Suggestion {
-            label: definition.name.clone(),
-            kind: lsp_kind(definition.kind),
-            detail,
-            fits,
-            insert,
-        });
-    }
-}
-
-/// A call's text, with the cursor inside its brackets when it takes values, and after them when it takes none.
+/// A call's text, with the cursor inside its brackets when it takes values, and after them when it takes none (D60).
 fn call(name: &str, takes_values: bool) -> String {
     if takes_values { format!("{name}($0)") } else { format!("{name}()$0") }
 }
 
-/// Whether calling it takes values, beyond the first `skipped` (a method's own value): its first line has more
-/// parameters than that. A built-in with no first line takes values.
-fn takes_values(definition: &crate::analysis::Definition, skipped: usize) -> bool {
-    let Some(first) = &definition.first_line else { return definition.kind == Kind::BuiltIn };
-    let Some(open) = first.find('[') else { return false };
-    let mut depth = 0i32;
-    let mut parameters = 1usize;
-    let mut empty = true;
-    for letter in first.get(open + 1..).unwrap_or("").chars() {
-        match letter {
-            '[' | '<' | '(' => depth += 1,
-            ']' if depth == 0 => break,
-            ']' | '>' | ')' => depth -= 1,
-            ',' if depth == 0 => parameters += 1,
-            _ => {}
-        }
-        if !letter.is_whitespace() {
-            empty = false;
-        }
+/// How a callable is written: a call with `( )`, `range` with `[ ]`, and `pi`, a value, as it is.
+fn callable_insert(name: &str, takes_values: bool) -> Option<String> {
+    match name {
+        "pi" => None,
+        "range" => Some("range[$0]".to_owned()),
+        _ => Some(call(name, takes_values)),
     }
-    !empty && parameters > skipped
 }
 
-/// Inside a call's brackets: the labels its procedure or door takes, as `by: ` (D41, D194).
-fn call_labels(analysis: &Analysis, line: u32, head: &str, suggestions: &mut Vec<Suggestion>) {
-    let mut depth = 0i32;
-    let mut open_at = None;
-    for (index, character) in head.char_indices().rev() {
-        match character {
-            ')' | ']' => depth += 1,
-            '(' if depth == 0 => {
-                open_at = Some(index);
-                break;
+/// The suggestions for a place, counting lines and characters from 0.
+#[must_use]
+pub fn completions(text: &str, analysis: &Analysis, doorset: &Doorset, line: u32, character: u32) -> Json {
+    let lines = crate::text::lines(text);
+    let written = lines.get(line as usize).copied().unwrap_or("");
+    let column = crate::text::character_of(written, character);
+    let description = &doorset.description;
+    let Some(place) =
+        wax::check::cursor::at(text, line, column, &description.doors, &description.types, &description.unit_groups)
+    else {
+        return Json::List(Vec::new());
+    };
+    // A word already followed by `(`, as when one is changed in place, keeps its brackets.
+    let bracketed =
+        written.chars().skip(column as usize).find(|letter| !(letter.is_alphanumeric() || *letter == '_')) == Some('(');
+    let mut suggestions = suggest(&place, analysis, doorset);
+    if bracketed {
+        for suggestion in &mut suggestions {
+            if suggestion.insert.as_deref().is_some_and(|insert| insert.contains('(')) {
+                suggestion.insert = None;
             }
-            '(' | '[' => depth -= 1,
+        }
+    }
+    Json::List(suggestions.into_iter().map(item).collect())
+}
+
+fn suggest(place: &CursorPlace, analysis: &Analysis, doorset: &Doorset) -> Vec<Suggestion> {
+    let wanted = place.wanted.as_deref();
+    let mut suggestions = Vec::new();
+    match &place.kind {
+        CursorKind::Value { labels } => {
+            for label in labels {
+                let mut suggestion = Suggestion::new(format!("{label}:"), lsp::PROPERTY, "a label of this call");
+                suggestion.insert = Some(format!("{label}: "));
+                suggestion.fits = true;
+                suggestions.push(suggestion);
+            }
+            names(place, wanted, |_| true, &mut suggestions);
+            callables(analysis, doorset, wanted, false, &mut suggestions);
+            written_values(analysis, wanted, &mut suggestions);
+        }
+        CursorKind::LineStart { words } => {
+            keywords(words, &mut suggestions);
+            // trace: D2, D70. A line can change a `mut` name, or call something that gives nothing.
+            names(place, None, |name| name.mutable, &mut suggestions);
+            callables(analysis, doorset, None, true, &mut suggestions);
+        }
+        CursorKind::Words(words) => keywords(words, &mut suggestions),
+        CursorKind::Members(members) | CursorKind::BracesMembers(members) => {
+            for member in members {
+                suggestions.push(member_suggestion(member, analysis));
+            }
+        }
+        CursorKind::Narrowings { word } => {
+            let prefix = format!("{word}.");
+            for definition in &analysis.definitions {
+                let Some(rest) = definition.name.strip_prefix(&prefix) else { continue };
+                if !definition.kind.is_procedure() || rest.contains('.') {
+                    continue;
+                }
+                let mut suggestion = Suggestion::new(rest, lsp::NARROWING, first_line(definition));
+                suggestion.documentation.clone_from(&definition.note);
+                suggestion.insert = callable_insert(rest, takes_values(analysis, doorset, &definition.name));
+                suggestions.push(suggestion);
+            }
+        }
+        CursorKind::Cases { of, cases, building } => {
+            for (case, values) in cases {
+                let mut suggestion = Suggestion::new(case, lsp::ENUM_MEMBER, format!("a case of `{of}`"));
+                if values.is_empty() {
+                    suggestion.detail = format!("a case of `{of}`");
+                } else {
+                    suggestion.detail = format!("a case of `{of}`, carrying {}", values.join(", "));
+                    // trace: D35, D37. Built, a case names every value; read in a `match`, only those it reads.
+                    if *building {
+                        suggestion.insert = Some(format!("{case}[$0]"));
+                    }
+                }
+                suggestion.fits = true;
+                suggestions.push(suggestion);
+            }
+        }
+        CursorKind::Fields { of, fields } => {
+            for (field, type_text) in fields {
+                let mut suggestion = Suggestion::new(format!("{field}:"), lsp::FIELD, format!("{field}: {type_text}"));
+                suggestion.documentation = Some(format!("a field of `{of}`"));
+                suggestion.insert = Some(format!("{field}: "));
+                suggestion.fits = true;
+                suggestions.push(suggestion);
+            }
+        }
+        CursorKind::Type { underscore, types } => {
+            for type_name in types {
+                let kind = match analysis.definitions.iter().find(|definition| definition.name == *type_name) {
+                    Some(definition) if definition.kind == Kind::Record => lsp::STRUCT,
+                    Some(definition) if definition.kind == Kind::OneOf => lsp::ENUM,
+                    _ => lsp::TYPE_PARAMETER,
+                };
+                let mut suggestion = Suggestion::new(type_name, kind, type_detail(type_name));
+                suggestion.fits = true;
+                suggestions.push(suggestion);
+            }
+            if *underscore {
+                let mut suggestion =
+                    Suggestion::new("_", lsp::TYPE_PARAMETER, "the type Wax assumes from the value (D209)");
+                suggestion.fits = true;
+                suggestions.push(suggestion);
+            }
+        }
+        CursorKind::Braces => {
+            names(place, None, |_| true, &mut suggestions);
+            // trace: D118. A line break and a tab, built-in names only braces hold.
+            suggestions.push(Suggestion::new("newln", lsp::VALUE, "a line break"));
+            suggestions.push(Suggestion::new("tab", lsp::VALUE, "a tab"));
+        }
+    }
+    suggestions
+}
+
+fn keywords(words: &[&str], suggestions: &mut Vec<Suggestion>) {
+    for word in words {
+        let mut suggestion = Suggestion::new(*word, lsp::KEYWORD, "keyword");
+        suggestion.fits = true;
+        suggestions.push(suggestion);
+    }
+}
+
+/// The names in reach that `keep` keeps, those of the wanted type first.
+fn names(
+    place: &CursorPlace,
+    wanted: Option<&str>,
+    keep: impl Fn(&wax::check::cursor::NameInReach) -> bool,
+    suggestions: &mut Vec<Suggestion>,
+) {
+    for name in place.names.iter().filter(|name| keep(name)) {
+        let mut suggestion = Suggestion::new(&name.name, lsp::VARIABLE, format!("{}: {}", name.name, name.type_text));
+        suggestion.fits = wanted.is_some_and(|wanted| wanted == name.type_text);
+        suggestions.push(suggestion);
+    }
+}
+
+/// The procedures, doors and built-ins: at a line's start, those that give nothing, since a value standing alone is
+/// refused (D70); where a value goes, those that give one.
+fn callables(
+    analysis: &Analysis,
+    doorset: &Doorset,
+    wanted: Option<&str>,
+    gives_nothing: bool,
+    suggestions: &mut Vec<Suggestion>,
+) {
+    for definition in &analysis.definitions {
+        if !matches!(definition.kind, Kind::Procedure | Kind::Door | Kind::BuiltIn) {
+            continue;
+        }
+        // A narrowed one is reached through its word's `.`; built-ins with a narrowing, as `be.Int`, are the word.
+        if definition.name.contains('.') && definition.kind != Kind::BuiltIn {
+            continue;
+        }
+        let result = result_of(definition, doorset);
+        let nothing = result.as_deref() == Some("nothing");
+        if nothing != gives_nothing {
+            continue;
+        }
+        let mut suggestion = Suggestion::new(&definition.name, lsp::FUNCTION, first_line(definition));
+        suggestion.documentation.clone_from(&definition.note);
+        suggestion.fits = wanted.is_some_and(|wanted| result.as_deref() == Some(wanted));
+        suggestion.insert = callable_insert(&definition.name, takes_values(analysis, doorset, &definition.name));
+        suggestions.push(suggestion);
+    }
+}
+
+/// What a procedure or door gives, as Wax writes it; `None` for a built-in, which depends on what it's given.
+fn result_of(definition: &crate::analysis::Definition, doorset: &Doorset) -> Option<String> {
+    match definition.kind {
+        Kind::Door => doorset
+            .description
+            .doors
+            .iter()
+            .find(|door| door.name == definition.name)
+            .map(|door| wax::host::description::type_text(&door.result)),
+        Kind::BuiltIn => None,
+        _ => definition.type_text.clone(),
+    }
+}
+
+/// Whether calling it takes values: a door's or procedure's parameters, a built-in's always.
+fn takes_values(analysis: &Analysis, doorset: &Doorset, name: &str) -> bool {
+    if let Some(door) = doorset.description.doors.iter().find(|door| door.name == name) {
+        return !door.parameters.is_empty();
+    }
+    let Some(definition) = analysis.definitions.iter().find(|definition| definition.name == name) else { return true };
+    match definition.kind {
+        Kind::BuiltIn => true,
+        _ => definition.first_line.as_deref().is_some_and(|first| first.contains('[')),
+    }
+}
+
+fn first_line(definition: &crate::analysis::Definition) -> String {
+    definition.first_line.clone().unwrap_or_else(|| definition.kind.word().to_owned())
+}
+
+/// Values written out that fit the wanted type: `true` and `false`, a `one_of`'s cases, `Maybe`'s, a record built.
+/// Every record and `one_of` follows, to be built or have a case picked.
+fn written_values(analysis: &Analysis, wanted: Option<&str>, suggestions: &mut Vec<Suggestion>) {
+    let wanted_base = wanted.map(|wanted| wanted.split(['<', '[']).next().unwrap_or(wanted));
+    // A `Bool` written out, or `not` before one, only where one can stand: a run refuses one where an `Int` goes.
+    if wanted.is_none_or(|wanted| wanted == "Bool") {
+        for (word, detail) in [("true", "a `Bool`"), ("false", "a `Bool`"), ("not", "the opposite of a `Bool`")] {
+            let mut suggestion = Suggestion::new(word, lsp::KEYWORD, detail);
+            suggestion.fits = wanted == Some("Bool");
+            suggestions.push(suggestion);
+        }
+    }
+    if wanted_base == Some("Maybe") {
+        let mut none = Suggestion::new("Maybe.none", lsp::ENUM_MEMBER, "nothing there (D38)");
+        none.fits = true;
+        let mut some = Suggestion::new("Maybe.some", lsp::ENUM_MEMBER, "a value there (D38)");
+        some.insert = Some("Maybe.some[value: $0]".to_owned());
+        some.fits = true;
+        suggestions.extend([none, some]);
+    }
+    for definition in &analysis.definitions {
+        let fits = wanted_base == Some(definition.name.as_str());
+        match definition.kind {
+            Kind::Record => {
+                let mut suggestion = Suggestion::new(&definition.name, lsp::STRUCT, first_line(definition));
+                suggestion.documentation.clone_from(&definition.note);
+                suggestion.insert = Some(format!("{}[$0]", definition.name));
+                suggestion.fits = fits;
+                suggestions.push(suggestion);
+            }
+            Kind::OneOf => {
+                let mut suggestion = Suggestion::new(&definition.name, lsp::ENUM, first_line(definition));
+                suggestion.documentation.clone_from(&definition.note);
+                suggestions.push(suggestion);
+                if fits {
+                    for case in analysis.definitions.iter().filter(|case| {
+                        case.kind == Kind::Case && case.owner.as_deref() == Some(definition.name.as_str())
+                    }) {
+                        let label = format!("{}.{}", definition.name, case.name);
+                        let mut suggestion = Suggestion::new(&label, lsp::ENUM_MEMBER, first_line(case));
+                        if case.first_line.as_deref().is_some_and(|first| first.contains('[')) {
+                            suggestion.insert = Some(format!("{label}[$0]"));
+                        }
+                        suggestion.fits = true;
+                        suggestions.push(suggestion);
+                    }
+                }
+            }
             _ => {}
         }
     }
-    let Some(open_at) = open_at else { return };
-    let called: String = head
-        .get(..open_at)
-        .unwrap_or("")
-        .chars()
-        .rev()
-        .take_while(|letter| letter.is_alphanumeric() || *letter == '_' || *letter == '.')
-        .collect::<Vec<char>>()
-        .into_iter()
-        .rev()
-        .collect();
-    let Some(definition) =
-        analysis.definitions.iter().find(|definition| definition.kind.is_procedure() && definition.name == called)
-    else {
-        return;
+}
+
+fn member_suggestion(member: &Member, analysis: &Analysis) -> Suggestion {
+    let (kind, insert) = match member.kind {
+        MemberKind::Field => (lsp::FIELD, None),
+        MemberKind::Fact => (lsp::PROPERTY, None),
+        MemberKind::Method { takes_values } => (lsp::METHOD, Some(call(&member.name, takes_values))),
     };
-    let _ = line;
-    for label in definition.labels.iter().flatten() {
-        suggestions.push(Suggestion {
-            label: format!("{label}:"),
-            kind: 10,
-            detail: format!("a label of `{called}`"),
-            fits: true,
-            insert: Some(format!("{label}: ")),
-        });
+    let mut suggestion = Suggestion::new(&member.name, kind, &member.detail);
+    suggestion.insert = insert;
+    suggestion.documentation = analysis
+        .definitions
+        .iter()
+        .find(|definition| definition.name == member.name && matches!(definition.kind, Kind::Field | Kind::Method))
+        .and_then(|definition| definition.note.clone());
+    suggestion
+}
+
+fn type_detail(name: &str) -> String {
+    match name {
+        "Int" => "a whole number".to_owned(),
+        "Float" => "a number with a fraction".to_owned(),
+        "Bool" => "`true` or `false`".to_owned(),
+        "Text" => "text".to_owned(),
+        "List" => "a list of items, as `List<Text>`".to_owned(),
+        "Dict" => "a dictionary, as `Dict<key: Text, value: Int>`".to_owned(),
+        "Maybe" => "a value that may be missing, as `Maybe<Int>`".to_owned(),
+        "Array" => "a list of a fixed length, as `Array<Int>[len: 3]`".to_owned(),
+        "HugeInt" => "a whole number of any size".to_owned(),
+        "Decimal" => "an exact decimal number".to_owned(),
+        "HugeDecimal" => "an exact decimal number of any size".to_owned(),
+        other => format!("the type `{other}`"),
     }
 }

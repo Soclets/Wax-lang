@@ -288,9 +288,7 @@ impl Server {
             }
             "wax/scriptInfo" => Some(self.script_info(params.get("uri").text().unwrap_or(""))),
             "textDocument/hover" => Some(self.with_document(params, hover)),
-            "textDocument/completion" => Some(self.with_document(params, |analysis, line, character| {
-                crate::complete::completions(analysis, line, character)
-            })),
+            "textDocument/completion" => Some(self.completion(params)),
             "textDocument/definition" => Some(self.definition(params)),
             "textDocument/references" => Some(self.references(params)),
             "textDocument/prepareRename" => Some(self.prepare_rename(params)),
@@ -326,7 +324,10 @@ impl Server {
                     // trace: D194, D198. Suggestions come in the dropdown only: no inline completion provider.
                     (
                         "completionProvider",
-                        object([("triggerCharacters", Json::List(vec![".".into(), "(".into(), " ".into()]))]),
+                        object([(
+                            "triggerCharacters",
+                            Json::List(vec![".".into(), "(".into(), "[".into(), "{".into(), ",".into(), " ".into()]),
+                        )]),
                     ),
                     ("definitionProvider", true.into()),
                     ("referencesProvider", true.into()),
@@ -347,6 +348,15 @@ impl Server {
                 object([("name", "wax-language-server".into()), ("version", env!("CARGO_PKG_VERSION").into())]),
             ),
         ])
+    }
+
+    /// trace: D194. The dropdown's suggestions where the cursor is.
+    fn completion(&self, params: &Json) -> Json {
+        let uri = params.at(&["textDocument", "uri"]).text().unwrap_or("");
+        let Some(document) = self.documents.get(uri) else { return Json::List(Vec::new()) };
+        let line = params.at(&["position", "line"]).count().unwrap_or(0);
+        let character = params.at(&["position", "character"]).count().unwrap_or(0);
+        crate::complete::completions(&document.text, &document.analysis, &document.doorset, line, character)
     }
 
     fn configure(&mut self, wax_settings: &Json) {

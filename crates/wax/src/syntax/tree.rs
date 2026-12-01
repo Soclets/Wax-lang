@@ -13,6 +13,9 @@ pub struct Script<'a> {
     /// Each `end`'s line, with the note naming the block it closes, as `if` or `proc heal`, for an editor that writes
     /// it (D102, D208).
     pub end_notes: Vec<(u32, String)>,
+    /// trace: D194. Read for an editor's cursor: the words that can stand on the cursor's line, when it holds only the
+    /// cursor where only a block's closers can stand.
+    pub cursor_closers: Option<Vec<&'static str>>,
 }
 
 #[derive(Clone, Debug)]

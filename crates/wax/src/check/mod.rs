@@ -2,6 +2,7 @@
 //! every refusal (D17). The result is the checked tree the compiler reads.
 
 mod calls;
+pub mod cursor;
 mod expressions;
 mod finish;
 mod generics;
@@ -215,6 +216,10 @@ pub(crate) struct Checker<'a> {
     requirement_owner: Option<(u32, &'a str)>,
     /// Each requirement's methods, by the requirement's number and the method's name (D168).
     requirement_methods: Vec<((u32, String), ProcedureId)>,
+    /// trace: D194. Where an editor's cursor is, once the checker has met it.
+    cursor: Option<cursor::CursorPlace>,
+    /// The labels a call still has to give, when the cursor starts one of its arguments (D41, D194).
+    cursor_labels: Option<Vec<String>>,
 }
 
 /// Checks a script against the doors its host opened.
@@ -239,6 +244,9 @@ pub struct Inspection {
     /// Every message, refusals first, in the script's order.
     pub messages: Vec<Message>,
     pub program: Program,
+    /// For a script read with an editor's cursor in it ([`crate::syntax::parser::parse_for_cursor`]): what can
+    /// stand where the cursor is (D194).
+    pub cursor: Option<cursor::CursorPlace>,
 }
 
 /// Checks a script as [`check`] does, keeping the checked program whether or not it's refused, for an editor: the
@@ -298,6 +306,8 @@ pub fn inspect(
         method_owner: None,
         requirement_owner: None,
         requirement_methods: Vec::new(),
+        cursor: None,
+        cursor_labels: None,
     };
     checker.run(script);
     // The tables are emptied and kept for the next script this thread checks, when they're not too big to keep.
@@ -306,7 +316,15 @@ pub fn inspect(
     // Refusals first, in the script's order; one mistake's knock-on stops are still shown (Unio D54).
     checker.messages.sort_by_key(|message| (message.place.line, message.place.column));
     checker.messages.dedup();
-    Inspection { messages: checker.messages, program: checker.program }
+    // trace: D194. A line holding only the cursor where only a block's closers can stand.
+    let cursor = checker.cursor.take().or_else(|| {
+        script.cursor_closers.clone().map(|words| cursor::CursorPlace {
+            kind: cursor::CursorKind::Words(words),
+            wanted: None,
+            names: Vec::new(),
+        })
+    });
+    Inspection { messages: checker.messages, program: checker.program, cursor }
 }
 
 /// The failures Wax's own operations give (D32, D73, D101, D126, Unio D95).
@@ -970,6 +988,11 @@ impl<'a> Checker<'a> {
     #[allow(clippy::too_many_lines)] // one case per type
     fn written_type(&mut self, written: &syntax::TypeExpression<'a>) -> TypeId {
         let name = written.name.text;
+        // trace: D194. The editor's cursor where a type goes.
+        if name == crate::syntax::lexer::CURSOR {
+            self.cursor_type();
+            return ERROR;
+        }
         if name == "_" {
             // trace: D209, D179. `_` stands for a type, or part of one, only where a name is made.
             if !self.partial_types {
@@ -2222,6 +2245,11 @@ impl<'a> Checker<'a> {
                 self.name_statement(*marker, name, written_type.as_deref(), value, type_note.as_ref())?
             }
             syntax::StatementKind::Change { place: target, value } => self.change(target, value)?,
+            // trace: D194. The editor's cursor on a line of its own.
+            syntax::StatementKind::Expression(expression) if Self::is_cursor(expression) => {
+                self.cursor_line_start();
+                return None;
+            }
             syntax::StatementKind::Expression(expression) => {
                 let checked = self.expression(expression, None);
                 if !self.program.types.is_error(checked.type_id) {
@@ -3511,6 +3539,11 @@ impl<'a> Checker<'a> {
         // matched name can't change inside the `match`, as what a `for_each` goes through can't.
         let root = Self::root_variable(&checked);
         let mut arms: Vec<MatchArm> = Vec::new();
+        // trace: D194, D37. The editor's cursor after `case`: the cases not handled yet.
+        if cases.iter().any(|case| case.name.text == crate::syntax::lexer::CURSOR) {
+            let handled: Vec<&str> = cases.iter().map(|case| case.name.text).collect();
+            self.cursor_cases(subject_type, &handled);
+        }
         for case in cases {
             let index = case_types.iter().position(|known| known.name == case.name.text);
             if known && index.is_none() {

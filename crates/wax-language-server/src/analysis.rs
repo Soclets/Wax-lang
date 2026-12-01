@@ -160,7 +160,7 @@ pub struct Use {
 }
 
 /// Wax's built-ins, from the standard's chapter 8 (D22, D107, D109, D114): each name, and what it does.
-const BUILT_INS: [(&str, &str); 22] = [
+const BUILT_INS: [(&str, &str); 21] = [
     ("be.Int", "converts to an `Int` (D22, D101)"),
     ("be.Float", "converts to a `Float` (D22)"),
     ("be.Text", "converts to `Text` (D22)"),
@@ -182,7 +182,6 @@ const BUILT_INS: [(&str, &str); 22] = [
     ("atan2", "the angle for a point: `atan2(y:, x:)` (D109, D133)"),
     ("pi", "the `Float` nearest π (D109)"),
     ("lerp", "the `Float` part of the way from `a` to `b`: `lerp(a, to: b, by: t)` (D114)"),
-    ("fmt", "fills in braces and gives `Text` (D12)"),
 ];
 
 /// The members Wax's own types have (the standard's chapter 8, D22, Unio D77 to D80).

@@ -377,11 +377,20 @@ struct Lexer<'a> {
     documented: Option<Place>,
     /// Whether the statement being read ended its slide with `;` (D180).
     slide_ended: bool,
-    /// Whether this is a host's description of its doors, whose `scripts [ … ]` line is spaced as `labels [ … ]`
-    /// is (D192).
-    description: bool,
+    /// What's being read: a script, a host's description of its doors, or a script for an editor's suggestions.
+    reading: Reading,
     /// Whether the statement carries a slide on to its next line, which starts with `|>` (D180).
     carrying: bool,
+}
+
+/// What the lexer reads.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Reading {
+    Script,
+    /// A host's description of its doors, whose `scripts [ … ]` line is spaced as `labels [ … ]` is (D192).
+    Description,
+    /// A script for an editor's suggestions: [`CURSOR`] is a name, and spacing isn't checked (D194).
+    Cursor,
 }
 
 /// Splits a script's text into logical lines of tokens.
@@ -390,7 +399,21 @@ struct Lexer<'a> {
 ///
 /// Returns the first thing that can't be read, as a message.
 pub fn lex(source: &str) -> Result<Lexed<'_>, Message> {
-    lex_as(source, false)
+    lex_as(source, Reading::Script)
+}
+
+/// Where an editor's cursor is, in a script read for suggestions (D194): a character no script can hold, read as a
+/// name in its place, so the parser and checker can say what can stand there.
+pub const CURSOR: &str = "\u{E000}";
+
+/// Reads a script as [`lex`] does, with [`CURSOR`] read as a name and spacing left unchecked, for an editor that
+/// wants to know what can stand where its cursor is (D194).
+///
+/// # Errors
+///
+/// As [`lex`].
+pub fn lex_for_cursor(source: &str) -> Result<Lexed<'_>, Message> {
+    lex_as(source, Reading::Cursor)
 }
 
 /// Reads a host's description of its doors, a `.d.wax` file, as [`lex`] reads a script (D190, D192).
@@ -399,11 +422,11 @@ pub fn lex(source: &str) -> Result<Lexed<'_>, Message> {
 ///
 /// As [`lex`].
 pub fn lex_description(source: &str) -> Result<Lexed<'_>, Message> {
-    lex_as(source, true)
+    lex_as(source, Reading::Description)
 }
 
 #[allow(clippy::too_many_lines)] // one pass over a script's lines: each kind of line is dealt with where it's met
-fn lex_as(source: &str, description: bool) -> Result<Lexed<'_>, Message> {
+fn lex_as(source: &str, reading: Reading) -> Result<Lexed<'_>, Message> {
     let SpareRoom { tokens, lines, mut characters, mut offsets, mut pending_comments, open_brackets } = SPARE_ROOM
         .with(|spare| spare.try_borrow_mut().map(|mut spare| std::mem::take(&mut *spare)).unwrap_or_default());
     let mut lexer = Lexer {
@@ -418,7 +441,7 @@ fn lex_as(source: &str, description: bool) -> Result<Lexed<'_>, Message> {
         documented: None,
         slide_ended: false,
         carrying: false,
-        description,
+        reading,
     };
     lexer.tokens.reserve(source.len() / 3);
     lexer.lines.reserve(source.len() / 24);
@@ -557,7 +580,10 @@ fn lex_as(source: &str, description: bool) -> Result<Lexed<'_>, Message> {
             if continued {
                 // A comment line inside a statement keeps the statement's own spacing mistakes waiting.
             } else {
-                check_spacing(&[], &std::mem::take(&mut lexer.mistakes), source, lexer.description)?;
+                let mistakes = std::mem::take(&mut lexer.mistakes);
+                if lexer.reading != Reading::Cursor {
+                    check_spacing(&[], &mistakes, source, lexer.reading == Reading::Description)?;
+                }
             }
             pending_comments.push((number, leading));
             continue;
@@ -568,7 +594,10 @@ fn lex_as(source: &str, description: bool) -> Result<Lexed<'_>, Message> {
                 return Err(doc_without_declaration(doc));
             }
             check_comment_indentation(&mut pending_comments, leading, rest)?;
-            check_spacing(&[], &std::mem::take(&mut lexer.mistakes), source, lexer.description)?;
+            let mistakes = std::mem::take(&mut lexer.mistakes);
+            if lexer.reading != Reading::Cursor {
+                check_spacing(&[], &mistakes, source, lexer.reading == Reading::Description)?;
+            }
             comment_block = Some((leading, name, Place::new(number, column_of(leading), 7)));
             continue;
         }
@@ -733,7 +762,9 @@ fn column_of(index: usize) -> u32 {
 impl<'a> Lexer<'a> {
     fn finish_line(&mut self, source: &str) -> Result<(), Message> {
         let mistakes = std::mem::take(&mut self.mistakes);
-        check_spacing(self.current(), &mistakes, source, self.description)?;
+        if self.reading != Reading::Cursor {
+            check_spacing(self.current(), &mistakes, source, self.reading == Reading::Description)?;
+        }
         self.type_depth = 0;
         let documented = self.documented.take();
         let (start, end) =
@@ -890,6 +921,11 @@ impl<'a> Lexer<'a> {
                     word_token(slice(index + 1, end), place)?;
                     self.push(TokenKind::TypeName(slice(index, end)), place, gap);
                     index = end;
+                }
+                // trace: D194. The editor's cursor, read as a name, only when reading for suggestions.
+                '\u{E000}' if self.reading == Reading::Cursor => {
+                    self.push(TokenKind::Name(slice(index, index + 1)), place_of(1), gap);
+                    index += 1;
                 }
                 'a'..='z' | 'A'..='Z' | '_' => {
                     let mut end = index;

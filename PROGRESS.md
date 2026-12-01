@@ -879,6 +879,31 @@ debugger following a game's many scripts; (6) Tankun tries it; one message to th
   the past replays from the load, which is exact (D50) and needs no saved points. Test:
   `d217_the_past_before_the_hosts_last_call_is_look_only`.
 
+- [x] **C60. Suggestions from the parser and checker** (D194). `wax::check::cursor::at(source, line, column, doors,
+  types, units)` gives a `CursorPlace`: the script is read with `CURSOR` (U+E000, a name only in the lexer's cursor
+  reading, `lex_for_cursor`) where the cursor is, the word being typed left out, the rest of the line left out and
+  what it leaves open closed (brackets, a type's `<`, braces, text); a comment or plain text gives `None`.
+  `parse_for_cursor` reads it as a name, or as a type where one goes, and a block with no `end` yet counts as closed
+  where its body ends; a line holding only the cursor at a block's depth, or in a `match`'s, `otherwise`'s, record's
+  or `one_of`'s body, gives that block's words (`Script::cursor_closers`: `elif`/`else`/`end`, `end`, `case`, `case`
+  and `include`, `proc`). The checker notes the place wherever it meets the cursor (`check/cursor.rs`): a value
+  (with the wanted type, and a call's labels not given yet), a line's start (the keywords its block allows: `return`
+  and `fail` in a procedure, `break` in a loop, `instead` in an `otherwise`'s case, the declarations at the top level),
+  a value's members (fields, facts, methods; Wax's for `Text`, lists, arrays, `Dict`s), a word's narrowings, a
+  `one_of`'s cases (those not handled yet after `case`), a record's fields not given yet, a type (`_` only where a
+  name is made, D209), and in text's braces names or a name's fields and facts (D12, D28); each with the names in
+  reach and their types. Lines that don't read are set aside in turn; a call being typed doesn't count as leaving
+  arguments out. The language server's `complete.rs` turns it into items: what fits first, a call with its `()`,
+  `range` with `[ ]`, `pi` as it is; where a value goes nothing that gives nothing (D70) and no `true`/`false`/`not`
+  unless a `Bool` fits; at a line's start `mut` names and what gives nothing. Test:
+  `d194_suggestions_know_where_the_cursor_is`, every place from the prompt, typed as a person types it.
+  **Chosen here:** where a value goes, names and values of other types stay in the list below what fits (D194's
+  "nothing left out"), since `name.len` or `Enemy[…].hp` can still become what's wanted; only what can never be a value
+  there is left out. `fmt`, not among the standard's built-ins (chapter 8), is gone from the server's list.
+
+**D218** (generics over units, `?U`) is held for a later job (`design/held-for-the-building-session.md`); its test
+`d218_unit_generics` fails until then, and with it the unit test that every test script passes checking.
+
 ## Questions for the design session
 
 Sent 2026-11-25 (batch 1 of this session, 21 questions): all answered by D119 to D129 and built, and n-body's Normal
