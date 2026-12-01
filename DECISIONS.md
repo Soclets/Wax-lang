@@ -6764,3 +6764,41 @@ party.leader.take_damage(3)
 
 **Tankun's words.** On methods that change a field or a list item, asked "So my recommendation is that **a `mut`
 method works anywhere a change can already reach** (D62):", the owner chose: "Y"
+
+## D224. A method that changes its value and fails leaves it as it was
+
+2026-12-01.
+
+**Chosen.** When a method whose first parameter is `mut` (D165, D223) fails (D44), the variable or place it was lent
+holds exactly what it held before the call: all or nothing. The method works on its own value, which goes back only
+when it finishes.
+
+```
+record Enemy
+    name: Text
+    hp: Int
+
+    proc hit_hard[mut enemy: Enemy, amount: Int] ! [too_much]
+        enemy.hp = _ - amount
+        if enemy.hp < 0
+            fail too_much
+        end
+    end
+end
+
+mut goblin: _ = Enemy[name: "Gob", hp: 30]
+goblin.hit_hard(50) ?? ignore      // fails: goblin.hp is still 30
+goblin.hit_hard(10) ?? ignore      // goblin.hp is 20
+```
+
+It costs a copy only where a method that can fail changes a value, which then can't be changed in place; one that
+can't fail still changes it in place, as now.
+
+**Weighed.**
+- Keeping whatever the method had changed before failing, as Python, Go and Java do. No copy, and work done before the
+  failure stays, but after a failure a reader can't tell what the value holds without reading the method.
+
+**Why this won.** A failure always means nothing happened, so whatever handles it, a `??` or a handler, knows what it
+holds.
+
+**Tankun's words.** "What is the benefit of 2?", then, asked "Go with all-or-nothing?", the owner chose: "Y"
