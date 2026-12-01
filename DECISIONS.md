@@ -6693,3 +6693,43 @@ limit guarantees the group, so nothing is left to a call to refuse.
 **Tankun's words.** On measuring, which the design session wrote with `in` before seeing that D148 had renamed it
 `to`, asked "That's D122's own rule, "only a unit of the value's own group measures it", checked once in the body.",
 the owner chose: "Y"
+
+## D222. Generic records and `one_of`s
+
+2026-12-01.
+
+**Chosen.** A record or a `one_of` can be generic, as a procedure is (D161), the way Wax's own `Maybe` is:
+
+```
+record Pair<?A: any.type, ?B: any.type>
+    first: ?A
+    second: ?B
+
+    proc swapped[pair: Pair<?A, ?B>] -> Pair<?B, ?A>
+        return Pair[first: pair.second, second: pair.first]
+    end
+end
+
+one_of Result<?Value: any.type>
+    ok[value: ?Value]
+    failed[reason: Text]
+end
+
+p: _ = Pair[first: 1, second: "Ann"]               // Pair<Int, Text>, worked out
+lost: Result<Int> = Result.failed[reason: "lost"]  // nothing says ?Value, so the type is written
+```
+
+- **The parameters go in `< >` after the name,** each saying what it takes (D219), as a procedure's do; a unit to be
+  filled in works the same way, as `record Timer<?U: time>` with `left: Float[unit: ?U]` (D218).
+- **Making a value never writes the types where its fields say them,** as a call never does (D161). Where nothing
+  does, the name's written type says them, as `empty: List<Int> = []` (D209).
+- **A type is written with its types in `< >`,** as `Pair<Int, Text>` and `Result<Int>`, as `List<Int>` is.
+- **Its methods use its parameters** (D164), as `swapped` does `?A` and `?B`.
+
+**Weighed.**
+- Generic procedures only, as until now. A script couldn't write its own `Result`, `Pair` or `Timer`, while Wax's own
+  `Maybe` is generic.
+
+**Why this won.** A script's types can be as general as Wax's own, in the same syntax as its generic procedures.
+
+**Tankun's words.** "That's too little, we gotta add more work", then, asked "Go with that?", the owner chose: "Y"

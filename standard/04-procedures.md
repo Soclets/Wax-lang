@@ -104,7 +104,7 @@ end
 - **A value whose unit is filled in is measured `to ?U`,** or to a named unit where `?U` is limited to that unit's
   group, as `<?U: time>` measuring `to secs` (D221, D148).
 
-**Not decided:** generic records and `one_of`s; how generics are compiled.
+**Not decided:** how generics are compiled.
 
 **Not decided:** parameter words for reading, changing or taking over (Unio D130).
 A procedure's failures: chapter 7.

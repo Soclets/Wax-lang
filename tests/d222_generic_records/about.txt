@@ -1,0 +1,1 @@
+A record or one_of can be generic, its types worked out from its fields or written where nothing says them. D222, D161, D219.

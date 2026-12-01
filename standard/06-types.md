@@ -215,6 +215,11 @@ alive: _ = goblin.is_alive()
   on, which must be mutable, as for `bag.add` (D165, Unio D77). A top-level variable can't be lent this way to a
   method that also reaches it directly (D165, as D69).
 
+- **A record or `one_of` can be generic,** with its parameters in `< >` after its name, each saying what it takes,
+  as `record Pair<?A: any.type, ?B: any.type>` and `one_of Result<?Value: any.type>`. Making a value works its types
+  out from its fields, and where nothing does, the name's written type says them, as `lost: Result<Int> =
+  Result.failed[reason: "lost"]` (D222, D161, D219).
+
 **Not decided:** defaults for fields; methods on types a script didn't declare; `mut` parameters outside methods.
 
 ## Dictionaries

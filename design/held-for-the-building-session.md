@@ -13,6 +13,7 @@ message once the open questions are settled. Removed once sent.
 - D220: a unit to be filled in is a span, and `?U.point` its point.
 - D221: measuring `to ?U`, or to a named unit where `?U` is limited to its group, with the new test
   `d221_measuring_a_filled_in_unit`.
+- D222: generic records and `one_of`s, with the new test `d222_generic_records`.
 
 ## Since the commit checker (2026-11-30)
 
@@ -77,7 +78,6 @@ All of these were in `design/wax-rename-prompt.md`, pasted by Tankun and built o
 - A method that changes its value and can fail: what the lent variable holds after a failure.
 - `mut` parameters outside methods (Unio D130's parameter words).
 - A host calling a method or a generic procedure by name.
-- Generics over units; generic records and `one_of`s.
 
 - A `Whole` with a unit into a `Float` with a unit of its group (asked; recommended yes, whenever exact).
 - Unit maths with no written form, as `px * px`, and maths on points beyond adding a span.
