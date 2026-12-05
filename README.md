@@ -39,6 +39,6 @@ The top level runs once, when the script is loaded. After that the host calls th
   needed.
 - [`LICENSE-CC-BY-4.0`](LICENSE-CC-BY-4.0): CC BY 4.0, for the text of this repo's Markdown files, including this
   README, `DECISIONS.md` and the standard, apart from their code samples. Credit them as `Wax GitHub repo text:
-  https://github.com/Soclets/Seal-lang`, say they're under CC BY 4.0, and say whether you changed them.
+  https://github.com/Soclets/Wax-lang`, say they're under CC BY 4.0, and say whether you changed them.
 
 [`REUSE.toml`](REUSE.toml) maps each file to its licence.
